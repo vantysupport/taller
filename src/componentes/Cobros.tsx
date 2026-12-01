@@ -56,7 +56,7 @@ function FormularioPago({ inicial, boton, alGuardar, alCancelar, alEliminar }: {
   );
 }
 
-export function FilaPago({ pago, perfil, children }: { pago: Pago; perfil: Perfil; children?: React.ReactNode }) {
+export function FilaPago({ pago, perfil, conTipo = false, children }: { pago: Pago; perfil: Perfil; conTipo?: boolean; children?: React.ReactNode }) {
   const [editando, setEditando] = useState(false);
   const monto = dinero(Number(pago.monto), perfil);
   if (editando) {
@@ -79,6 +79,7 @@ export function FilaPago({ pago, perfil, children }: { pago: Pago; perfil: Perfi
     <li className="pago">
       <div>
         {children}
+        {conTipo && <><span className="insignia movimiento-cobro">Cobro</span>{" "}</>}
         <strong>{monto}</strong> <span>{NOMBRE_METODO[pago.metodo]}</span>
         <small className="suave">{fechaHora(pago.creado_en)}{pago.nota ? ` · ${pago.nota}` : ""}</small>
       </div>

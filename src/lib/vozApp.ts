@@ -151,7 +151,7 @@ function pedirSonido(texto: string, voz: NumeroVoz, token: string | undefined, s
   if (previa) return previa;
   const pedido = (async () => {
     const r = await fetch("/api/hablar", {
-      method: "POST", cache: "no-store", body: JSON.stringify({ texto, voz }), signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+      method: "POST", cache: "no-store", body: JSON.stringify({ texto, voz }), signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     });
     if (!r.ok) throw new Error(String(r.status));

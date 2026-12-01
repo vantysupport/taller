@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CarFront, CircleHelp, ClipboardList, History, House, Menu, Mic, Receipt, Settings, Tag, Users, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarClock, CarFront, CircleHelp, ClipboardList, History, House, Menu, Mic, Settings, Tag, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -31,8 +31,7 @@ const HISTORIAL: Seccion = { ruta: "/historial", nombre: "Historial", ayuda: "",
 /** En el computador también están en el menú. En el celular, dentro de «Más». */
 const FRECUENTES: Seccion[] = [
   { ruta: "/citas", nombre: "Citas", ayuda: "Agenda visitas y recibe avisos", Icono: CalendarClock },
-  { ruta: "/cobros", nombre: "Cobros", ayuda: "Lo que te deben y lo que te pagaron", Icono: Wallet },
-  { ruta: "/gastos", nombre: "Gastos", ayuda: "Lo que gasta el taller y lo que te queda", Icono: Receipt },
+  { ruta: "/cobros", nombre: "Cobros y gastos", ayuda: "Lo que entra, lo que sale, lo que te queda y lo que te deben", Icono: Wallet },
   { ruta: "/precios", nombre: "Precios", ayuda: "Cuánto has cobrado por cada trabajo", Icono: Tag },
   { ruta: "/clientes", nombre: "Clientes", ayuda: "Nombres, teléfonos y sus vehículos", Icono: Users },
 ];

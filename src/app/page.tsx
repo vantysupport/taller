@@ -117,7 +117,7 @@ function Inicio() {
         </div>
       </section>
 
-      <Link href="/cobros" className="fila fila-simple">
+      <Link href="/cobros?ver=deudas" className="fila fila-simple">
         <Wallet size={28} aria-hidden="true" />
         <span className="fila-texto"><span>Te deben</span><strong>{dinero(porCobrar, perfil)}</strong></span>
         <ChevronRight size={26} aria-hidden="true" />

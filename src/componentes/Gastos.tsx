@@ -102,7 +102,7 @@ export function NuevoGasto({ ordenId = null, claro = false }: { ordenId?: string
   );
 }
 
-export function FilaGasto({ gasto, children }: { gasto: Gasto; children?: ReactNode }) {
+export function FilaGasto({ gasto, conTipo = false, children }: { gasto: Gasto; conTipo?: boolean; children?: ReactNode }) {
   const perfil = useTaller((s) => s.perfil);
   const [editando, setEditando] = useState(false);
   const monto = dinero(Number(gasto.monto), perfil);
@@ -127,6 +127,7 @@ export function FilaGasto({ gasto, children }: { gasto: Gasto; children?: ReactN
   return (
     <li className="pago">
       <div>
+        {conTipo && <><span className="insignia movimiento-gasto">Gasto</span>{" "}</>}
         <strong>{monto}</strong> <span>{gasto.detalle}</span>
         <small className="suave">{NOMBRE_CATEGORIA[gasto.categoria]} · {fechaHora(gasto.creado_en)}</small>
         {children}

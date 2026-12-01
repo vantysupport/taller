@@ -259,6 +259,8 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .pago small, .pago a { display: block; }
 .gasto-detalle { display: flex; align-items: end; gap: 0.6rem; }
 .gasto-detalle > .campo { flex: 1 1 0; }
+.movimiento-cobro { border-color: var(--azul); color: var(--azul-oscuro); }
+.movimiento-gasto { border-color: var(--negro); background: var(--negro); color: var(--blanco); }
 .gastos-tipo { margin: 0; padding: 0; list-style: none; }
 .gastos-tipo li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: 0.6rem 0; }
 .gastos-tipo li + li { border-top: 1px solid var(--linea); }

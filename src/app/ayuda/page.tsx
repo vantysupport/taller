@@ -44,7 +44,7 @@ export default function Pagina() {
           <li><strong>Vehículos:</strong> los recibidos, los terminados y todos los que han venido.</li>
           <li><strong>Hablar:</strong> el micrófono principal. En el celular está abajo, al centro. En el computador, arriba del menú.</li>
           <li><strong>Historial:</strong> todo lo registrado, por día. Es solo para ver: lo nuevo se agrega en Trabajo.</li>
-          <li><strong>Citas, Cobros, Gastos, Precios y Clientes:</strong> en el computador están en el menú. En el celular, en «Más».</li>
+          <li><strong>Citas, Cobros y gastos, Precios y Clientes:</strong> en el computador están en el menú. En el celular, en «Más».</li>
           <li><strong>Más:</strong> también tiene todas las órdenes, esta ayuda y los ajustes.</li>
         </ul>
         <p>Al tocar un vehículo verás cuatro partes: <strong>Trabajo</strong>, <strong>Historial</strong>, <strong>Cobros</strong> y <strong>Datos</strong>. Todo lo que haces se agrega en <strong>Trabajo</strong>; en <strong>Historial</strong> solo se ve.</p>
@@ -127,9 +127,9 @@ export default function Pagina() {
       <section className="panel ayuda">
         <h2>Anotar los gastos del taller</h2>
         <ol className="pasos-ayuda">
-          <li><div><strong>Abre «Gastos» y toca «Anotar un gasto».</strong><p>En el celular, «Gastos» está en «Más». También puedes decir «gasté 20 mil en repuestos» con el botón Hablar.</p></div></li>
+          <li><div><strong>Abre «Cobros y gastos» y toca «Anotar un gasto».</strong><p>En el celular, está en «Más». También puedes decir «gasté 20 mil en repuestos» con el botón Hablar.</p></div></li>
           <li><div><strong>Escribe cuánto gastaste y en qué.</strong><p>La app propone el tipo de gasto. Puedes cambiarlo, elegir otra fecha o indicar para qué vehículo fue.</p></div></li>
-          <li><div><strong>Toca «Guardar gasto».</strong><p>En Gastos verás lo cobrado, lo gastado y cuánto te queda en el mes. Para corregir o eliminar un gasto, toca «Editar».</p></div></li>
+          <li><div><strong>Toca «Guardar gasto».</strong><p>Arriba verás lo cobrado, lo gastado y cuánto te queda en el mes. En «Todo» están los cobros y gastos juntos. También puedes ver cada uno por separado y lo que te deben. Para corregir o eliminar un cobro o un gasto, toca «Editar».</p></div></li>
         </ol>
         <p className="nota"><strong>Un gasto es lo que pagas tú.</strong> No cambia lo que debe el cliente ni aparece en su hoja impresa. Si también se lo vas a cobrar, pon el precio en el trabajo o en la nota.</p>
         <p>Al hablar, di el total y un gasto a la vez. Si el monto no está claro, la app te avisa y no guarda nada. Si tienes un vehículo abierto, los repuestos e insumos quedan en ese vehículo. El arriendo, los sueldos y las cuentas quedan en el taller, salvo que nombres un vehículo.</p>

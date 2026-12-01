@@ -73,7 +73,7 @@ describe("servicio de voz", () => {
     vi.resetModules();
     generar.mockClear();
     instalada.mockReturnValue(true);
-    vi.doMock("../src/lib/servidor/vozInstalada", () => ({ generarVoz: generar, prepararVoz: () => {}, vozInstalada: instalada }));
+    vi.doMock("../src/lib/servidor/vozInstalada", () => ({ generarVoz: generar, prepararVoz: async () => {}, revisarVoz: async () => (instalada() ? "lista" : "archivos"), vozInstalada: instalada }));
     vi.stubEnv("GROQ_API_KEY", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
@@ -89,6 +89,19 @@ describe("servicio de voz", () => {
     const r = await pedir({ texto: " Hola  taller ", voz: 2 });
     expect([r.status, r.headers.get("content-type"), r.headers.get("cache-control")]).toEqual([200, "audio/wav", "no-store"]);
     expect(generar.mock.calls[0].slice(0, 2)).toEqual(["Hola taller", 2]);
+  });
+
+  it("dice si se puede usar y por qué no, y la prepara después de responder", async () => {
+    const despues = vi.fn();
+    vi.doMock("next/server", () => ({ after: despues }));
+    const consultar = async (host: string) => (await (await import("../src/app/api/hablar/route")).GET(new Request("http://" + host + "/api/hablar", { headers: { host } }))).json();
+    expect(await consultar("localhost:3100")).toEqual({ disponible: true });
+    expect(despues).toHaveBeenCalledTimes(1);
+    instalada.mockReturnValue(false);
+    expect(await consultar("localhost:3100")).toEqual({ disponible: false, motivo: "archivos" });
+    expect(await consultar("mi-taller.cl")).toEqual({ disponible: false });
+    expect(despues).toHaveBeenCalledTimes(1);
+    vi.doUnmock("next/server");
   });
 
   it("solo acepta este equipo, la misma página y datos válidos", async () => {

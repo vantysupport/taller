@@ -1,16 +1,20 @@
+import { after } from "next/server";
 import { autorizarVoz, leerCuerpo, responder, responderFalla, vozPermitida } from "@/lib/servidor/acceso";
 import { FallaIA } from "@/lib/servidor/groq";
-import { generarVoz, prepararVoz, vozInstalada } from "@/lib/servidor/vozInstalada";
+import { generarVoz, prepararVoz, revisarVoz, vozInstalada } from "@/lib/servidor/vozInstalada";
 import { leerPeticionVoz } from "@/lib/vozApp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+// La primera vez debe cargar el modelo.
+export const maxDuration = 60;
 
-export function GET(req: Request) {
-  const disponible = vozPermitida(req) && vozInstalada();
-  if (disponible) prepararVoz();
-  return responder({ disponible });
+export async function GET(req: Request) {
+  if (!vozPermitida(req)) return responder({ disponible: false });
+  const estado = await revisarVoz();
+  // En Vercel, lo que sigue después de responder se detiene si no se avisa así.
+  if (estado === "lista") after(prepararVoz);
+  return responder({ disponible: estado === "lista", ...(estado === "lista" ? {} : { motivo: estado }) });
 }
 
 /** Convierte una frase en sonido dentro de este servidor. No guarda el texto ni lo envía a otro servicio. */

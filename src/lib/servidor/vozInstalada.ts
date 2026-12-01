@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import type { OfflineTts } from "sherpa-onnx-node";
 
@@ -24,7 +25,7 @@ const PRIMERA_MASCULINA = 5;
 const AUMENTO = 1.8;
 
 /** En las pruebas, usar más núcleos la hizo más lenta. */
-const NUCLEOS = 2;
+const NUCLEOS = Math.min(2, availableParallelism());
 /** Con 6 se entendieron las cinco voces y demora menos que con 8. */
 const PASOS = 6;
 /** Las preguntas del ingreso se repiten: quedan en la memoria hasta reiniciar el servidor. */
@@ -52,10 +53,27 @@ function cargar(): Promise<OfflineTts> {
   return estado.modelo;
 }
 
+/** Por qué no se puede usar la voz: faltan sus archivos, o su programa no arranca en este servidor. */
+export type EstadoVoz = "lista" | "archivos" | "programa";
+
+export async function revisarVoz(): Promise<EstadoVoz> {
+  if (!vozInstalada()) return "archivos";
+  try {
+    await import("sherpa-onnx-node");
+    return "lista";
+  } catch (e) {
+    // No incluye datos de nadie: solo por qué no arrancó.
+    console.error("La voz instalada no arrancó:", e instanceof Error ? e.message.slice(0, 500) : "error desconocido");
+    return "programa";
+  }
+}
+
 /** Deja la voz lista antes de la primera pregunta. La primera frase siempre demora más, así que se genera una corta que no suena. */
-export function prepararVoz() {
-  if (estado.modelo || !vozInstalada()) return;
-  void generarVoz("Hola.", 1, new AbortController().signal).catch(() => {});
+export async function prepararVoz(): Promise<void> {
+  if (estado.modelo) return;
+  await generarVoz("Hola.", 1, new AbortController().signal).catch((e: unknown) => {
+    console.error("No se pudo preparar la voz:", e instanceof Error ? e.message.slice(0, 500) : "error desconocido");
+  });
 }
 
 /** Cada frase trae cerca de medio segundo de silencio en cada punta. Deja solo una pausa corta. */

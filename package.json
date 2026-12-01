@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev -H localhost -p 3100",
-    "build": "next build",
+    "build": "node scripts/preparar-voz.mjs && next build",
+    "voz": "node scripts/preparar-voz.mjs descargar",
     "start": "next start -H localhost -p 3100",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
