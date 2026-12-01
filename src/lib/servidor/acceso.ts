@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { claveGroq, FallaIA } from "./groq";
 
 /*
@@ -30,6 +31,23 @@ function mismoOrigen(req: Request): boolean {
   } catch {
     return false;
   }
+}
+
+/** Sesiones ya comprobadas, solo para la voz. Se guarda la huella del token y no el token. */
+const comprobadas = new Map<string, { id: string; hasta: number }>();
+const RECORDAR_MS = 60_000;
+
+async function usuarioReciente(req: Request): Promise<string> {
+  const token = req.headers.get("authorization");
+  if (!supabase() || !token) return usuario(req);
+  const huella = createHash("sha256").update(token).digest("hex");
+  const ahora = Date.now();
+  const previa = comprobadas.get(huella);
+  if (previa && previa.hasta > ahora) return previa.id;
+  const id = await usuario(req);
+  for (const [k, v] of comprobadas) if (v.hasta <= ahora || comprobadas.size >= 500) comprobadas.delete(k);
+  comprobadas.set(huella, { id, hasta: ahora + RECORDAR_MS });
+  return id;
 }
 
 async function usuario(req: Request): Promise<string> {
@@ -75,7 +93,7 @@ export async function autorizarVoz(req: Request) {
   if (!mismoOrigen(req)) throw new FallaIA("origen", 403);
   if (!vozPermitida(req)) throw new FallaIA("no_disponible", 403);
   // Cada respuesta se pide por frases, así que necesita más solicitudes.
-  contar(`hablar:${await usuario(req)}`, 90);
+  contar(`hablar:${await usuarioReciente(req)}`, 90);
 }
 
 /** Lee el contenido sin pasar el máximo, aunque la solicitud no declare bien su tamaño. */

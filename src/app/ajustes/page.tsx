@@ -74,7 +74,7 @@ export default function Pagina() {
           <button
             type="button" className="boton claro"
             onClick={async () => {
-              const { error } = await supabase!.auth.signOut();
+              const { error } = await supabase!.auth.signOut({ scope: "local" });
               if (error) avisar("No se pudo cerrar la sesión", { error: true });
             }}
           >

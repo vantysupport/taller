@@ -15,6 +15,7 @@ const TITULOS: Record<Modo, [titulo: string, boton: string]> = {
 function traducir(m: string): string {
   if (/invalid login/i.test(m)) return "El correo o la contraseña no coinciden.";
   if (/not confirmed/i.test(m)) return "Falta confirmar tu correo. Revisa tu bandeja de entrada.";
+  if (/signups? (?:are )?(?:not allowed|disabled)/i.test(m)) return "La creación de cuentas está cerrada. Entra con la cuenta del taller.";
   if (/already registered/i.test(m)) return "Ese correo ya tiene una cuenta.";
   if (/rate limit|too many|security purposes/i.test(m)) return "Demasiados intentos. Espera unos minutos.";
   if (/password/i.test(m)) return "La contraseña no es válida: usa 8 caracteres o más y que sea distinta de la anterior.";
@@ -74,6 +75,7 @@ export function Acceso({ recuperando, alTerminar }: { recuperando: boolean; alTe
       </div>
       <form className="acceso-formulario" onSubmit={enviar}>
         <h1>{TITULOS[modo][0]}</h1>
+        {modo === "entrar" && <p className="suave">Entra una vez en cada celular o computador. Este navegador te recordará, salvo que cierres la sesión o borres sus datos. Usa siempre la misma cuenta para ver los mismos datos.</p>}
         {modo !== "nueva" && (
           <label className="campo">
             <span>Correo</span>

@@ -101,6 +101,33 @@ describe("servicio de voz", () => {
     expect(generar).not.toHaveBeenCalled();
   });
 
+  it("con Supabase exige una sesión válida y la recuerda solo un minuto", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://prueba.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "publica");
+    const buena = "Bearer " + "a".repeat(30);
+    const red = vi.fn(async (_: string, o: RequestInit) => (new Headers(o.headers).get("authorization") === buena ? Response.json({ id: "taller" }) : new Response("{}", { status: 401 })));
+    vi.stubGlobal("fetch", red);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { POST } = await import("../src/app/api/hablar/route");
+      const host = "mi-taller.cl";
+      const con = async (authorization?: string) =>
+        (await POST(new Request("https://" + host + "/api/hablar", { method: "POST", body: JSON.stringify({ texto: "Hola", voz: 1 }), headers: { host, origin: "https://" + host, ...(authorization ? { authorization } : {}) } }))).status;
+      expect(await con()).toBe(401);
+      expect([await con(buena), await con(buena)]).toEqual([200, 200]);
+      expect(red).toHaveBeenCalledTimes(1);
+      // Una sesión falsa no se recuerda como válida.
+      expect([await con("Bearer " + "b".repeat(30)), await con("Bearer " + "b".repeat(30))]).toEqual([401, 401]);
+      expect(red).toHaveBeenCalledTimes(3);
+      vi.setSystemTime(Date.now() + 61_000);
+      expect(await con(buena)).toBe(200);
+      expect(red).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("crea un sonido válido y limita el volumen", async () => {
     vi.doUnmock("../src/lib/servidor/vozInstalada");
     const { aWav, recortarSilencio } = await import("../src/lib/servidor/vozInstalada");

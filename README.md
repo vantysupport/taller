@@ -27,7 +27,8 @@ Con `localhost` solo se puede abrir en este equipo. Para usarla también en un c
 2. En **SQL Editor**, ejecuta completo `supabase/migrations/0001_inicial.sql`, una sola vez.
 3. Copia `.env.example` como `.env.local` y completa la URL y la clave pública del proyecto (`anon` o `publishable`). Nunca uses `service_role` ni una clave secreta: todo lo que empieza con `NEXT_PUBLIC_` queda visible en el navegador.
 4. En **Authentication > URL Configuration**, pon la dirección de la web publicada en *Site URL* y agrégala a *Redirect URLs*. Agrega también `http://localhost:3100` si la usarás en este equipo.
-5. Crea tu cuenta desde la app. Luego, si nadie más debe registrarse, desactiva los registros nuevos en **Authentication > Sign In / Providers**.
+5. Crea la cuenta del taller en **Authentication > Users > Add user > Create new user** y marca **Auto Confirm User**, para no depender del correo de confirmación. Luego desactiva los registros nuevos en **Authentication > Sign In / Providers**.
+6. Entra con esa cuenta una vez en cada celular o computador. La sesión se guarda y se renueva sola en ese navegador, salvo que se cierre, se revoque o se borren sus datos. «Cerrar sesión» solo afecta a ese equipo.
 
 Cada cuenta es un taller y, por las reglas de seguridad (RLS), solo ve sus propios datos. Para compartir los mismos datos, hoy hay que usar la misma cuenta. Los datos del modo demo no pasan a Supabase.
 
