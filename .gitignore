@@ -1,0 +1,13 @@
+node_modules
+.next
+.env*
+!.env.example
+.claude
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+out
+# Archivos grandes de la voz. El README dice de dónde descargarlos.
+modelos/voz/*.onnx
+modelos/voz/*.bin
+modelos/voz/tts.json

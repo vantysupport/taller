@@ -1,0 +1,107 @@
+"use client";
+
+import { Bus, CarFront, RefreshCw, Truck } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { fotosDelModelo, type FotoModelo } from "@/lib/fotos";
+import { urlFoto, useTaller } from "@/lib/store";
+import type { Vehiculo } from "@/lib/tipos";
+
+type Datos = Pick<Vehiculo, "marca" | "modelo" | "anio" | "combustible"> & { tipo: Vehiculo["tipo"] | ""; foto?: string | null };
+
+/**
+ * Muestra la foto que eligió el taller o, si no hay, una foto real del modelo.
+ * `detalle` agrega los enlaces al autor y la licencia, y permite ver otra foto.
+ */
+export function FotoVehiculo({ vehiculo, detalle = false }: { vehiculo: Datos; detalle?: boolean }) {
+  const { tipo, marca, modelo, anio, combustible } = vehiculo;
+  const ruta = useTaller((s) => (vehiculo.foto ? (s.fotos.find((f) => f.id === vehiculo.foto)?.ruta ?? null) : null));
+  const caja = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [propia, setPropia] = useState<string | null>(null);
+  const [fotos, setFotos] = useState<FotoModelo[] | null>(null);
+  const [cual, setCual] = useState(0);
+
+  // Solo se consulta cuando la tarjeta está por aparecer en pantalla.
+  useEffect(() => {
+    const nodo = caja.current;
+    if (!nodo) return;
+    const observador = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        setVisible(true);
+        observador.disconnect();
+      },
+      { rootMargin: "150px" },
+    );
+    observador.observe(nodo);
+    return () => observador.disconnect();
+  }, []);
+
+  useEffect(() => {
+    setPropia(null);
+    if (!ruta || !visible) return;
+    let vigente = true;
+    urlFoto(ruta).then((u) => vigente && setPropia(u), () => {});
+    return () => {
+      vigente = false;
+    };
+  }, [ruta, visible]);
+
+  useEffect(() => {
+    setFotos(null);
+    setCual(0);
+    if (ruta || !visible) return;
+    if (marca.trim().length < 2 || !modelo.trim()) {
+      setFotos([]);
+      return;
+    }
+    let vigente = true;
+    // La espera evita una consulta por cada letra mientras se escribe el modelo.
+    const espera = setTimeout(() => {
+      void fotosDelModelo({ marca: marca.trim(), modelo: modelo.trim(), anio, combustible }).then((f) => vigente && setFotos(f));
+    }, 700);
+    return () => {
+      vigente = false;
+      clearTimeout(espera);
+    };
+  }, [ruta, visible, marca, modelo, anio, combustible]);
+
+  const actual = !ruta && fotos?.length ? fotos[cual % fotos.length] : null;
+  const imagen = ruta ? propia : actual?.url;
+  const cargando = ruta ? !propia : fotos === null;
+  const Icono = tipo === "bus" ? Bus : tipo === "camion" || tipo === "tracto" ? Truck : CarFront;
+
+  return (
+    <figure className="foto-vehiculo" ref={caja}>
+      <div className="foto-vehiculo-marco">
+        {imagen ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={imagen} src={imagen} alt={`${ruta ? "Foto del taller" : "Foto referencial"}: ${marca} ${modelo}`} referrerPolicy="no-referrer"
+            onError={() => (ruta ? setPropia(null) : setFotos((f) => f?.filter((x) => x.url !== imagen) ?? []))}
+          />
+        ) : (
+          <span className="foto-vehiculo-vacia"><Icono size={40} strokeWidth={1.4} aria-hidden="true" />{cargando ? "Buscando foto…" : "Sin foto confiable"}</span>
+        )}
+        {imagen && <span className="foto-vehiculo-tipo">{ruta ? "Foto del taller" : "Foto referencial"}</span>}
+      </div>
+      {actual && (
+        <figcaption>
+          {detalle ? (
+            <>
+              <span>
+                Foto: <a href={actual.pagina} target="_blank" rel="noopener noreferrer">{actual.autor}</a>,{" "}
+                {actual.licenciaUrl ? <a href={actual.licenciaUrl} target="_blank" rel="noopener noreferrer">{actual.licencia}</a> : actual.licencia}. Recortada. Puede ser otra versión.
+              </span>
+              {fotos && fotos.length > 1 && (
+                <button type="button" className="boton texto" onClick={() => setCual((n) => n + 1)}><RefreshCw size={15} /> Ver otra</button>
+              )}
+            </>
+          ) : (
+            <span>Foto: {actual.autor}, {actual.licencia}</span>
+          )}
+        </figcaption>
+      )}
+    </figure>
+  );
+}

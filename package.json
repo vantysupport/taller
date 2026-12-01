@@ -1,0 +1,29 @@
+{
+  "name": "rampa-taller",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H localhost -p 3100",
+    "build": "next build",
+    "start": "next start -H localhost -p 3100",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
+    "lucide-react": "^1.84.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sherpa-onnx-node": "2.0.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "fflate": "^0.8.3",
+    "typescript": "5.9",
+    "vitest": "^5.1.2"
+  }
+}

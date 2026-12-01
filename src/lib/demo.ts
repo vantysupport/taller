@@ -1,0 +1,69 @@
+import {
+  PERFIL_INICIAL,
+  type Datos, type EstadoOrden, type EstadoTrabajo, type TipoVehiculo, type Vehiculo,
+} from "./tipos";
+
+/** Datos ficticios para probar la app sin base de datos. */
+export function datosDemo(): Datos {
+  const datos: Datos = {
+    perfil: { ...PERFIL_INICIAL },
+    clientes: [], vehiculos: [], ordenes: [], trabajos: [], eventos: [], fotos: [], pagos: [], gastos: [], citas: [],
+  };
+  const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000).toISOString();
+
+  const agregar = (
+    n: number,
+    horas: number,
+    cliente: string,
+    vehiculo: Pick<Vehiculo, "marca" | "modelo" | "anio" | "placa" | "color" | "km"> & { tipo: TipoVehiculo } & Partial<Vehiculo>,
+    estado: EstadoOrden,
+    motivo: string,
+    trabajos: [titulo: string, piezas: string[], estado: EstadoTrabajo, manoObra: number, repuestos: number, urgente?: boolean][],
+    pagado = 0,
+  ) => {
+    const creado_en = hace(horas);
+    const ids = { cliente: `demo-c${n}`, vehiculo: `demo-v${n}`, orden: `demo-o${n}` };
+    datos.clientes.push({ id: ids.cliente, tipo: null, nombre: cliente, telefono: `90000000${n}`, correo: null, documento: null, notas: null, creado_en });
+    datos.vehiculos.push({
+      version: null, codigo_sii: null, puertas: null, vin: null, combustible: "Bencina", transmision: "Manual", traccion: null, motor: null, cilindros: 4, potencia: null,
+      aceite: null, refrigerante: null, neumaticos: null, bateria: null, foto: null, notas: null, resumen: null, resumen_clave: null, resumen_en: null,
+      ...vehiculo, id: ids.vehiculo, cliente_id: ids.cliente, creado_en,
+    });
+    datos.ordenes.push({
+      id: ids.orden, numero: n, cliente_id: ids.cliente, vehiculo_id: ids.vehiculo, estado, motivo, diagnostico: null, notas: null,
+      km_ingreso: vehiculo.km, nivel_combustible: 2, fecha_prometida: null, valor: null,
+      iniciado_en: null,
+      terminado_en: estado === "terminado" ? hace(2) : null,
+      entregado_en: null, creado_en,
+    });
+    trabajos.forEach(([titulo, piezas, est, mano_obra, repuestos, urgente = false], i) =>
+      datos.trabajos.push({ id: `demo-t${n}-${i}`, orden_id: ids.orden, titulo, detalle: null, piezas, estado: est, urgente, mano_obra, repuestos, iniciado_en: null, hecho_en: est === "hecho" ? hace(Math.max(2, horas - 4)) : null, creado_en }),
+    );
+    datos.eventos.push({ id: `demo-e${n}`, orden_id: ids.orden, tipo: "cambio", texto: "Vehículo recibido", creado_en });
+    if (pagado) datos.pagos.push({ id: `demo-p${n}`, orden_id: ids.orden, monto: pagado, metodo: "transferencia", nota: null, creado_en: hace(1) });
+  };
+
+  agregar(1, 96, "Cliente de ejemplo Uno", { tipo: "suv", marca: "Suzuki", modelo: "Vitara", anio: 2019, placa: "KXRT21", color: "Blanco", km: 68400 }, "terminado", "Mantención de 70.000 km", [
+    ["Cambiar aceite de motor", ["carter"], "hecho", 25000, 38000],
+    ["Cambiar filtro de aceite", ["filtro-aceite"], "hecho", 0, 9500],
+  ], 72500);
+  agregar(2, 52, "Cliente de ejemplo Dos", { tipo: "sedan", marca: "Hyundai", modelo: "Accent", anio: 2016, placa: "HJWL84", color: "Gris", km: 121300 }, "terminado", "Vibra al frenar", [
+    ["Cambiar pastillas de freno delanteras", ["pastillas-di", "pastillas-dd"], "hecho", 30000, 32000],
+    ["Rectificar discos delanteros", ["disco-di", "disco-dd"], "hecho", 28000, 0],
+  ], 40000);
+  agregar(3, 27, "Cliente de ejemplo Tres", { tipo: "pickup", marca: "Toyota", modelo: "Hilux", anio: 2021, placa: "PBCL45", color: "Plata", km: 94800, combustible: "Diésel", traccion: "4x4 / AWD", motor: "2.4 L", potencia: "148 HP", puertas: 4 }, "recibido", "Pierde fuerza y suena adelante", [
+    ["Cambiar amortiguador delantero izquierdo", ["amortiguador-di"], "en_proceso", 45000, 89000],
+    ["Revisar turbo", ["turbo"], "pendiente", 35000, 0, true],
+    ["Cambiar filtro de aire", ["filtro-aire"], "hecho", 8000, 18000],
+  ]);
+  agregar(4, 20, "Cliente de ejemplo Cuatro", { tipo: "hatchback", marca: "Kia", modelo: "Morning", anio: 2018, placa: "JTYZ30", color: "Rojo", km: 77200 }, "recibido", "Se calienta en el taco", [
+    ["Cambiar radiador", ["radiador"], "pendiente", 55000, 95000, true],
+    ["Revisar electroventilador", ["ventilador"], "pendiente", 15000, 0],
+  ]);
+  agregar(5, 5, "Cliente de ejemplo Cinco", { tipo: "camion", marca: "Isuzu", modelo: "NPR", anio: 2017, placa: "HXPV62", color: "Blanco", km: 248900, combustible: "Diésel", traccion: "4x2" }, "recibido", "No parte en frío", [
+    ["Revisar batería", ["bateria"], "pendiente", 10000, 0],
+    ["Revisar motor de partida", ["arranque"], "pendiente", 30000, 0],
+  ]);
+  agregar(6, 1, "Cliente de ejemplo Seis", { tipo: "van", marca: "Peugeot", modelo: "Boxer", anio: 2020, placa: "LFRS17", color: "Blanco", km: 133500, combustible: "Diésel" }, "recibido", "Ruido atrás al pasar lomos de toro", []);
+  return datos;
+}

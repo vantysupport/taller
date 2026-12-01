@@ -1,0 +1,149 @@
+"use client";
+
+import { CalendarClock, CarFront, CircleHelp, ClipboardList, History, House, Menu, Mic, Receipt, Settings, Tag, Users, Wallet, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { aplicarLetra, letraGuardada } from "@/lib/letra";
+import { abrirAsistente, cerrarAsistente, usePanel } from "@/lib/panel";
+import { supabase } from "@/lib/repo";
+import { vigilarResumenes } from "@/lib/resumidor";
+import { consultarVozApp } from "@/lib/voz";
+import { prepararSonido } from "@/lib/vozApp";
+import { cargarDatos, cerrarAviso, modoDemo, olvidarSesion, useTaller } from "@/lib/store";
+import { Acceso } from "./Acceso";
+import { Asistente } from "./Asistente";
+import { AvisosCitas } from "./AvisosCitas";
+
+interface Seccion {
+  ruta: string;
+  nombre: string;
+  ayuda: string;
+  Icono: LucideIcon;
+  /** Otras pantallas que pertenecen a esta sección. */
+  incluye?: string[];
+}
+
+const INICIO: Seccion = { ruta: "/", nombre: "Inicio", ayuda: "", Icono: House, incluye: ["/nueva", "/anotar"] };
+const VEHICULOS: Seccion = { ruta: "/vehiculos", nombre: "Vehículos", ayuda: "", Icono: CarFront, incluye: ["/orden", "/vehiculo"] };
+const HISTORIAL: Seccion = { ruta: "/historial", nombre: "Historial", ayuda: "", Icono: History };
+
+/** En el computador también están en el menú. En el celular, dentro de «Más». */
+const FRECUENTES: Seccion[] = [
+  { ruta: "/citas", nombre: "Citas", ayuda: "Agenda visitas y recibe avisos", Icono: CalendarClock },
+  { ruta: "/cobros", nombre: "Cobros", ayuda: "Lo que te deben y lo que te pagaron", Icono: Wallet },
+  { ruta: "/gastos", nombre: "Gastos", ayuda: "Lo que gasta el taller y lo que te queda", Icono: Receipt },
+  { ruta: "/precios", nombre: "Precios", ayuda: "Cuánto has cobrado por cada trabajo", Icono: Tag },
+  { ruta: "/clientes", nombre: "Clientes", ayuda: "Nombres, teléfonos y sus vehículos", Icono: Users },
+];
+/** Siempre dentro de «Más». */
+const RESTO: Seccion[] = [
+  { ruta: "/ordenes", nombre: "Todas las órdenes", ayuda: "Busca por etapa o por número", Icono: ClipboardList },
+  { ruta: "/ayuda", nombre: "Cómo se usa", ayuda: "Instrucciones paso a paso", Icono: CircleHelp },
+  { ruta: "/ajustes", nombre: "Ajustes", ayuda: "Letra, voz y datos del taller", Icono: Settings },
+];
+export const OTRAS = [...FRECUENTES, ...RESTO];
+const MAS: Seccion = { ruta: "/mas", nombre: "Más", ayuda: "", Icono: Menu };
+const rutas = (s: Seccion[]) => s.map((x) => x.ruta);
+
+export function Marco({ children }: { children: ReactNode }) {
+  const ruta = usePathname();
+  const sesion = useTaller((s) => s.sesion);
+  const errorCarga = useTaller((s) => s.errorCarga);
+  const avisos = useTaller((s) => s.avisos);
+  const [recuperando, setRecuperando] = useState(false);
+  const asistente = usePanel((s) => s.abierto);
+
+  useEffect(() => aplicarLetra(letraGuardada()), []);
+  useEffect(() => vigilarResumenes(), []);
+  useEffect(() => {
+    void consultarVozApp();
+    return prepararSonido();
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) {
+      void cargarDatos(null);
+      return;
+    }
+    const { data } = supabase.auth.onAuthStateChange((evento, s) => {
+      if (evento === "PASSWORD_RECOVERY") setRecuperando(true);
+      // Supabase pide no consultar la base dentro de este aviso.
+      setTimeout(() => {
+        if (s) void cargarDatos(s.user.id, s.user.email ?? null);
+        else olvidarSesion();
+      }, 0);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  if (recuperando || sesion === "sin_sesion") {
+    return <Acceso recuperando={recuperando} alTerminar={() => setRecuperando(false)} />;
+  }
+
+  const enlace = ({ ruta: r, nombre, Icono, incluye = [] }: Seccion) => (
+    <Link key={r} href={r} aria-current={ruta === r || incluye.includes(ruta) ? "page" : undefined}>
+      <Icono size={26} aria-hidden="true" /><span>{nombre}</span>
+    </Link>
+  );
+  const listo = sesion === "lista";
+
+  return (
+    <div className={`marco ${asistente ? "con-asistente" : ""}`}>
+      <a className="saltar" href="#contenido">Ir al contenido</a>
+
+      <div className="barra-superior">
+        <Link href="/" aria-label="Ir al inicio">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="repar.mecanic" width={960} height={556} />
+        </Link>
+        <Link href="/ayuda"><CircleHelp size={22} aria-hidden="true" /> Ayuda</Link>
+      </div>
+
+      <nav className="menu" aria-label="Principal">
+        <Link href="/" className="menu-logo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="repar.mecanic" width={960} height={556} />
+        </Link>
+        {listo && (
+          <button type="button" className="menu-hablar" onClick={abrirAsistente}><span><Mic size={26} aria-hidden="true" /></span><span>Hablar</span></button>
+        )}
+        <div className="menu-enlaces">{[INICIO, VEHICULOS, HISTORIAL, ...FRECUENTES, { ...MAS, incluye: rutas(RESTO) }].map(enlace)}</div>
+        {modoDemo && <p className="menu-demo"><strong>Modo demo</strong>Los datos son de ejemplo y quedan solo en este navegador.</p>}
+      </nav>
+
+      <main id="contenido" className="contenido">
+        {sesion === "cargando" && <p className="cargando" role="status">Cargando el taller…</p>}
+        {sesion === "error" && (
+          <div className="vacio">
+            <h1>No se pudieron cargar los datos</h1>
+            <p>{errorCarga}</p>
+            <button type="button" className="boton" onClick={() => window.location.reload()}>Reintentar</button>
+          </div>
+        )}
+        {listo && <AvisosCitas />}
+        {listo && children}
+      </main>
+
+      <nav className="barra-inferior" aria-label="Menú">
+        {enlace(INICIO)}
+        {enlace(VEHICULOS)}
+        <button type="button" disabled={!listo} onClick={abrirAsistente}><span><Mic size={32} aria-hidden="true" /></span><span>Hablar</span></button>
+        {enlace(HISTORIAL)}
+        {enlace({ ...MAS, incluye: rutas(OTRAS) })}
+      </nav>
+
+      <Asistente abierto={asistente} alCerrar={cerrarAsistente} />
+
+      <div className="avisos" aria-live="assertive">
+        {avisos.map((a) => (
+          <div key={a.id} className={a.error ? "aviso aviso-error" : "aviso"} role={a.error ? "alert" : "status"}>
+            <span>{a.texto}</span>
+            {a.deshacer && <button type="button" onClick={() => { a.deshacer?.(); cerrarAviso(a.id); }}>Deshacer</button>}
+            <button type="button" onClick={() => cerrarAviso(a.id)}>Cerrar</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

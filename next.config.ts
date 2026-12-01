@@ -1,0 +1,26 @@
+import type { NextConfig } from "next";
+
+const config: NextConfig = {
+  images: { unoptimized: true },
+  poweredByHeader: false,
+  // La voz instalada usa un programa propio del sistema, que no se puede empaquetar con el resto.
+  serverExternalPackages: ["sherpa-onnx-node"],
+  outputFileTracingIncludes: { "/api/hablar": ["./modelos/voz/**/*", "./node_modules/sherpa-onnx-*/**/*"] },
+  // Su botón flotante tapaba el menú en el celular. Los errores se siguen mostrando.
+  devIndicators: false,
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "microphone=(self), camera=(self), geolocation=()" },
+        ],
+      },
+    ];
+  },
+};
+
+export default config;

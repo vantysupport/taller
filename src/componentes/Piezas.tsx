@@ -1,0 +1,117 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { deCampoFecha, dinero, paraCampoFecha, placaBonita } from "@/lib/texto";
+import { avisar } from "@/lib/store";
+import type { LucideIcon } from "lucide-react";
+import type { Cuenta } from "@/lib/cuentas";
+import { NOMBRE_ESTADO, NOMBRE_TIPO_CLIENTE, type EstadoOrden, type Perfil, type TipoCliente } from "@/lib/tipos";
+
+export function Placa({ placa }: { placa: string | null }) {
+  return <span className={placa ? "placa" : "placa placa-vacia"}>{placa ? placaBonita(placa) : "Sin patente"}</span>;
+}
+
+export function Estado({ estado }: { estado: EstadoOrden }) {
+  return <span className={`insignia estado estado-${estado}`}>{NOMBRE_ESTADO[estado]}</span>;
+}
+
+/** Pestañas con nombre. `actual` es la que se está viendo. */
+export function Pestanas<T extends string>({ nombre, opciones, actual, alElegir }: {
+  nombre: string;
+  opciones: readonly { valor: T; texto: string; Icono?: LucideIcon }[];
+  actual: T;
+  alElegir: (valor: T) => void;
+}) {
+  return (
+    <div className="pestanas" role="group" aria-label={nombre}>
+      {opciones.map(({ valor, texto, Icono }) => (
+        <button key={valor} type="button" aria-pressed={valor === actual} onClick={() => alElegir(valor)}>
+          {Icono && <Icono size={23} aria-hidden="true" />}<span>{texto}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function InsigniaCliente({ tipo }: { tipo: TipoCliente }) {
+  return <span className={`insignia cliente-${tipo}`}>{NOMBRE_TIPO_CLIENTE[tipo]}</span>;
+}
+
+/** El pago se entiende por el texto, no solo por el color. */
+export function textoPago(cuenta: Cuenta, perfil: Perfil): string {
+  if (cuenta.estado === "sin_valor") return cuenta.pagado > 0 ? `Pagó ${dinero(cuenta.pagado, perfil)}` : "Sin precio";
+  if (cuenta.estado === "pagado") return cuenta.saldo < 0 ? `Pagado, ${dinero(-cuenta.saldo, perfil)} a favor` : "Pagado";
+  return `Falta ${dinero(cuenta.saldo, perfil)}`;
+}
+
+export function EstadoPago({ cuenta, perfil }: { cuenta: Cuenta; perfil: Perfil }) {
+  return <span className={`insignia pago-${cuenta.estado}`}>{textoPago(cuenta, perfil)}</span>;
+}
+
+/** Guarda al salir del campo, para no escribir en la base con cada letra. */
+export function CampoTexto({ etiqueta, valor, alGuardar, multilinea = false, ...resto }: {
+  etiqueta: string;
+  valor: string;
+  alGuardar: (v: string) => void;
+  multilinea?: boolean;
+  inputMode?: "numeric" | "tel" | "email";
+  placeholder?: string;
+}) {
+  const [local, setLocal] = useState(valor);
+  useEffect(() => setLocal(valor), [valor]);
+  const comunes = {
+    ...resto,
+    value: local,
+    onChange: (e: { target: { value: string } }) => setLocal(e.target.value),
+    onBlur: () => local !== valor && alGuardar(local),
+  };
+  return (
+    <label className="campo">
+      <span>{etiqueta}</span>
+      {multilinea ? <textarea rows={3} {...comunes} /> : <input {...comunes} />}
+    </label>
+  );
+}
+
+/** Fecha, con o sin hora. Guarda al salir del campo, porque al escribirla pasa por fechas a medias. */
+export function CampoFecha({ etiqueta, valor, conHora = false, alGuardar }: {
+  etiqueta: string;
+  valor: string | null;
+  conHora?: boolean;
+  /** Recibe null si se dejó vacía. */
+  alGuardar: (v: string | null) => void;
+}) {
+  const inicial = !valor ? "" : conHora ? paraCampoFecha(valor) : valor;
+  const [local, setLocal] = useState(inicial);
+  useEffect(() => setLocal(inicial), [inicial]);
+  return (
+    <label className="campo">
+      <span>{etiqueta}</span>
+      <input
+        type={conHora ? "datetime-local" : "date"} value={local} onChange={(e) => setLocal(e.target.value)}
+        onBlur={(e) => {
+          if (local === inicial) return;
+          // Una fecha escrita a medias se lee como vacía: no debe borrar la anterior.
+          if (e.target.validity.badInput) return setLocal(inicial);
+          const nueva = conHora ? deCampoFecha(local) : local || null;
+          if (local && !nueva) {
+            setLocal(inicial);
+            return avisar("Escribe una fecha y una hora válidas", { error: true });
+          }
+          // Si no se acepta, vuelve la anterior. Si se guarda, el campo se actualiza solo.
+          setLocal(inicial);
+          alGuardar(nueva);
+        }}
+      />
+    </label>
+  );
+}
+
+export function Titulo({ children, acciones }: { children: ReactNode; acciones?: ReactNode }) {
+  return (
+    <header className="titulo">
+      <h1>{children}</h1>
+      {acciones}
+    </header>
+  );
+}

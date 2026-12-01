@@ -1,0 +1,20 @@
+import type { MetadataRoute } from "next";
+
+export const dynamic = "force-static";
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: "repar.mecanic",
+    short_name: "repar.mecanic",
+    description: "Gestión del taller mecánico",
+    start_url: "/",
+    display: "standalone",
+    background_color: "#00165c",
+    theme_color: "#00165c",
+    lang: "es-CL",
+    icons: [
+      { src: "/icono-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icono-512.png", sizes: "512x512", type: "image/png" },
+    ],
+  };
+}
