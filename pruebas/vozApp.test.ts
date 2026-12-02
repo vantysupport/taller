@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { elegirVoz, nombreEleccion, textoHablado, uriDe } from "../src/lib/voz";
-import { dividirFrases, enPalabras, leerPeticionVoz, MAX_FRASE, numeroVozApp, textoParaVozApp } from "../src/lib/vozApp";
+import { agruparFrases, aMuestras, dividirFrases, dividirPeticiones, enPalabras, leerPeticionVoz, MAX_FRASE, MAX_PETICION, numeroVozApp, textoParaVozApp } from "../src/lib/vozApp";
 
 describe("texto para la voz instalada", () => {
   it("escribe los números con palabras", () => {
@@ -25,6 +25,28 @@ describe("texto para la voz instalada", () => {
     ["Teléfono 9 8765 4321.", "Teléfono nueve ocho siete seis cinco cuatro tres dos uno."],
     ["¿Cuál es la patente?", "¿Cuál es la patente?"],
   ])("«%s»", (escrito, dicho) => expect(textoParaVozApp(textoHablado(escrito))).toBe(dicho));
+
+  it("deja sola la primera frase y junta las demás, para que suenen de corrido", () => {
+    expect(agruparFrases("¿Cuál es la patente? Dímela o tómale una foto. Si no la tienes, di omitir.")).toEqual(["¿Cuál es la patente?", "Dímela o tómale una foto. Si no la tienes, di omitir."]);
+    expect(agruparFrases("¿El cliente es nuevo o antiguo?")).toEqual(["¿El cliente es nuevo o antiguo?"]);
+    const largo = Array.from({ length: 12 }, (_, i) => `Esta es la frase número ${i} de una respuesta larga.`).join(" ");
+    const grupos = agruparFrases(largo);
+    expect(grupos.length).toBeGreaterThan(2);
+    expect(grupos.slice(1).every((g) => g.length <= 220)).toBe(true);
+    expect(grupos.join(" ")).toBe(largo);
+    const muy = Array.from({ length: 40 }, () => "Una frase de prueba con varias palabras.").join(" ");
+    const peticiones = dividirPeticiones(muy);
+    expect(peticiones.every((p) => p.length <= MAX_PETICION) && peticiones.join(" ") === muy).toBe(true);
+    expect(dividirPeticiones("Hola. ¿Cómo estás?")).toEqual(["Hola. ¿Cómo estás?"]);
+  });
+
+  it("convierte el sonido recibido aunque un trozo quede partido", () => {
+    const bytes = new Uint8Array(new Int16Array([0, 16384, -32768, 32767]).buffer);
+    const a = aMuestras(bytes.slice(0, 3), []);
+    const b = aMuestras(bytes.slice(3), a.sobra);
+    expect([...a.muestras, ...b.muestras]).toEqual([0, 0.5, -1, 32767 / 32768]);
+    expect(b.sobra).toEqual([]);
+  });
 
   it("divide por frases, sin perder texto ni pasar el máximo", () => {
     expect(dividirFrases("Listo. Anoté la patente. ¿Cuál es el modelo?")).toEqual(["Listo. Anoté la patente.", "¿Cuál es el modelo?"]);
@@ -67,7 +89,7 @@ describe("qué voz se usa", () => {
 });
 
 describe("servicio de voz", () => {
-  const generar = vi.fn(async () => new Uint8Array([1, 2, 3]));
+  const generar = vi.fn(async () => ({ frecuencia: 44100, flujo: new Blob([new Uint8Array([1, 2, 3, 4])]).stream() }));
   const instalada = vi.fn(() => true);
   beforeEach(() => {
     vi.resetModules();
@@ -87,7 +109,7 @@ describe("servicio de voz", () => {
 
   it("funciona sin la clave de la IA", async () => {
     const r = await pedir({ texto: " Hola  taller ", voz: 2 });
-    expect([r.status, r.headers.get("content-type"), r.headers.get("cache-control")]).toEqual([200, "audio/wav", "no-store"]);
+    expect([r.status, r.headers.get("x-frecuencia"), r.headers.get("cache-control"), (await r.arrayBuffer()).byteLength]).toEqual([200, "44100", "no-store", 4]);
     expect(generar.mock.calls[0].slice(0, 2)).toEqual(["Hola taller", 2]);
   });
 
@@ -107,7 +129,7 @@ describe("servicio de voz", () => {
   it("solo acepta este equipo, la misma página y datos válidos", async () => {
     expect((await pedir({ texto: "Hola", voz: 1 }, "mi-taller.cl")).status).toBe(403);
     expect((await pedir({ texto: "Hola", voz: 1 }, "localhost:3100", "https://otro.cl")).status).toBe(403);
-    for (const x of [null, {}, { texto: "Hola" }, { texto: "Hola", voz: 6 }, { texto: "...", voz: 1 }, { texto: "a".repeat(261), voz: 1 }, { texto: 5, voz: 1 }]) expect((await pedir(x)).status).toBe(400);
+    for (const x of [null, {}, { texto: "Hola" }, { texto: "Hola", voz: 6 }, { texto: "...", voz: 1 }, { texto: "a".repeat(701), voz: 1 }, { texto: 5, voz: 1 }]) expect((await pedir(x)).status).toBe(400);
     expect(leerPeticionVoz({ texto: "Hola", voz: "1" })).toBeNull();
     instalada.mockReturnValue(false);
     expect((await pedir({ texto: "Hola", voz: 1 })).status).toBe(503);
@@ -141,18 +163,25 @@ describe("servicio de voz", () => {
     }
   });
 
-  it("crea un sonido válido y limita el volumen", async () => {
+  it("envía la primera parte apenas está lista y después el resto", async () => {
     vi.doUnmock("../src/lib/servidor/vozInstalada");
-    const { aWav, recortarSilencio } = await import("../src/lib/servidor/vozInstalada");
-    const w = aWav(new Float32Array([0, 0.25, 0.9, -0.9]), 44100);
-    const v = new DataView(w.buffer);
-    expect(String.fromCharCode(...w.slice(0, 4), ...w.slice(8, 12))).toBe("RIFFWAVE");
-    expect([w.length, v.getUint32(24, true), v.getUint32(40, true)]).toEqual([52, 44100, 8]);
+    const { acortarPausas, aPcm, recortarSilencio } = await import("../src/lib/servidor/vozInstalada");
+    const p = new DataView(aPcm(new Float32Array([0, 0.25, 0.9, -0.9])).buffer);
+    expect([0, 1, 2, 3].map((i) => p.getInt16(i * 2, true))).toEqual([0, 14745, 32767, -32767]);
     // Medio segundo de silencio, un segundo de voz y otro medio segundo de silencio.
     const x = new Float32Array(2000);
     x.fill(0.3, 500, 1500);
     expect(recortarSilencio(x, 1000)).toHaveLength(80 + 1000 + 220);
+    expect(recortarSilencio(x, 1000, 0.04, 0.2)).toHaveLength(40 + 1000 + 200);
     expect(recortarSilencio(new Float32Array(100), 1000)).toHaveLength(100);
-    expect([0, 1, 2, 3].map((i) => v.getInt16(44 + i * 2, true))).toEqual([0, 14745, 32767, -32767]);
+    // Voz, medio segundo de silencio, voz, 120 ms de silencio y voz: solo se acorta el silencio largo.
+    const y = new Float32Array(300 + 500 + 300 + 120 + 300);
+    y.fill(0.3, 0, 300);
+    y.fill(0.3, 800, 1100);
+    y.fill(0.3, 1220, 1520);
+    const z = acortarPausas(y, 1000, 0.2);
+    expect(z).toHaveLength(300 + 200 + 300 + 120 + 300);
+    expect([z[299], z[300], z[499], z[500], z[799], z[800], z[919], z[920]].map((v) => v > 0)).toEqual([true, false, false, true, true, false, false, true]);
+    expect(acortarPausas(new Float32Array(50).fill(0.3), 1000)).toHaveLength(50);
   });
 });

@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   try {
     await autorizarVoz(req);
     if (!vozInstalada()) throw new FallaIA("no_disponible", 503);
-    const cuerpo = await leerCuerpo(req, 4 * 1024);
+    const cuerpo = await leerCuerpo(req, 8 * 1024);
     let datos: unknown;
     try {
       datos = JSON.parse(new TextDecoder().decode(cuerpo));
@@ -33,7 +33,10 @@ export async function POST(req: Request) {
     if (!peticion) throw new FallaIA("entrada", 400);
     const sonido = await generarVoz(peticion.texto, peticion.voz, req.signal);
     if (!sonido) throw new FallaIA("servicio", 503);
-    return new Response(sonido, { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } });
+    // Sonido de 16 bits y un canal. Se envía a medida que se genera.
+    return new Response(sonido.flujo, {
+      headers: { "Content-Type": "application/octet-stream", "X-Frecuencia": String(sonido.frecuencia), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+    });
   } catch (e) {
     return responderFalla(e);
   }
