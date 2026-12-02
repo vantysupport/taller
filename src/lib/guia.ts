@@ -141,12 +141,26 @@ const LETRAS: Record<string, string> = {
   cero: "0", uno: "1", dos: "2", tres: "3", cuatro: "4", cinco: "5", seis: "6", siete: "7", ocho: "8", nueve: "9",
 };
 
-/** Acepta «BBCL 45», «B-B-C-L-4-5» y «be be ce ele cuatro cinco». Solo formatos chilenos completos. */
+const DECENAS: Record<string, number> = { veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90 };
+const DIECES: Record<string, number> = {
+  diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+  veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29,
+};
+const UNIDADES: Record<string, number> = { uno: 1, un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9 };
+
+/** «cuarenta y cinco» → «45». Así se dicen los números de una patente. */
+function numerosDichos(norma: string): string {
+  return norma
+    .replace(new RegExp(`\\b(${Object.keys(DECENAS).join("|")}) y (${Object.keys(UNIDADES).join("|")})\\b`, "g"), (_, d: string, u: string) => String(DECENAS[d] + UNIDADES[u]))
+    .replace(new RegExp(`\\b(${[...Object.keys(DECENAS), ...Object.keys(DIECES)].join("|")})\\b`, "g"), (x) => String(DECENAS[x] ?? DIECES[x]));
+}
+
+/** Acepta «BBCL 45», «B-B-C-L-4-5», «be be ce ele cuatro cinco» y «be be ce ele cuarenta y cinco». Solo formatos chilenos completos. */
 export function leerPatente(texto: string): string | null {
-  const norma = frase(texto)
+  const norma = numerosDichos(frase(texto))
     .replace(/\b(?:doble (?:ve|uve|u)|uve doble)\b/g, "w")
     .replace(/\b(?:y|i) griega\b/g, "y")
-    .replace(/^(?:(?:la|es|su|patente|placa|numero) )+/, "")
+    .replace(/^(?:(?:la|es|su|mi|el|patente|placa|matricula|numero|dominio) )+/, "")
     .replace(/(?: por favor)$/, "");
   let placa = "";
   for (const parte of norma.split(" ")) {
@@ -155,6 +169,18 @@ export function leerPatente(texto: string): string | null {
     placa += signo;
   }
   return /^(?:[A-Z]{4}\d{2}|[A-Z]{2}\d{4})$/.test(placa) ? placa : null;
+}
+
+/** Busca la patente dentro de una frase, como «el auto es BBCL 45, creo». Solo si aparece una sola. */
+export function patenteEnFrase(texto: string): string | null {
+  const directa = leerPatente(texto);
+  if (directa) return directa;
+  // «Tiene la patente be be ce ele 45»: se lee desde donde se nombra.
+  const nombrada = /\b(?:patente|placa|matricula|dominio)\b(?: (?:es|era|seria|numero|de|del|auto|vehiculo|carro|la|el))*(.+)$/.exec(frase(texto));
+  const despues = nombrada ? leerPatente(nombrada[1]) : null;
+  if (despues) return despues;
+  const halladas = [...numerosDichos(frase(texto)).matchAll(/(?<![a-z0-9])([a-z]{4} ?\d{2}|[a-z]{2} ?\d{4})(?![a-z0-9])/g)].map((m) => m[1].replace(/ /g, "").toUpperCase());
+  return new Set(halladas).size === 1 ? halladas[0] : null;
 }
 
 /** «45 mil», «120.500», «como 98 000 kilómetros». */
@@ -239,6 +265,10 @@ export function leerRespuestaConRuido(paso: Paso, texto: string, f: Ficha, e: En
   return ultima.tipo === "omitir" || ultima.tipo === "terminar" || ultima.tipo === "repetir" ? ultima : todo;
 }
 
+/** Palabras que no van en un nombre: «uf, estoy apurado» es un comentario, no el nombre del cliente. */
+const NO_ES_NOMBRE = /\b(?:estoy|estas|esta|estamos|soy|eres|es|son|era|tengo|tiene|tienes|hay|voy|vamos|quiero|puedo|necesito|creo|hoy|ayer|manana|ahora|aqui|alla|que|no|si|muy|super|uf|oh|ah|ya|pero|porque|eso|esto|donde|cuando|como|bien|mal|apurad[oa]s?|cansad[oa]s?|gracias|hola|sabe|se|nada|algo|todo|auto|carro|vehiculo|patente|telefono)\b/;
+export const pareceNombre = (nombre: string) => !NO_ES_NOMBRE.test(frase(nombre)) && frase(nombre).split(" ").length <= 5;
+
 export function leerRespuesta(paso: Paso, texto: string, f: Ficha, e: Entorno): Respuesta {
   const norma = frase(texto);
   if (!norma) return { tipo: "nada" };
@@ -269,7 +299,8 @@ export function leerRespuesta(paso: Paso, texto: string, f: Ficha, e: Entorno): 
   const datos: DatosFicha = { ...(conAyuda?.datos ?? DATOS_VACIOS) };
   const trabajos = directo?.trabajos ?? [];
 
-  if (paso === "placa") datos.placa = leerPatente(texto) ?? datos.placa;
+  if (paso === "placa") datos.placa = patenteEnFrase(texto) ?? datos.placa;
+  if (paso === "cliente" && datos.nombre && !pareceNombre(datos.nombre)) datos.nombre = null;
   if (paso === "cliente" && faltaTelefono(f) && !datos.telefono) {
     // Al preguntar el teléfono, «9.8765.4321» también vale.
     datos.telefono = dictado(`Teléfono ${texto.replace(/(?<=\d)[.,]\s*(?=\d)/g, " ")}`)?.datos.telefono ?? null;

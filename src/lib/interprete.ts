@@ -519,6 +519,14 @@ export function hablaDeUnVehiculo(texto: string, local: RespuestaAsistente): boo
   return esReporte(texto) || extraerTrabajos(texto).length > 0;
 }
 
+/** Saludos y frases de cortesía que se responden al instante, sin la IA. Solo si es todo lo que se dijo. */
+const CHARLA: [RegExp, string][] = [
+  [/^(?:hola|wena|buenas|buen dia|buenos dias|buenas tardes|buenas noches)(?: (?:amigo|amiga|compadre|socio|como estas|como estai|como esta|como te va|que tal))*$/, "¡Hola! ¿En qué te ayudo? Puedo anotar un ingreso, buscar un vehículo o responder lo que necesites."],
+  [/^(?:como estas|como estai|como te va|que tal)(?: (?:amigo|amiga|hoy))?$/, "Bien, gracias. ¿En qué te ayudo?"],
+  [/^(?:(?:muchas|mil) )?gracias(?: (?:amigo|amiga|compadre|socio|por todo|por la ayuda))*$|^(?:te pasaste|buena|excelente|genial|que bueno|bacan)$/, "De nada. ¿Te ayudo con algo más?"],
+  [/^(?:chao|adios|hasta luego|hasta manana|nos vemos)(?: (?:amigo|amiga|compadre|socio|gracias))*$/, "¡Hasta luego!"],
+];
+
 export function interpretar(texto: string, contexto: Contexto): RespuestaAsistente {
   const d = new Dictado(texto);
   const { norma } = d;
@@ -527,6 +535,15 @@ export function interpretar(texto: string, contexto: Contexto): RespuestaAsisten
   const dudar = (respuesta: string, ...acciones: Accion[]): RespuestaAsistente => ({ respuesta, acciones, dudoso: true });
 
   if (!norma) return responder("No escuché nada. Inténtalo otra vez.");
+  const hora = /^(?:(?:oye|y|me dices|dime|sabes)\s+)*(?:(?:que|la) hora(?: es| son)?|que (?:dia|fecha) es(?: hoy)?|a que (?:dia|fecha) estamos(?: hoy)?)\s*$/.exec(norma.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim());
+  if (hora) {
+    const ahora = new Date();
+    const dia = ahora.toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
+    const son = `${String(ahora.getHours()).padStart(2, "0")}:${String(ahora.getMinutes()).padStart(2, "0")}`;
+    return { respuesta: /hora/.test(hora[0]) ? `Son las ${son}.` : `Hoy es ${dia}.`, acciones: [], directa: true };
+  }
+  const cortesia = CHARLA.find(([r]) => r.test(norma.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim()));
+  if (cortesia) return { respuesta: cortesia[1], acciones: [], directa: true };
 
   if (
     contexto.pantalla === "ficha" &&
@@ -609,5 +626,7 @@ export function interpretar(texto: string, contexto: Contexto): RespuestaAsisten
   }
 
   if (trabajos.length) return dudar("Primero abre una orden o di «nueva orden», y luego dicta los trabajos.");
-  return dudar("No entendí. Prueba «nueva orden, cliente Juan Pérez, Toyota Hilux, patente BBCL 45» o «buscar BBCL 45».");
+  // «La matrícula es BBCL 45»: se busca ese vehículo.
+  if (datos.placa && campos.length === 1) return responder(`Buscando la patente ${datos.placa}.`, { tipo: "buscar", consulta: datos.placa });
+  return dudar("No te entendí bien. ¿Qué necesitas? Puedes decir, por ejemplo, «nueva orden, cliente Juan Pérez, patente BBCL 45», «buscar BBCL 45» o hacerme una pregunta.");
 }

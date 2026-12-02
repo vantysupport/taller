@@ -134,6 +134,8 @@ function trabajosDe(s: SalidaIA, dictado: string, existentes: string[]): { traba
 const SOBRA =
   /\betapa\b|\b(?:esta|sigue|quedo|figura|aparece) (?:(?:como|en|la|el|orden|estado|de) )*(?:recibid[oa]|terminad[oa])\b|\borden (?:recibida|terminada)\b|\binteligencia artificial\b|\b(?:soy|orientacion de) (?:una|la) ia\b|\bconfirma\w* antes de reparar\b/;
 /** Pregunta por una falla. «¿Cuál es la dirección del cliente?» no lo es. */
+/** «Qué hora es»: una pregunta dicha sin signos. «Cambié el aceite» no lo es. */
+const PREGUNTA_SIN_SIGNOS = /^(?:(?:oye|y|ya|bueno|hola)\s+)*(?:que|cual|cuales|cuanto|cuanta|cuantos|cuantas|como|donde|cuando|quien|quienes|por que|sabes|me (?:puedes|podrias) (?:decir|explicar)|dime|explicame)\b/;
 const POR_FALLA = /\b(?:por que|a que se debe|puede (?:ser|deberse)|podria (?:ser|deberse)|que (?:sera|le pasa)|problemas?|grave|peligros[oa]|manejar|andar asi|seguir andando)\b/;
 
 /** Devuelve "" si no queda nada que responder. Con fuentes, las cifras ya se comprobaron en la página. */
@@ -236,6 +238,11 @@ export function convertir(s: SalidaIA, dictado: string, contexto: Contexto): Res
   if (!acciones.length && !repetidos && s.buscar && (seDijo(dictado, s.buscar) || vieneDelDictado(dictado, s.buscar))) {
     return { respuesta: `Buscando ${s.buscar}.`, acciones: [{ tipo: "buscar", consulta: s.buscar }], ia: true };
   }
-  if (!acciones.length && !avisos.length) return null;
+  if (!acciones.length && !avisos.length) {
+    // Una pregunta dicha sin signos, como «qué hora es»: se responde como cualquier otra.
+    if (s.internet && !repetidos && PREGUNTA_SIN_SIGNOS.test(norma)) return { respuesta: "", acciones: [], afuera: s.internet };
+    const charla = s.respuesta && !repetidos ? respuestaSegura(s.respuesta, dictado) : "";
+    return charla ? { respuesta: charla, acciones: [], ia: true } : null;
+  }
   return { respuesta: [...frases, ...avisos].join(" "), acciones, ia: true };
 }

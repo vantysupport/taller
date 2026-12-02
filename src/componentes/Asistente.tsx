@@ -7,7 +7,7 @@ import type { Accion, Contexto, RespuestaAsistente } from "@/lib/acciones";
 import { apoyoListo, consultarApoyo, entenderConIA, mirarFotoConIA, motivoSinApoyo, preguntarConIA, useApoyo } from "@/lib/apoyo";
 import { escuchar, FallaEscucha, puedeEscuchar, SIN_VOZ, type FaseEscucha } from "@/lib/escuchar";
 import {
-  afinarModelo, afirma, carroceriasDeFicha, conPregunta, fichaIniciada, leerRespuestaConRuido, niega, omite, omitible, pregunta, responde, respuestasRapidas,
+  afinarModelo, afirma, carroceriasDeFicha, conPregunta, fichaIniciada, leerRespuestaConRuido, niega, omite, omitible, pareceNombre, pregunta, responde, respuestasRapidas,
   siguientePaso, termina, type Entorno, type Hecho, type Paso,
 } from "@/lib/guia";
 import { dejarBorrador } from "@/lib/borradores";
@@ -154,6 +154,8 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
   const adelantada = useRef<Entrada | null>(null);
   const vozActiva = useRef(true);
   const avisoVoz = useRef(false);
+  /** Para responder una pregunta de afuera en medio del ingreso. Se define más abajo. */
+  const afuera = useRef<((pedida: string, dictado: string, contexto: Contexto, signal: AbortSignal) => Promise<void>) | null>(null);
   const marcadas = useRef<ReadonlySet<string>>(new Set());
   /** La conversación ya llegó a Nuevo ingreso. Si después se sale de ahí, se detiene. */
   const enFicha = useRef(false);
@@ -763,18 +765,49 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
             previo = eco(paso, actual, ficha());
             continue;
           }
-          // No se entendió en el equipo: se intenta con la IA, agregando lo que se preguntó.
-          if ((paso === "cliente" || paso === "vehiculo") && apoyoListo("ia")) {
-            const dictado = conPregunta(paso, r.texto, actual);
+          // Un dato del taller se responde con sus datos, y después se sigue con la pregunta.
+          const consulta = leerConsulta(r.texto, useTaller.getState());
+          if (consulta) {
+            previo = (await ejecutar([{ tipo: "consulta", consulta }], null, () => {})) ?? "";
+            fallos = 0;
+            continue;
+          }
+          // No se entendió en el equipo: la IA lo intenta. Puede ser el dato dicho de otra forma, una pregunta o un comentario.
+          if (apoyoListo("ia")) {
+            // Un comentario como «uf, estoy apurado» no se presenta como el nombre del cliente.
+            const comentario = paso === "cliente" && !actual.nombre.trim() && !pareceNombre(r.texto);
+            const conAyuda = !esPregunta(r.texto) && !comentario && (paso === "cliente" || paso === "vehiculo" || paso === "placa" || paso === "km");
+            const dictado = conAyuda ? conPregunta(paso, r.texto, actual) : r.texto;
             const contexto = contextoPara("/nueva", null);
             setFase("entendiendo");
             const salida = await entenderConIA(dictado, contexto, signal).catch(() => null);
             if (signal.aborted) return;
-            const accion = salida && convertir(salida, dictado, contexto)?.acciones.find((a) => a.tipo === "completar_ficha");
+            const leidaIA = salida ? convertir(salida, dictado, contexto) : null;
+            const encontrada = leidaIA?.acciones.find((a) => a.tipo === "completar_ficha");
+            const accion = encontrada?.tipo === "completar_ficha" && encontrada.datos.nombre && !pareceNombre(encontrada.datos.nombre) ? { ...encontrada, datos: { ...encontrada.datos, nombre: null } } : encontrada;
             if (accion?.tipo === "completar_ficha" && responde(paso, accion.datos, actual)) {
               await ejecutar([accion], null, () => {});
               fallos = 0;
               previo = eco(paso, actual, ficha());
+              continue;
+            }
+            const deTaller = leidaIA?.acciones.find((a) => a.tipo === "consulta");
+            if (deTaller) {
+              previo = (await ejecutar([deTaller], null, () => {})) ?? "";
+              fallos = 0;
+              continue;
+            }
+            if (leidaIA?.afuera && afuera.current) {
+              // Responde y vuelve a la pregunta pendiente.
+              await afuera.current(leidaIA.afuera, r.texto, contexto, signal);
+              if (signal.aborted) return;
+              fallos = 0;
+              previo = "Sigamos con el ingreso.";
+              continue;
+            }
+            if (leidaIA?.respuesta && !leidaIA.acciones.length) {
+              fallos = 0;
+              previo = leidaIA.respuesta;
               continue;
             }
           }
@@ -827,6 +860,7 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
     },
     [responder],
   );
+  afuera.current = responderAfuera;
 
   const procesar = useCallback(
     async (dictado: string, signal: AbortSignal, hablado = false) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  afinarModelo, afirma, fichaIniciada, leerAnio, leerKm, leerPatente, leerRespuesta, modeloEnTexto, niega, omitible, pregunta, siguientePaso, termina,
+  afinarModelo, afirma, fichaIniciada, leerAnio, leerKm, leerPatente, leerRespuesta, patenteEnFrase, modeloEnTexto, niega, omitible, pregunta, siguientePaso, termina,
   type Entorno, type Hecho, type Paso, leerRespuestaConRuido,
 } from "../src/lib/guia";
 import { DATOS_VACIOS } from "../src/lib/lectura";
@@ -101,10 +101,25 @@ describe("respuestas cortas", () => {
     expect(leerPatente("doble ve equis y griega zeta 12")).toBe("WXYZ12");
     expect(leerPatente("AB 12 34")).toBe("AB1234");
     for (const t of ["no sé", "BBC 4", "Toyota Hilux", ""]) expect(leerPatente(t), t).toBeNull();
+    expect(leerPatente("be be ce ele cuarenta y cinco")).toBe("BBCL45");
+    expect(leerPatente("a be doce treinta y cuatro")).toBe("AB1234");
+  });
+
+  it("encuentra la patente dicha de cualquier forma", () => {
+    for (const t of ["la matrícula es BBCL45", "mi patente es bbcl 45", "tiene patente BBCL-45", "BBCL45 es la patente", "el auto es BBCL 45, creo", "dominio BBCL45", "el auto tiene la mátricula be be ce ele cuarenta y cinco"]) {
+      expect(patenteEnFrase(t), t).toBe("BBCL45");
+      expect(datos("placa", t), t).toEqual({ placa: "BBCL45" });
+    }
+    // Si hay dos, no se elige ninguna.
+    expect(patenteEnFrase("BBCL45 o KKLL22")).toBeNull();
+    expect(patenteEnFrase("no la tengo")).toBeNull();
   });
 
   it("entiende el nombre y el teléfono, juntos o por separado", () => {
     expect(datos("cliente", "Juan Pérez")).toEqual({ nombre: "Juan Pérez" });
+    // Un comentario no es un nombre: queda para la IA.
+    for (const t of ["uf estoy súper apurado hoy", "no sé cómo se llama", "ya po, qué más"]) expect(datos("cliente", t), t).toBe("nada");
+    expect(datos("cliente", "María de los Ángeles Soto")).toEqual({ nombre: "María de los Ángeles Soto" });
     expect(datos("cliente", "Se llama Ana Soto")).toEqual({ nombre: "Ana Soto" });
     expect(datos("cliente", "Juan Pérez, 9 8765 4321")).toEqual({ nombre: "Juan Pérez", telefono: "987654321" });
     expect(datos("cliente", "Juan Pérez, teléfono 987654321.")).toEqual({ nombre: "Juan Pérez", telefono: "987654321" });

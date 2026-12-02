@@ -172,3 +172,30 @@ describe("dentro de una orden", () => {
     expect(interpretar("buenos días cómo estás", orden).acciones).toEqual([]);
   });
 });
+
+describe("conversación sin la IA", () => {
+  it("responde saludos y agradecimientos al instante", () => {
+    for (const t of ["Hola", "Hola, ¿cómo estás?", "buenas tardes", "Muchas gracias", "gracias por la ayuda", "chao"]) {
+      const r = interpretar(t, base);
+      expect(r.directa, t).toBe(true);
+      expect(r.acciones, t).toEqual([]);
+      expect(r.respuesta, t).not.toMatch(/no (?:te )?entend/i);
+    }
+  });
+
+  it("con una patente suelta busca ese vehículo", () => {
+    expect(interpretar("La matrícula es BBCL 45", base).acciones).toEqual([{ tipo: "buscar", consulta: "BBCL45" }]);
+  });
+
+  it("lo que no entiende queda para la IA", () => {
+    expect(interpretar("estoy cansado hoy", base).dudoso).toBe(true);
+  });
+});
+
+describe("la hora y el día", () => {
+  it("se responden con el reloj del equipo", () => {
+    expect(interpretar("¿Qué hora es?", base).respuesta).toMatch(/^Son las \d\d:\d\d\.$/);
+    expect(interpretar("que dia es hoy", base).respuesta).toMatch(/^Hoy es \S+ \d+ de \S+\.$/);
+    expect(interpretar("¿Cuánto lleva el Swift en el taller?", base).respuesta).not.toMatch(/^Son las/);
+  });
+});

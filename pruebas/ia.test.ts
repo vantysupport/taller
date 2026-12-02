@@ -172,3 +172,19 @@ describe("cambios en una orden", () => {
     expect(convertir(salida(), "bla bla", orden)).toBeNull();
   });
 });
+
+describe("conversación", () => {
+  it("si la IA solo conversa, se usa su respuesta", () => {
+    expect(convertir(salida({ respuesta: "¡Ánimo! ¿En qué te ayudo?" }), "estoy cansado hoy", otra)).toEqual({ respuesta: "¡Ánimo! ¿En qué te ayudo?", acciones: [], ia: true });
+  });
+
+  it("una pregunta dicha sin signos se responde igual", () => {
+    expect(convertir(salida({ internet: "¿Qué hora es en Chile?" }), "que hora es", otra)?.afuera).toBe("¿Qué hora es en Chile?");
+  });
+
+  it("si hay un cambio, no se reemplaza por la conversación", () => {
+    const r = convertir(salida({ respuesta: "¡Listo!", trabajos: [trabajo("Cambiar amortiguadores")] }), "Agrega cambiar amortiguadores", orden);
+    expect(r?.acciones.length).toBeGreaterThan(0);
+    expect(r?.respuesta).not.toContain("¡Listo!");
+  });
+});

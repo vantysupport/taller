@@ -12,7 +12,7 @@ import { buscarPrecios, referencias } from "./precios";
 import { crearRepo, quitarEnCascada, supabase, type Repo } from "./repo";
 import { quitarVersion, tipoDictado } from "./seleccion";
 import { cargarMarca } from "./sii";
-import { dinero, fechaCorta, fechaHora, miles, normalizar, placaLimpia, soloDigitos } from "./texto";
+import { dinero, fechaCorta, fechaHora, miles, normalizar, placaBonita, placaLimpia, soloDigitos } from "./texto";
 import { tiemposAlCambiar } from "./tiempos";
 import {
   FICHA_VACIA, NOMBRE_ESTADO, PERFIL_INICIAL,
@@ -817,7 +817,8 @@ export async function ejecutar(acciones: Accion[], ordenId: string | null, ir: (
           respuesta = `Este es el historial del ${v.marca} ${v.modelo} de ${hallados[0].cliente.nombre}.`;
           ir(`/vehiculo?id=${v.id}`);
         } else {
-          respuesta = hallados.length ? `Encontré ${hallados.length}. Elige uno en pantalla.` : `No encontré nada con ${a.consulta}.`;
+          const patente = /^(?:[A-Z]{4}\d{2}|[A-Z]{2}\d{4})$/.test(placaLimpia(a.consulta)) ? placaBonita(placaLimpia(a.consulta)) : "";
+          respuesta = hallados.length ? `Encontré ${hallados.length}. Elige uno en pantalla.` : patente ? `No tengo registrada la patente ${patente}. Si llegó ese vehículo, di «nueva orden, patente ${patente}».` : `No encontré nada con ${a.consulta}.`;
           ir(`/?q=${encodeURIComponent(a.consulta)}`);
         }
         break;
