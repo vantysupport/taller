@@ -1,128 +1,234 @@
 "use client";
 
-import { CalendarClock, ChevronRight, Mic, NotebookPen, SquarePen, Wallet } from "lucide-react";
+import {
+  CalendarClock, CalendarDays, CalendarPlus, CarFront, ChevronRight, CircleCheck, Clock, HandCoins, Hourglass, Mic, NotebookPen, SquarePen, TriangleAlert, Wallet, Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
 import { Buscador } from "@/componentes/Buscador";
-import { FilaOrden, nombreAuto } from "@/componentes/FilaOrden";
-import { Placa } from "@/componentes/Piezas";
-import { useAhora } from "@/componentes/Tiempo";
-import { estaActiva } from "@/lib/busqueda";
-import { cuentaDeOrden } from "@/lib/cuentas";
+import { nombreAuto } from "@/componentes/FilaOrden";
+import { EstadoPago, Placa } from "@/componentes/Piezas";
+import { TextoTiempo, useAhora } from "@/componentes/Tiempo";
 import { pendientes, personaDe, vehiculoDe } from "@/lib/citas";
-import { textoCuando } from "@/lib/cuando";
+import { cuentaDeOrden } from "@/lib/cuentas";
 import { diaDe, esImportante } from "@/lib/historial";
 import { pedirGuia } from "@/lib/panel";
 import { useTaller } from "@/lib/store";
 import { capitalizar, dinero, hoyISO, soloHora } from "@/lib/texto";
+import type { Orden, Trabajo } from "@/lib/tipos";
 
-const EN_INICIO = 3;
+/* El inicio responde de un vistazo qué pasa hoy en el taller y deja a mano lo que más se hace. */
+
+const POR_COLUMNA = 4;
+const ACTIVIDAD = 5;
+
+const saludo = (hora: number) => (hora < 12 ? "Buenos días" : hora < 20 ? "Buenas tardes" : "Buenas noches");
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/** «Hay 3 vehículos en el taller, 1 terminado hoy y 2 citas hoy.» */
+function frase(enTaller: number, terminados: number, citas: number): string {
+  const partes = [
+    enTaller ? `${plural(enTaller, "vehículo", "vehículos")} en el taller` : "ningún vehículo en el taller",
+    terminados ? plural(terminados, "terminado hoy", "terminados hoy") : "",
+    citas ? plural(citas, "cita hoy", "citas hoy") : "",
+  ].filter(Boolean);
+  const ultima = partes.pop();
+  return `Hay ${partes.length ? `${partes.join(", ")} y ${ultima}` : ultima}.`;
+}
+
+function Cifra({ href, Icono, valor, texto, tono = "" }: { href: string; Icono: LucideIcon; valor: string; texto: string; tono?: string }) {
+  return (
+    <Link href={href} className={`cifra ${tono}`}>
+      <span className="cifra-icono"><Icono aria-hidden="true" /></span>
+      <span className="cifra-texto"><strong>{valor}</strong><span>{texto}</span></span>
+    </Link>
+  );
+}
+
+/** Un vehículo del tablero: qué es, de quién, cuánto lleva y cuánto avanzó. */
+function Tarjeta({ orden, suyos, ahora }: { orden: Orden; suyos: Trabajo[]; ahora: number }) {
+  const { vehiculos, clientes, pagos, eventos, perfil } = useTaller();
+  const v = vehiculos.find((x) => x.id === orden.vehiculo_id);
+  const cliente = clientes.find((c) => c.id === orden.cliente_id);
+  const hechos = suyos.filter((t) => t.estado === "hecho").length;
+  const urgente = suyos.some((t) => t.urgente && t.estado !== "hecho");
+  const cuenta = cuentaDeOrden(orden, { trabajos: suyos, pagos, eventos });
+  return (
+    <li>
+      <Link href={`/orden?id=${orden.id}`} className={`tarjeta${urgente ? " con-urgencia" : ""}`}>
+        <span className="tarjeta-arriba">
+          <Placa placa={v?.placa ?? null} />
+          {urgente && <span className="urgente"><TriangleAlert aria-hidden="true" /> Urgente</span>}
+        </span>
+        <strong>{nombreAuto(v)}</strong>
+        {cliente && <span className="suave">{cliente.nombre}</span>}
+        {suyos.length > 0 && (
+          <span className="avance">
+            <span className="avance-barra" aria-hidden="true"><span style={{ width: `${Math.round((hechos / suyos.length) * 100)}%` }} /></span>
+            <small>{hechos} de {suyos.length} {suyos.length === 1 ? "trabajo listo" : "trabajos listos"}</small>
+          </span>
+        )}
+        <span className="tarjeta-abajo">
+          {orden.estado === "recibido" ? <TextoTiempo orden={orden} ahora={ahora} /> : <span className="tiempo-texto"><CircleCheck aria-hidden="true" /> Terminado a las {soloHora(orden.terminado_en ?? orden.creado_en)}</span>}
+          <EstadoPago cuenta={cuenta} perfil={perfil} />
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function Columna({ titulo, Icono, ordenes, porOrden, ahora, vacio, tono }: { titulo: string; Icono: LucideIcon; ordenes: Orden[]; porOrden: Map<string, Trabajo[]>; ahora: number; vacio: string; tono: string }) {
+  return (
+    <section className={`columna ${tono}`} aria-label={`${titulo}: ${ordenes.length}`}>
+      <h3><Icono aria-hidden="true" /> {titulo} <span className="contador">{ordenes.length}</span></h3>
+      {ordenes.length === 0 ? <p className="columna-vacia">{vacio}</p> : (
+        <ul className="tarjetas">{ordenes.slice(0, POR_COLUMNA).map((o) => <Tarjeta key={o.id} orden={o} suyos={porOrden.get(o.id) ?? []} ahora={ahora} />)}</ul>
+      )}
+      {ordenes.length > POR_COLUMNA && <Link href="/vehiculos" className="columna-mas">Ver {ordenes.length - POR_COLUMNA} más</Link>}
+    </section>
+  );
+}
 
 function Inicio() {
   const consulta = useSearchParams().get("q") ?? "";
   const { ordenes, vehiculos, clientes, trabajos, pagos, eventos, citas, perfil } = useTaller();
   const ahora = useAhora();
-  const activas = useMemo(() => ordenes.filter(estaActiva).sort((a, b) => b.numero - a.numero), [ordenes]);
-  const porVenir = useMemo(() => pendientes(citas), [citas]);
-  const deHoy = useMemo(() => {
-    const hoy = hoyISO();
-    return eventos.filter((e) => esImportante(e) && diaDe(e.creado_en) === hoy).sort((a, b) => Date.parse(b.creado_en) - Date.parse(a.creado_en));
-  }, [eventos]);
+  const hoy = hoyISO();
+  const manana = diaDe(new Date(ahora).setDate(new Date(ahora).getDate() + 1));
+
+  const porOrden = useMemo(() => {
+    const m = new Map<string, Trabajo[]>();
+    for (const t of trabajos) m.set(t.orden_id, [...(m.get(t.orden_id) ?? []), t]);
+    return m;
+  }, [trabajos]);
+  const enTaller = useMemo(() => ordenes.filter((o) => o.estado === "recibido").sort((a, b) => Date.parse(a.creado_en) - Date.parse(b.creado_en)), [ordenes]);
+  const empezado = (o: Orden) => (porOrden.get(o.id) ?? []).some((t) => t.estado !== "pendiente");
+  const porEmpezar = enTaller.filter((o) => !empezado(o));
+  const enReparacion = enTaller.filter(empezado);
+  const terminadosHoy = ordenes.filter((o) => o.estado === "terminado" && o.terminado_en && diaDe(o.terminado_en) === hoy);
+  const urgentes = enTaller.filter((o) => (porOrden.get(o.id) ?? []).some((t) => t.urgente && t.estado !== "hecho"));
+
+  const agenda = useMemo(() => pendientes(citas), [citas]);
+  const citasHoy = agenda.filter((c) => diaDe(c.fecha) === hoy);
+  const citasManana = agenda.filter((c) => diaDe(c.fecha) === manana);
+  const atrasadas = agenda.filter((c) => Date.parse(c.fecha) < ahora);
+  const cobradoHoy = pagos.filter((p) => diaDe(p.creado_en) === hoy).reduce((n, p) => n + p.monto, 0);
   const porCobrar = useMemo(
-    () =>
-      ordenes
-        .filter((o) => o.estado !== "cancelado")
-        .reduce((n, o) => {
-          const c = cuentaDeOrden(o, { trabajos, pagos, eventos });
-          return n + (c.total > 0 ? Math.max(0, c.saldo) : 0);
-        }, 0),
+    () => ordenes.filter((o) => o.estado !== "cancelado").reduce((n, o) => {
+      const c = cuentaDeOrden(o, { trabajos, pagos, eventos });
+      return n + (c.total > 0 ? Math.max(0, c.saldo) : 0);
+    }, 0),
     [ordenes, trabajos, pagos, eventos],
   );
+  const actividad = useMemo(
+    () => eventos.filter((e) => esImportante(e) && diaDe(e.creado_en) === hoy).sort((a, b) => Date.parse(b.creado_en) - Date.parse(a.creado_en)),
+    [eventos, hoy],
+  );
+
+  const fecha = capitalizar(new Date(ahora).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" }));
+  const filaCita = (c: (typeof agenda)[number]) => {
+    const vehiculo = vehiculoDe(c, vehiculos);
+    return (
+      <li key={c.id}>
+        <Link href={`/citas?id=${c.id}`} className="agenda-fila">
+          <span className="agenda-hora">{soloHora(c.fecha)}</span>
+          <span className="fila-texto"><strong>{personaDe(c, clientes).nombre}</strong><span className="suave">{[vehiculo, c.motivo].filter(Boolean).join(" · ") || "Sin detalle"}</span></span>
+          {Date.parse(c.fecha) < ahora && <span className="urgente">Atrasada</span>}
+          <ChevronRight aria-hidden="true" />
+        </Link>
+      </li>
+    );
+  };
 
   return (
-    <>
-      <h1>¿Qué quieres hacer?</h1>
-      <div className="acciones">
-        <button type="button" className="accion principal" onClick={pedirGuia}>
-          <span className="accion-icono"><Mic size={38} aria-hidden="true" /></span>
+    <div className="inicio">
+      <header className="inicio-cabecera">
+        <p className="inicio-fecha">{fecha}</p>
+        <h1>{saludo(new Date(ahora).getHours())}</h1>
+        <p className="inicio-resumen">{frase(enTaller.length, terminadosHoy.length, citasHoy.length)}</p>
+      </header>
+
+      {(urgentes.length > 0 || atrasadas.length > 0) && (
+        <div className="alertas" role="status">
+          {urgentes.length > 0 && <Link href={`/orden?id=${urgentes[0].id}`} className="alerta"><TriangleAlert aria-hidden="true" /> {plural(urgentes.length, "vehículo tiene", "vehículos tienen")} un trabajo urgente</Link>}
+          {atrasadas.length > 0 && <Link href="/citas" className="alerta"><Clock aria-hidden="true" /> {plural(atrasadas.length, "cita ya pasó", "citas ya pasaron")} y sigue pendiente</Link>}
+        </div>
+      )}
+
+      <div className="inicio-acciones">
+        <button type="button" className="accion-hablar" onClick={pedirGuia}>
+          <span className="accion-hablar-icono"><Mic aria-hidden="true" /></span>
           <span><strong>Nuevo ingreso hablando</strong><span>La app pregunta y tú respondes</span></span>
         </button>
-        <Link href="/nueva" className="accion">
-          <span className="accion-icono"><SquarePen size={26} aria-hidden="true" /></span>
-          <span><strong>Nuevo ingreso escribiendo</strong></span>
-        </Link>
-        <Link href="/anotar" className="accion">
-          <span className="accion-icono"><NotebookPen size={26} aria-hidden="true" /></span>
-          <span><strong>Anotar lo que hice hoy</strong></span>
-        </Link>
+        <Link href="/nueva" className="atajo"><SquarePen aria-hidden="true" /><span>Ingreso escrito</span></Link>
+        <Link href="/anotar" className="atajo"><NotebookPen aria-hidden="true" /><span>Anotar trabajo</span></Link>
+        <Link href="/citas?nueva=1" className="atajo"><CalendarPlus aria-hidden="true" /><span>Agendar cita</span></Link>
       </div>
 
-      <section className="seccion">
-        <h2>Buscar un vehículo o cliente</h2>
-        <Buscador inicial={consulta} />
-      </section>
+      <Buscador inicial={consulta} />
 
-      <section className="seccion">
-        <div className="seccion-titulo">
-          <h2>Citas ({porVenir.length})</h2>
-          <Link href={porVenir.length ? "/citas" : "/citas?nueva=1"}>{porVenir.length ? "Ver todas" : "Agendar una cita"}</Link>
-        </div>
-        {porVenir.length === 0 && <p className="suave">No hay citas pendientes.</p>}
-        <div className="filas">
-          {porVenir.slice(0, EN_INICIO).map((c) => {
-            const vehiculo = vehiculoDe(c, vehiculos);
-            return (
-              <Link key={c.id} href={`/citas?id=${c.id}`} className="fila fila-simple">
-                <CalendarClock size={26} aria-hidden="true" />
-                <span className="fila-texto">
-                  <strong>{capitalizar(textoCuando(c.fecha, ahora))}</strong>
-                  <span>{personaDe(c, clientes).nombre}{vehiculo && ` · ${vehiculo}`}</span>
-                  {Date.parse(c.fecha) < ahora && <span className="urgente">Ya pasó la hora</span>}
-                </span>
-                <ChevronRight size={26} aria-hidden="true" />
-              </Link>
-            );
-          })}
+      <section className="seccion" aria-labelledby="titulo-hoy">
+        <h2 id="titulo-hoy">Hoy en el taller</h2>
+        <div className="cifras-hoy">
+          <Cifra href="/vehiculos" Icono={CarFront} valor={String(enTaller.length)} texto="En el taller" />
+          <Cifra href="/historial" Icono={CircleCheck} valor={String(terminadosHoy.length)} texto="Terminados hoy" tono="verde" />
+          <Cifra href="/citas" Icono={CalendarDays} valor={String(citasHoy.length)} texto="Citas hoy" tono="violeta" />
+          <Cifra href="/cobros" Icono={Wallet} valor={dinero(cobradoHoy, perfil)} texto="Cobrado hoy" tono="verde" />
+          <Cifra href="/cobros?ver=deudas" Icono={HandCoins} valor={dinero(porCobrar, perfil)} texto="Te deben" tono={porCobrar > 0 ? "ambar" : ""} />
         </div>
       </section>
 
-      <section className="seccion">
-        <div className="seccion-titulo">
-          <h2>Recibidos ({activas.length})</h2>
-          {activas.length > EN_INICIO && <Link href="/vehiculos">Ver todos</Link>}
-        </div>
-        {activas.length === 0 && <p className="suave">No hay vehículos sin terminar.</p>}
-        <div className="filas">{activas.slice(0, EN_INICIO).map((o) => <FilaOrden key={o.id} orden={o} ahora={ahora} />)}</div>
-      </section>
+      <div className="inicio-cuerpo">
+        <section className="panel tablero" aria-labelledby="titulo-tablero">
+          <div className="panel-titulo">
+            <h2 id="titulo-tablero">Vehículos en el taller</h2>
+            <Link href="/vehiculos">Ver todos</Link>
+          </div>
+          <div className="columnas">
+            <Columna titulo="Por empezar" Icono={Hourglass} ordenes={porEmpezar} porOrden={porOrden} ahora={ahora} vacio="Nada esperando." tono="ambar" />
+            <Columna titulo="En reparación" Icono={Wrench} ordenes={enReparacion} porOrden={porOrden} ahora={ahora} vacio="Nada en reparación." tono="azul" />
+            <Columna titulo="Terminados hoy" Icono={CircleCheck} ordenes={terminadosHoy} porOrden={porOrden} ahora={ahora} vacio="Todavía ninguno hoy." tono="verde" />
+          </div>
+        </section>
 
-      <section className="seccion">
-        <div className="seccion-titulo">
-          <h2>Historial de hoy</h2>
-          <Link href="/historial">Ver otra fecha</Link>
-        </div>
-        {deHoy.length === 0 && <p className="suave">Hoy todavía no hay nada anotado.</p>}
-        <div className="filas">
-          {deHoy.slice(0, EN_INICIO).map((e) => {
-            const v = vehiculos.find((x) => x.id === ordenes.find((o) => o.id === e.orden_id)?.vehiculo_id);
-            return (
-              <Link key={e.id} href={`/orden?id=${e.orden_id}&ver=historial`} className="fila">
-                <Placa placa={v?.placa ?? null} />
-                <span className="fila-texto"><strong>{nombreAuto(v)}</strong><span>{e.texto.length > 110 ? `${e.texto.slice(0, 110)}…` : e.texto}</span></span>
-                <span className="fila-lado">{soloHora(e.creado_en)}</span>
-                <ChevronRight size={26} aria-hidden="true" />
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+        <div className="inicio-lado">
+          <section className="panel" aria-labelledby="titulo-agenda">
+            <div className="panel-titulo">
+              <h2 id="titulo-agenda">Agenda</h2>
+              <Link href="/citas">Ver citas</Link>
+            </div>
+            <h3 className="agenda-dia">Hoy</h3>
+            {citasHoy.length ? <ul className="agenda">{citasHoy.map(filaCita)}</ul> : <p className="suave">No hay citas hoy.</p>}
+            <h3 className="agenda-dia">Mañana</h3>
+            {citasManana.length ? <ul className="agenda">{citasManana.map(filaCita)}</ul> : <p className="suave">No hay citas mañana.</p>}
+            <Link href="/citas?nueva=1" className="boton claro"><CalendarClock aria-hidden="true" /> Agendar una cita</Link>
+          </section>
 
-      <Link href="/cobros?ver=deudas" className="fila fila-simple">
-        <Wallet size={28} aria-hidden="true" />
-        <span className="fila-texto"><span>Te deben</span><strong>{dinero(porCobrar, perfil)}</strong></span>
-        <ChevronRight size={26} aria-hidden="true" />
-      </Link>
-    </>
+          <section className="panel" aria-labelledby="titulo-actividad">
+            <div className="panel-titulo">
+              <h2 id="titulo-actividad">Lo último de hoy</h2>
+              <Link href="/historial">Historial</Link>
+            </div>
+            {actividad.length === 0 && <p className="suave">Hoy todavía no hay nada anotado.</p>}
+            <ol className="actividad">
+              {actividad.slice(0, ACTIVIDAD).map((e) => {
+                const v = vehiculos.find((x) => x.id === ordenes.find((o) => o.id === e.orden_id)?.vehiculo_id);
+                return (
+                  <li key={e.id}>
+                    <Link href={`/orden?id=${e.orden_id}&ver=historial`}>
+                      <span className="actividad-hora">{soloHora(e.creado_en)}</span>
+                      <span className="fila-texto"><strong>{nombreAuto(v)}</strong><span>{e.texto.length > 90 ? `${e.texto.slice(0, 90)}…` : e.texto}</span></span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        </div>
+      </div>
+    </div>
   );
 }
 
