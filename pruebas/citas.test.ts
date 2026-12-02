@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  archivoCalendario, claveAviso, clienteLlamado, leerCita, leerNombre, mismaHora, momentoAviso, numeroWhatsApp, personaDe, pideCambiarCita, pideCita, porAvisar, recordatorio,
-  respondeCitas, resumenCita,
+  archivoCalendario, claveAviso, clienteLlamado, leerCita, leerNombre, mismaHora, momentoAviso, numeroWhatsApp, personaDe, pideCambiarCita, pideCita, porAvisar,
+  respondeCitas, resumenCita, claveRecordatorio, enlaceCalendario, enlaceWhatsApp, mensajeRecordatorio, momentoRecordatorio, porRecordar, recordatorioPendiente,
 } from "../src/lib/citas";
 import { aFecha, leerCuando, textoCuando, textoFalta } from "../src/lib/cuando";
+import { calendarioCliente, enlaceGoogle, esEnlace, fechaChile, type CitaPublica } from "../src/lib/citaCliente";
 import { completarDatos, quitarEnCascada } from "../src/lib/repo";
 import { PERFIL_INICIAL, type Cita, type Cliente, type Datos, type Vehiculo } from "../src/lib/tipos";
 
@@ -190,8 +191,99 @@ describe("calendario y WhatsApp", () => {
   it("prepara el mensaje solo si hay un teléfono", () => {
     const perfil = { ...PERFIL_INICIAL, prefijo_pais: "56" };
     expect([numeroWhatsApp("912345678", perfil), numeroWhatsApp("+56 9 1234 5678", perfil), numeroWhatsApp("56912345678", perfil), numeroWhatsApp("", perfil)]).toEqual(["56912345678", "56912345678", "56912345678", ""]);
-    expect(recordatorio(base.fecha, { nombre: "Ana", telefono: "" }, perfil)).toBe("");
-    expect(decodeURIComponent(recordatorio(base.fecha, personaDe({ ...base, cliente_id: "ana" }, clientes), perfil))).toMatch(/^https:\/\/wa\.me\/56912345678\?text=Hola Ana, .* tu cita: el miércoles 2 de diciembre a las 10:00\.$/);
+    expect(enlaceWhatsApp("", "Hola", perfil)).toBe("");
+    expect(decodeURIComponent(enlaceWhatsApp(personaDe({ ...base, cliente_id: "ana" }, clientes).telefono, "Hola Ana", perfil))).toBe("https://wa.me/56912345678?text=Hola Ana");
+  });
+});
+
+describe("WhatsApp al cliente", () => {
+  const perfil = { ...PERFIL_INICIAL, nombre_taller: "Taller Soto", direccion: "Av. Matta 123" };
+  // Agendada el martes a las 9 para el miércoles a las 10.
+  const cita: Cita = { ...base, cliente_id: "ana", creado_en: en(1, 9) };
+  const toca = (c: Cita, ahora: number) => recordatorioPendiente(c, ahora);
+  const hecho = (c: Cita, ...tipos: ("agendada" | 1440 | 60)[]) => ({ ...c, recordados: tipos.map((t) => claveRecordatorio(c, t)) });
+
+  it("primero la confirmación, luego 1 día antes y 1 hora antes", () => {
+    expect(toca(cita, new Date(2026, 11, 1, 9, 1).getTime())).toBe("agendada");
+    expect(toca(hecho(cita, "agendada"), new Date(2026, 11, 1, 9, 59).getTime())).toBeNull();
+    expect(toca(hecho(cita, "agendada"), new Date(2026, 11, 1, 10).getTime())).toBe(1440);
+    expect(toca(hecho(cita, "agendada", 1440), new Date(2026, 11, 2, 8, 59).getTime())).toBeNull();
+    expect(toca(hecho(cita, "agendada", 1440), new Date(2026, 11, 2, 9).getTime())).toBe(60);
+    expect(toca(hecho(cita, "agendada", 1440, 60), new Date(2026, 11, 2, 9, 30).getTime())).toBeNull();
+    expect(toca(cita, new Date(2026, 11, 2, 10, 1).getTime())).toBeNull();
+    expect(toca({ ...cita, estado: "cancelada" }, new Date(2026, 11, 1, 9, 1).getTime())).toBeNull();
+  });
+
+  it("si se olvidó uno, solo pide el que toca ahora", () => {
+    expect(toca(cita, new Date(2026, 11, 2, 9, 10).getTime())).toBe(60);
+    expect(toca(hecho(cita, 60), new Date(2026, 11, 2, 9, 10).getTime())).toBeNull();
+  });
+
+  it("no recuerda lo que el cliente acaba de saber", () => {
+    // Agendada 5 horas antes: no hay aviso de 1 día antes.
+    const pronto = { ...cita, creado_en: en(2, 5) };
+    expect(momentoRecordatorio(pronto, 1440)).toBeNull();
+    expect(momentoRecordatorio(pronto, 60)).toBe(new Date(2026, 11, 2, 9).getTime());
+    // Agendada 30 minutos antes: solo la confirmación.
+    const yaCasi = { ...cita, creado_en: en(2, 9, 30) };
+    expect(momentoRecordatorio(yaCasi, 60)).toBeNull();
+    expect(toca(yaCasi, new Date(2026, 11, 2, 9, 31).getTime())).toBe("agendada");
+  });
+
+  it("si cambia la fecha, empieza de nuevo", () => {
+    const antes = hecho(cita, "agendada", 1440);
+    const movida = { ...antes, fecha: en(4, 11), editado_en: en(2, 8) };
+    expect(toca(movida, new Date(2026, 11, 2, 8, 1).getTime())).toBe("agendada");
+    expect(mensajeRecordatorio("agendada", movida, "Ana Soto", perfil, "", AHORA)).toMatch(/^Hola Ana, cambiamos tu cita en Taller Soto para el viernes 4 de diciembre a las 11:00\./);
+  });
+
+  it("solo a quien tiene un teléfono que sirve", () => {
+    const sinTelefono = { ...cita, id: "x", cliente_id: null, telefono: "" };
+    const lista = porRecordar([cita, sinTelefono], clientes, perfil, new Date(2026, 11, 1, 9, 1).getTime());
+    expect(lista.map((x) => [x.cita.id, x.tipo])).toEqual([["c", "agendada"]]);
+  });
+
+  it("escribe mensajes claros, con el enlace al calendario", () => {
+    const enlace = enlaceCalendario({ enlace: "0f8e1c2a-1b2c-4d3e-8f9a-0b1c2d3e4f5a" }, "https://taller.cl/");
+    expect(enlace).toBe("https://taller.cl/cita/0f8e1c2a-1b2c-4d3e-8f9a-0b1c2d3e4f5a");
+    expect(enlaceCalendario({}, "https://taller.cl")).toBe("");
+    const agendada = mensajeRecordatorio("agendada", cita, "Ana Soto", perfil, enlace, AHORA);
+    expect(agendada).toContain("Hola Ana, tu cita quedó agendada en Taller Soto para el miércoles 2 de diciembre a las 10:00. Estamos en Av. Matta 123.");
+    expect(agendada).toContain(`1 día antes y 1 hora antes: ${enlace}`);
+    expect(mensajeRecordatorio("agendada", cita, "Ana", perfil, "", AHORA)).not.toContain("calendario");
+    expect(mensajeRecordatorio(1440, cita, "Ana", perfil, enlace, new Date(2026, 11, 1, 10).getTime())).toBe("Hola Ana, te recordamos tu cita en Taller Soto mañana a las 10:00. Estamos en Av. Matta 123. Si no puedes venir, avísanos por aquí.");
+    expect(mensajeRecordatorio(60, cita, "Ana", { ...perfil, direccion: "" }, enlace, new Date(2026, 11, 2, 9).getTime())).toBe("Hola Ana, tu cita en Taller Soto es hoy a las 10:00. ¡Te esperamos!");
+  });
+});
+
+describe("calendario del cliente", () => {
+  const c: CitaPublica = {
+    enlace: "0f8e1c2a-1b2c-4d3e-8f9a-0b1c2d3e4f5a", fecha: "2026-12-02T13:00:00.000Z", motivo: "Frenos, ruido", estado: "pendiente",
+    nombre_taller: "Taller Soto", telefono_taller: "+56 9 1111 2222", direccion: "Av. Matta 123",
+  };
+
+  it("avisa 1 día antes y 1 hora antes", () => {
+    const a = calendarioCliente(c, AHORA);
+    expect(a).toContain("DTSTART:20261202T130000Z\r\n");
+    expect(a).toContain("TRIGGER:-P1D\r\n");
+    expect(a).toContain("TRIGGER:-PT1H\r\n");
+    expect(a).toContain("SUMMARY:Cita en Taller Soto\r\n");
+    expect(a).toContain("LOCATION:Av. Matta 123\r\n");
+    expect(a.replace(/\r\n /g, "")).toContain("Motivo: Frenos\\, ruido");
+    expect(a.split("\r\n").every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true);
+  });
+
+  it("muestra la hora de Chile y arma el enlace de Google", () => {
+    expect(fechaChile(c.fecha)).toBe("miércoles 2 de diciembre a las 10:00");
+    const g = new URL(enlaceGoogle(c));
+    expect(g.searchParams.get("dates")).toBe("20261202T130000Z/20261202T140000Z");
+    expect(g.searchParams.get("text")).toBe("Cita en Taller Soto");
+  });
+
+  it("solo acepta enlaces bien formados", () => {
+    expect(esEnlace(c.enlace)).toBe(true);
+    expect(esEnlace("../x")).toBe(false);
+    expect(esEnlace("")).toBe(false);
   });
 });
 

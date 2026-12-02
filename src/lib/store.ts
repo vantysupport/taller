@@ -327,10 +327,10 @@ export async function registrarGasto(gasto: Omit<Gasto, "id" | "creado_en"> & { 
   return true;
 }
 
-export type DatosCita = Omit<Cita, "id" | "estado" | "creado_en" | "editado_en">;
+export type DatosCita = Omit<Cita, "id" | "estado" | "creado_en" | "editado_en" | "enlace" | "recordados">;
 
 export async function guardarCita(datos: DatosCita): Promise<Cita | null> {
-  const cita: Cita = { ...datos, id: nuevoId(), estado: "pendiente", creado_en: ahora(), editado_en: null };
+  const cita: Cita = { ...datos, id: nuevoId(), estado: "pendiente", creado_en: ahora(), editado_en: null, enlace: nuevoId(), recordados: [] };
   if (!(await insertar("citas", [cita]))) return null;
   avisar(`Cita guardada: ${textoCuando(cita.fecha)}`, { deshacer: () => void borrar("citas", cita.id) });
   return cita;
@@ -341,6 +341,14 @@ export async function cambiarCita(cita: Cita, cambios: Partial<DatosCita> & Part
   const otra = { ...cita, ...cambios };
   const deNuevo = Date.parse(otra.fecha) !== Date.parse(cita.fecha) || otra.aviso_min !== cita.aviso_min || (otra.estado === "pendiente" && cita.estado !== "pendiente");
   return actualizar("citas", cita.id, deNuevo ? { ...cambios, editado_en: ahora() } : cambios);
+}
+
+/** Anota que el WhatsApp al cliente se envió o se omitió, para no pedirlo otra vez en ningún equipo. */
+export function marcarRecordatorio(cita: Cita, clave: string): Promise<boolean> {
+  const actual = get().citas.find((c) => c.id === cita.id) ?? cita;
+  const previos = actual.recordados ?? [];
+  if (previos.includes(clave)) return Promise.resolve(true);
+  return actualizar("citas", cita.id, { recordados: [...previos, clave].slice(-30) });
 }
 
 /** Devuelve el cliente creado, o el que ya existía con ese nombre y teléfono. */

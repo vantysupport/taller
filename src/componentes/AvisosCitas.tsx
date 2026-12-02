@@ -1,19 +1,21 @@
 "use client";
 
-import { Bell } from "lucide-react";
+import { Bell, MessageCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { claveAviso, personaDe, porAvisar, vehiculoDe } from "@/lib/citas";
+import { claveAviso, claveRecordatorio, enlaceCalendario, enlaceWhatsApp, mensajeRecordatorio, personaDe, porAvisar, porRecordar, RECORDATORIOS, vehiculoDe, type TipoRecordatorio } from "@/lib/citas";
 import { textoCuando, textoFalta } from "@/lib/cuando";
 import { leerAvisadas, marcarAvisada, notificar, revisarPermiso, usePermiso } from "@/lib/notificaciones";
-import { useTaller } from "@/lib/store";
+import { supabase } from "@/lib/repo";
+import { marcarRecordatorio, useTaller } from "@/lib/store";
+import type { Cita } from "@/lib/tipos";
 import { capitalizar } from "@/lib/texto";
 import { useAhora } from "./Tiempo";
 
 /** Avisa de las citas desde cualquier pantalla: aquí mismo y, si se activó, con una notificación del equipo. */
 export function AvisosCitas() {
   const router = useRouter();
-  const { citas, clientes, vehiculos } = useTaller();
+  const { citas, clientes, vehiculos, perfil } = useTaller();
   const permiso = usePermiso((s) => s.permiso);
   const ahora = useAhora(15_000);
   const [, setCambios] = useState(0);
@@ -56,6 +58,22 @@ export function AvisosCitas() {
     }
   }, [citas, clientes, vehiculos, ahora, permiso]);
 
+  // WhatsApp al cliente: también se avisa con una notificación del equipo, para que no se olvide.
+  const recordar = porRecordar(citas, clientes, perfil, ahora);
+  const claves = recordar.map(({ cita: c, tipo }) => `wsp|${c.id}|${claveRecordatorio(c, tipo)}`).join(" ");
+  useEffect(() => {
+    if (permiso !== "si") return;
+    for (const { cita: c, tipo } of porRecordar(citas, clientes, perfil, ahora)) {
+      const clave = `wsp|${c.id}|${claveRecordatorio(c, tipo)}`;
+      if (enviando.current.has(clave) || leerAvisadas().notificadas.includes(clave)) continue;
+      enviando.current.add(clave);
+      void notificar(`Enviar WhatsApp a ${personaDe(c, clientes).nombre}`, `${textoTipo(tipo)}. Cita ${textoCuando(c.fecha, ahora)}. Toca para enviarlo.`, clave, `/citas?id=${c.id}`).then((listo) => {
+        if (listo) marcarAvisada("notificadas", clave);
+        enviando.current.delete(clave);
+      });
+    }
+  }, [claves, permiso]);
+
   const porVer = porAvisar(citas, ahora, new Set(leerAvisadas().vistas));
   const cerrar = (clave: string) => {
     marcarAvisada("vistas", clave);
@@ -63,6 +81,7 @@ export function AvisosCitas() {
   };
   return (
     <div className="avisos-citas" role="status">
+      {recordar.map(({ cita: c, tipo }) => <AvisoWhatsApp key={`${c.id}|${tipo}`} cita={c} tipo={tipo} ahora={ahora} />)}
       {porVer.map((c) => {
         const { nombre } = personaDe(c, clientes);
         const vehiculo = vehiculoDe(c, vehiculos);
@@ -88,6 +107,30 @@ export function AvisosCitas() {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+export const textoTipo = (tipo: TipoRecordatorio) => (tipo === "agendada" ? "Confirmación con el enlace al calendario" : `Recordatorio ${RECORDATORIOS.find(([t]) => t === tipo)?.[1]}`);
+
+/** El WhatsApp para el cliente, listo para enviar con un toque. */
+function AvisoWhatsApp({ cita, tipo, ahora }: { cita: Cita; tipo: TipoRecordatorio; ahora: number }) {
+  const { clientes, perfil } = useTaller();
+  const { nombre, telefono } = personaDe(cita, clientes);
+  const enlace = supabase && typeof window !== "undefined" ? enlaceCalendario(cita, window.location.origin) : "";
+  const whatsapp = enlaceWhatsApp(telefono, mensajeRecordatorio(tipo, cita, nombre, perfil, enlace, ahora), perfil);
+  const listo = () => void marcarRecordatorio(cita, claveRecordatorio(cita, tipo));
+  return (
+    <div className="aviso-cita whatsapp">
+      <MessageCircle size={26} aria-hidden="true" />
+      <div>
+        <strong>Enviar WhatsApp a {nombre}</strong>
+        <span>{textoTipo(tipo)}. Cita {textoCuando(cita.fecha, ahora)}.</span>
+      </div>
+      <div className="fila-botones">
+        <a className="boton" href={whatsapp} target="_blank" rel="noopener noreferrer" onClick={listo}>Enviar por WhatsApp</a>
+        <button type="button" className="boton claro" onClick={() => window.confirm(`¿No enviar este WhatsApp a ${nombre}?`) && listo()}>No enviar</button>
+      </div>
     </div>
   );
 }

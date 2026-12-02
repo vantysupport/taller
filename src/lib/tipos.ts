@@ -212,6 +212,10 @@ export interface Cita {
   creado_en: string;
   /** Cuándo se cambió la fecha o el aviso. */
   editado_en: string | null;
+  /** Enlace secreto con el que el cliente agrega la cita a su calendario. */
+  enlace?: string;
+  /** WhatsApp al cliente ya enviados u omitidos. Ver `claveRecordatorio`. */
+  recordados?: string[];
 }
 
 export interface Foto {

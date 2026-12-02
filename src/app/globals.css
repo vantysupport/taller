@@ -442,6 +442,8 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .avisos-citas:empty { display: none; }
 .aviso-cita { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem 0.9rem; padding: 0.8rem 1rem; border: 3px solid var(--azul); border-radius: var(--radio); background: var(--azul-claro); }
 .aviso-cita > svg { color: var(--azul); }
+.aviso-cita.whatsapp { border-color: #128c4a; background: #e9f8ef; }
+.aviso-cita.whatsapp > svg { color: #0b6b36; }
 .aviso-cita > div:nth-child(2) { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .aviso-cita strong { font-size: 1.1rem; }
 .llenar-foto { display: grid; gap: 0.6rem; padding: 0.8rem; border-radius: 11px; background: var(--azul-claro); }

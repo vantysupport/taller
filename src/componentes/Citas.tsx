@@ -4,13 +4,15 @@ import { BellRing, CalendarPlus, CarFront, MessageCircle, Pencil, Phone, Plus, R
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  archivoCalendario, AVISO_INICIAL, AVISOS, leerCita, MAX_MOTIVO, mismaHora, momentoAviso, pendientes, personaDe, recordatorio, textoAviso, textoVehiculo, vehiculoDe, type CitaDicha,
+  archivoCalendario, AVISO_INICIAL, AVISOS, claveRecordatorio, enlaceCalendario, enlaceWhatsApp, leerCita, MAX_MOTIVO, mensajeRecordatorio, mismaHora, momentoAviso, momentoRecordatorio, numeroWhatsApp, pendientes, personaDe,
+  recordado, RECORDATORIOS, recordatorioPendiente, textoAviso, textoVehiculo, vehiculoDe, type CitaDicha,
 } from "@/lib/citas";
 import { aFecha, textoCuando } from "@/lib/cuando";
 import { fichaIniciada } from "@/lib/guia";
 import { diaDe, nombreDia } from "@/lib/historial";
 import { notificar, pedirPermiso, revisarPermiso, usePermiso } from "@/lib/notificaciones";
-import { avisar, borrar, cambiarCita, editarFicha, guardarCita, limpiarFicha, usarCliente, usarVehiculo, useTaller, type DatosCita } from "@/lib/store";
+import { supabase } from "@/lib/repo";
+import { avisar, borrar, cambiarCita, editarFicha, guardarCita, limpiarFicha, marcarRecordatorio, usarCliente, usarVehiculo, useTaller, type DatosCita } from "@/lib/store";
 import { capitalizar, hoyISO, paraCampoFecha, soloHora } from "@/lib/texto";
 import type { Cita } from "@/lib/tipos";
 import { Combo } from "./Combo";
@@ -165,7 +167,11 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
   const { nombre, telefono } = personaDe(cita, clientes);
   const vehiculo = vehiculoDe(cita, vehiculos);
   const pendiente = cita.estado === "pendiente";
-  const mensaje = pendiente && Date.parse(cita.fecha) > Date.now() ? recordatorio(cita.fecha, { nombre, telefono }, perfil) : "";
+  const futura = pendiente && Date.parse(cita.fecha) > Date.now();
+  // A mano se envía el que toca ahora o, si no toca ninguno, la confirmación con el enlace al calendario.
+  const tipo = futura ? (recordatorioPendiente(cita, Date.now()) ?? "agendada") : null;
+  const enlace = supabase && typeof window !== "undefined" ? enlaceCalendario(cita, window.location.origin) : "";
+  const mensaje = tipo ? enlaceWhatsApp(telefono, mensajeRecordatorio(tipo, cita, nombre, perfil, enlace), perfil) : "";
   const pasar = async (estado: Cita["estado"], aviso: string) => {
     if (await cambiarCita(cita, { estado })) avisar(aviso, { deshacer: () => void cambiarCita({ ...cita, estado }, { estado: cita.estado }) });
   };
@@ -196,11 +202,12 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
         {vehiculo && <span>{vehiculo}</span>}
         {cita.motivo && <span>{cita.motivo}</span>}
         <small className="suave">{pendiente ? (cita.aviso_min === null ? "Sin aviso" : `Aviso: ${textoAviso(cita.aviso_min).toLowerCase()}`) : cita.estado === "atendida" ? "Atendida" : "Cancelada"}</small>
+        {futura && <EstadoWhatsApp cita={cita} conNumero={Boolean(numeroWhatsApp(telefono, perfil))} />}
       </div>
       <div className="fila-botones">
         {pendiente && <button type="button" className="boton" onClick={() => prepararDesdeCita(cita) && router.push("/nueva")}><CarFront size={20} /> Llegó: crear ingreso</button>}
         {telefono && <a className="boton claro" href={`tel:${telefono.replace(/[^\d+]/g, "")}`}><Phone size={20} /> Llamar</a>}
-        {mensaje && <a className="boton claro" href={mensaje} target="_blank" rel="noopener noreferrer"><MessageCircle size={20} /> Recordar por WhatsApp</a>}
+        {mensaje && tipo && <a className="boton claro" href={mensaje} target="_blank" rel="noopener noreferrer" onClick={() => void marcarRecordatorio(cita, claveRecordatorio(cita, tipo))}><MessageCircle size={20} /> Enviar WhatsApp</a>}
         {pendiente && Date.parse(cita.fecha) > Date.now() && <button type="button" className="boton claro" onClick={() => bajarCalendario(cita)}><CalendarPlus size={20} /> Agregar al calendario</button>}
         {pendiente && <button type="button" className="boton claro" aria-label={`Cambiar la cita de ${nombre}`} onClick={() => setEditando(true)}><Pencil size={19} /> Cambiar</button>}
         {pendiente && <button type="button" className="boton claro" aria-label={`Cancelar la cita de ${nombre}`} onClick={() => void pasar("cancelada", "Cita cancelada")}><X size={20} /> Cancelar cita</button>}
@@ -213,6 +220,17 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
       </div>
     </li>
   );
+}
+
+/** Qué WhatsApp al cliente se enviaron y cuáles faltan. */
+function EstadoWhatsApp({ cita, conNumero }: { cita: Cita; conNumero: boolean }) {
+  if (!conNumero) return <small className="suave">Sin teléfono: no se puede enviar WhatsApp al cliente.</small>;
+  const partes = RECORDATORIOS.flatMap(([tipo, texto]) => {
+    const momento = momentoRecordatorio(cita, tipo);
+    if (momento === null) return [];
+    return [`${texto}: ${recordado(cita, tipo) ? "listo" : momento <= Date.now() ? "por enviar" : textoCuando(momento)}`];
+  });
+  return <small className="suave">WhatsApp al cliente. {partes.join(" · ")}</small>;
 }
 
 /** Las próximas citas, agrupadas por día. Las que ya pasaron y siguen pendientes van primero. */

@@ -121,7 +121,16 @@ export default function Pagina() {
           <li><div><strong>Cuando llegue el vehículo, toca «Llegó: crear ingreso».</strong><p>Revisa y completa los datos. Al guardar el ingreso, la cita queda atendida. Si no vino, cambia o cancela la cita.</p></div></li>
         </ol>
         <p className="nota"><strong>La app debe estar abierta para avisarte.</strong> Si la cierras, apagas el equipo o el celular la detiene, el aviso puede no llegar. Para no depender de la app, toca «Agregar al calendario» y abre el archivo descargado. Si cambias o cancelas la cita, cámbiala también en el calendario.</p>
-        <p>«Recordar por WhatsApp» abre el mensaje para el cliente. <strong>No se envía solo:</strong> revísalo y envíalo tú.</p>
+      </section>
+
+      <section className="panel ayuda">
+        <h2>Recordatorios al cliente por WhatsApp</h2>
+        <ol className="pasos-ayuda">
+          <li><div><strong>Al guardar la cita, toca «Enviar por WhatsApp» en el aviso verde.</strong><p>Se abre WhatsApp con el mensaje listo. Toca Enviar. El mensaje trae un enlace para que el cliente agregue la cita a su calendario: así su celular le avisa solo 1 día antes y 1 hora antes.</p></div></li>
+          <li><div><strong>1 día antes y 1 hora antes, la app te vuelve a avisar.</strong><p>Toca «Enviar por WhatsApp» otra vez. Si no quieres enviarlo, toca «No enviar».</p></div></li>
+          <li><div><strong>En cada cita ves qué mensajes salieron.</strong><p>Si cambias la fecha, la app te pide avisar al cliente del cambio.</p></div></li>
+        </ol>
+        <p className="nota"><strong>WhatsApp no deja que una app envíe mensajes sola:</strong> el último toque en Enviar es tuyo. Activa los avisos del equipo para que no se te pase. El cliente necesita un teléfono guardado en la cita o en su ficha.</p>
       </section>
 
       <section className="panel ayuda">
