@@ -40,10 +40,10 @@ h2{margin:.2rem 0 0;color:var(--marino);font-size:1.05rem}
 .suave{margin:0;color:var(--suave);font-size:.95rem}
 `;
 
-export function pagina(titulo: string, cuerpo: string): string {
+export function pagina(titulo: string, cuerpo: string, extra = ""): string {
   return `<!doctype html>
 <html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#f2f5fb">
-<title>${html(titulo)}</title>
+<title>${html(titulo)}</title>${extra}
 <style>${ESTILO}</style></head><body><main>${cuerpo}</main></body></html>`;
 }
 
@@ -52,7 +52,26 @@ const responder = (valor: "confirmada" | "no_viene", texto: string, clase: strin
   `<form method="post"><input type="hidden" name="respuesta" value="${valor}"><button class="${clase}" type="submit">${texto}</button></form>`;
 
 /** El HTML de la cita. `ahora` permite probarla. */
-export function paginaCita(cita: CitaPublica, ahora = Date.now()): string {
+/**
+ * Lo que muestra WhatsApp al recibir el enlace: el título, la fecha y una imagen con la cita.
+ * Sin el nombre ni el teléfono del cliente.
+ */
+export function vistaPrevia(cita: CitaPublica, origen: string): string {
+  if (!origen) return "";
+  const titulo = `Tu cita en ${cita.nombre_taller}`;
+  const texto = `${mayuscula(fechaChile(cita.fecha))}. Toca para confirmar si vienes.`;
+  const imagen = `${origen}/cita/${cita.enlace}/imagen`;
+  return [
+    `<meta property="og:type" content="website">`, `<meta property="og:site_name" content="${html(cita.nombre_taller)}">`,
+    `<meta property="og:title" content="${html(titulo)}">`, `<meta property="og:description" content="${html(texto)}">`,
+    `<meta property="og:url" content="${html(`${origen}/cita/${cita.enlace}`)}">`,
+    `<meta property="og:image" content="${html(imagen)}">`, `<meta property="og:image:type" content="image/png">`,
+    `<meta property="og:image:width" content="1200">`, `<meta property="og:image:height" content="630">`,
+    `<meta name="twitter:card" content="summary_large_image">`, `<meta name="description" content="${html(texto)}">`,
+  ].join("");
+}
+
+export function paginaCita(cita: CitaPublica, ahora = Date.now(), origen = ""): string {
   const taller = html(cita.nombre_taller);
   const tel = cita.telefono_taller && soloNumero(cita.telefono_taller).length >= 7 ? soloNumero(cita.telefono_taller) : "";
   const datos = [
@@ -65,10 +84,11 @@ export function paginaCita(cita: CitaPublica, ahora = Date.now()): string {
     cita.direccion && `<a class="boton claro" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(cita.direccion)}" target="_blank" rel="noopener noreferrer">🗺️ Cómo llegar</a>`,
   ].filter(Boolean).join("");
   const titulo = `Cita en ${cita.nombre_taller}`;
+  const meta = vistaPrevia(cita, origen);
   const cabecera = `<p class="taller">${taller}</p>`;
 
-  if (cita.estado === "cancelada") return pagina(titulo, `${cabecera}<h1>Esta cita fue cancelada</h1><section class="tarjeta">${datos}</section><div class="botones">${contacto}</div>`);
-  if (cita.estado !== "pendiente" || Date.parse(cita.fecha) <= ahora) return pagina(titulo, `${cabecera}<h1>Esta cita ya pasó</h1><section class="tarjeta">${datos}</section><div class="botones">${contacto}</div>`);
+  if (cita.estado === "cancelada") return pagina(titulo, `${cabecera}<h1>Esta cita fue cancelada</h1><section class="tarjeta">${datos}</section><div class="botones">${contacto}</div>`, meta);
+  if (cita.estado !== "pendiente" || Date.parse(cita.fecha) <= ahora) return pagina(titulo, `${cabecera}<h1>Esta cita ya pasó</h1><section class="tarjeta">${datos}</section><div class="botones">${contacto}</div>`, meta);
 
   let respuesta: string;
   if (cita.respuesta === "confirmada") {
@@ -95,5 +115,5 @@ ${cita.respuesta === "no_viene" ? "" : `<section class="tarjeta">
   <p class="suave">Con «Agregar a mi calendario», tu celular te avisará 1 día antes y 1 hora antes.</p>
 </section>`}
 ${contacto ? `<div class="botones">${contacto}</div>` : ""}
-<p class="suave centro">Si la cita cambia, te enviaremos un enlace nuevo.</p>`);
+<p class="suave centro">Si la cita cambia, te enviaremos un enlace nuevo.</p>`, meta);
 }

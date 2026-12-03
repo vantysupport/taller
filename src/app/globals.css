@@ -555,6 +555,9 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .boton.whatsapp:hover:not(:disabled) { border-color: #0b6b36; background: #0b6b36; }
 .boton.whatsapp.suelto { border-color: #a9dcbd; background: var(--blanco); color: #0b6b36; box-shadow: none; }
 .boton.whatsapp.suelto:hover { background: #e9f8ef; }
+.aviso-permiso { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; }
+.aviso-permiso > svg { flex: none; width: 1.5rem; height: 1.5rem; color: var(--azul); }
+.aviso-permiso > p { flex: 1 1 16rem; margin: 0; }
 .vacio-citas { display: grid; justify-items: center; gap: 0.3rem; padding-block: 1.6rem; text-align: center; }
 .vacio-citas > svg { width: 2.6rem; height: 2.6rem; padding: 0.55rem; border-radius: 14px; background: var(--violeta-claro); color: var(--violeta); }
 .vacio-citas h2 { margin: 0.3rem 0 0; }

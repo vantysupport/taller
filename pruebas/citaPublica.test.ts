@@ -74,6 +74,9 @@ describe("página de la cita para el cliente", () => {
     expect(html).toContain("Taller Soto");
     expect(html).toContain("Tu cita");
     expect(html).toContain("Agregar a mi calendario");
+    // WhatsApp muestra la vista previa con la imagen de la cita.
+    expect(html).toContain(`<meta property="og:image" content="https://taller.cl/cita/${ENLACE}/imagen">`);
+    expect(html).toContain('<meta property="og:title" content="Tu cita en Taller Soto">');
     expect(html).toContain("calendar.google.com");
     expect(html).toContain("Frenos &#60;ruido&#62;");
     expect(html).not.toContain("<ruido>");

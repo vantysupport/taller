@@ -115,6 +115,8 @@ export const textoRespuesta = (r: Cita["respuesta"]) => (r === "confirmada" ? "C
  * El texto del WhatsApp. Lo envía la persona del taller.
  * Con el enlace, el cliente confirma o avisa que no viene con un toque, y la app lo ve sola.
  * WhatsApp muestra en negrita lo que va entre asteriscos.
+ * Sin emojis: WhatsApp en el computador los cambia por «�» cuando llegan desde un enlace.
+ * El enlace va solo en su línea, al final, para que WhatsApp muestre la vista previa con la cita.
  */
 export function mensajeRecordatorio(
   tipo: TipoRecordatorio, c: Pick<Cita, "fecha" | "editado_en"> & Partial<Pick<Cita, "motivo" | "respuesta">>, nombre: string,
@@ -122,28 +124,27 @@ export function mensajeRecordatorio(
 ): string {
   const hola = `Hola ${nombre.trim().split(/\s+/)[0] || ""}`.trim();
   const taller = `*${perfil.nombre_taller.trim() || "el taller"}*`;
-  const direccion = perfil.direccion.trim() && `📍 ${perfil.direccion.trim()}`;
+  const direccion = perfil.direccion.trim() && `Dirección: ${perfil.direccion.trim()}`;
   const confirmada = c.respuesta === "confirmada";
   const responder = enlace
-    ? confirmada ? `Si algo cambia, avísanos aquí: ${enlace}` : `👉 ¿Vienes? Confírmalo con un toque aquí: ${enlace}`
+    ? confirmada ? `Si algo cambia, avísanos aquí:\n${enlace}` : `*¿Vienes?* Confírmalo con un toque aquí:\n${enlace}`
     : confirmada ? "" : "Responde *SÍ* para confirmar o *NO* si no puedes venir.";
   if (tipo === "agendada") {
-    const fecha = capitalizar(textoCuando(c.fecha, ahora, false).replace(/^el /, ""));
     return [
-      `${hola} 👋`,
-      c.editado_en ? `Cambiamos tu cita en ${taller}. Ahora es:` : `Tu cita en ${taller} quedó agendada:`,
-      [`📅 *${fecha}*`, vehiculo && `🚗 ${vehiculo}`, c.motivo?.trim() && `🔧 ${c.motivo.trim()}`, direccion].filter(Boolean).join("\n"),
-      enlace ? `👉 Confirma si vienes aquí: ${enlace}\nAhí también puedes agregarla a tu calendario.` : responder,
+      `${hola},`,
+      `${c.editado_en ? `Cambiamos tu cita en ${taller}. Ahora es el` : `Tu cita en ${taller} quedó agendada para el`} *${textoCuando(c.fecha, ahora, false).replace(/^el /, "")}*.`,
+      [vehiculo && `Vehículo: ${vehiculo}`, c.motivo?.trim() && `Motivo: ${c.motivo.trim()}`, direccion].filter(Boolean).join("\n"),
+      responder,
     ].filter(Boolean).join("\n\n");
   }
   if (tipo === 1440) {
     return [
-      `${hola} 👋`,
-      `${confirmada ? "Te esperamos" : "Te recordamos tu cita"} en ${taller} *${textoCuando(c.fecha, ahora)}*.${confirmada ? " ¡Gracias por confirmar!" : ""}`,
+      `${hola},`,
+      confirmada ? `Te esperamos *${textoCuando(c.fecha, ahora)}* en ${taller}. ¡Gracias por confirmar!` : `Te recordamos tu cita en ${taller}: *${textoCuando(c.fecha, ahora)}*.`,
       direccion, responder,
     ].filter(Boolean).join("\n\n");
   }
-  return [`${hola} 👋`, `Tu cita en ${taller} es *${textoCuando(c.fecha, ahora)}*. ¡Te esperamos!`, direccion].filter(Boolean).join("\n\n");
+  return [`${hola},`, `Tu cita en ${taller} es *${textoCuando(c.fecha, ahora)}*. ¡Te esperamos!`, direccion].filter(Boolean).join("\n\n");
 }
 
 /** Abre WhatsApp con el mensaje escrito. Vacío si el número no sirve. */

@@ -10,7 +10,7 @@ import {
 import { aFecha, textoCuando } from "@/lib/cuando";
 import { fichaIniciada } from "@/lib/guia";
 import { diaDe, nombreDia } from "@/lib/historial";
-import { notificar, pedirPermiso, revisarPermiso, usePermiso } from "@/lib/notificaciones";
+import { pedirPermiso, revisarPermiso, usePermiso } from "@/lib/notificaciones";
 import { supabase } from "@/lib/repo";
 import { avisar, borrar, cambiarCita, editarFicha, guardarCita, limpiarFicha, marcarRecordatorio, usarCliente, usarVehiculo, useTaller, type DatosCita } from "@/lib/store";
 import { capitalizar, hoyISO, paraCampoFecha, soloHora } from "@/lib/texto";
@@ -318,29 +318,19 @@ export function ListaCitas({ ahora }: { ahora: number }) {
   );
 }
 
-/** Activa y prueba las notificaciones del equipo. */
+/** Pide activar los avisos del equipo. Una vez activados, no ocupa espacio. */
 export function PermisoAvisos() {
   const permiso = usePermiso((s) => s.permiso);
   useEffect(revisarPermiso, []);
-  const probar = async () => {
-    const listo = await notificar("Así te avisaré de tus citas", "Esta es una prueba de repar.mecanic.", `prueba-${Date.now()}`, "/citas");
-    if (listo) avisar("Envié un aviso de prueba. Si no aparece, revisa las notificaciones del navegador y el modo No molestar.");
-    else avisar("No se pudo mostrar el aviso en este equipo.", { error: true });
-  };
   const activar = async () => {
-    const p = await pedirPermiso();
-    if (p === "si") await probar();
+    if ((await pedirPermiso()) === "si") avisar("Avisos activados: te avisaré de las citas y cuando un cliente confirme.");
   };
-  if (permiso === null) return null;
-  const estado = permiso === "si" ? "Activados" : permiso === "falta" ? "Sin activar" : permiso === "bloqueado" ? "Bloqueados" : "No disponibles";
+  if (permiso !== "falta") return null;
   return (
-    <details className="panel" open={permiso === "falta"}>
-      <summary><BellRing size={20} aria-hidden="true" /> Avisos en este equipo <span className={`insignia ${permiso === "si" ? "estado-terminado" : ""}`}>{estado}</span></summary>
-      {permiso === "falta" && <><p>Activa los avisos para que la app te recuerde las citas y te diga cuando un cliente confirma, aunque estés en otra pestaña.</p><button type="button" className="boton" onClick={() => void activar()}><BellRing size={20} /> Activar avisos</button></>}
-      {permiso === "si" && <><p>Te aviso de las citas y de las respuestas de los clientes.</p><button type="button" className="boton claro" onClick={() => void probar()}>Probar aviso</button></>}
-      {permiso === "bloqueado" && <p>Toca el candado junto a la dirección de la página, permite «Notificaciones» y recarga la página. Mientras tanto, los verás dentro de la app.</p>}
-      {permiso === "no_hay" && <p>Este navegador no permite avisos del equipo. Los verás dentro de la app.</p>}
-      <p className="suave">La app debe estar abierta para avisarte. Para no depender de ella, toca «Más» y luego «Agregar a mi calendario» en cada cita.</p>
-    </details>
+    <section className="panel aviso-permiso">
+      <BellRing aria-hidden="true" />
+      <p>Activa los avisos para que la app te recuerde las citas y te diga cuando un cliente confirma.</p>
+      <button type="button" className="boton" onClick={() => void activar()}>Activar avisos</button>
+    </section>
   );
 }

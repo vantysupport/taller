@@ -235,8 +235,7 @@ describe("WhatsApp al cliente", () => {
     const movida = { ...antes, fecha: en(4, 11), editado_en: en(2, 8) };
     expect(toca(movida, new Date(2026, 11, 2, 8, 1).getTime())).toBe("agendada");
     const texto = mensajeRecordatorio("agendada", movida, "Ana Soto", perfil, "", AHORA);
-    expect(texto).toMatch(/^Hola Ana 👋\n\nCambiamos tu cita en \*Taller Soto\*\. Ahora es:/);
-    expect(texto).toContain("📅 *Viernes 4 de diciembre a las 11:00*");
+    expect(texto).toMatch(/^Hola Ana,\n\nCambiamos tu cita en \*Taller Soto\*\. Ahora es el \*viernes 4 de diciembre a las 11:00\*\./);
   });
 
   it("solo a quien tiene un teléfono que sirve", () => {
@@ -251,24 +250,26 @@ describe("WhatsApp al cliente", () => {
     expect(enlaceCalendario({}, "https://taller.cl")).toBe("");
     const agendada = mensajeRecordatorio("agendada", { ...cita, motivo: "Frenos" }, "Ana Soto", perfil, enlace, AHORA, "KXRT·21 · Suzuki Vitara");
     expect(agendada).toBe([
-      "Hola Ana 👋",
-      "Tu cita en *Taller Soto* quedó agendada:",
-      "📅 *Miércoles 2 de diciembre a las 10:00*\n🚗 KXRT·21 · Suzuki Vitara\n🔧 Frenos\n📍 Av. Matta 123",
-      `👉 Confirma si vienes aquí: ${enlace}\nAhí también puedes agregarla a tu calendario.`,
+      "Hola Ana,",
+      "Tu cita en *Taller Soto* quedó agendada para el *miércoles 2 de diciembre a las 10:00*.",
+      "Vehículo: KXRT·21 · Suzuki Vitara\nMotivo: Frenos\nDirección: Av. Matta 123",
+      `*¿Vienes?* Confírmalo con un toque aquí:\n${enlace}`,
     ].join("\n\n"));
+    // WhatsApp en el computador rompe los emojis que llegan por el enlace: el mensaje no lleva ninguno.
+    expect(agendada).not.toMatch(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}]/u);
     // Sin la app en la nube no hay enlace: el cliente responde por WhatsApp.
     const sinEnlace = mensajeRecordatorio("agendada", cita, "Ana", perfil, "", AHORA);
     expect(sinEnlace).not.toContain("calendario");
     expect(sinEnlace).toContain("Responde *SÍ* para confirmar o *NO* si no puedes venir.");
     const diaAntes = new Date(2026, 11, 1, 10).getTime();
     expect(mensajeRecordatorio(1440, cita, "Ana", perfil, enlace, diaAntes)).toBe(
-      `Hola Ana 👋\n\nTe recordamos tu cita en *Taller Soto* *mañana a las 10:00*.\n\n📍 Av. Matta 123\n\n👉 ¿Vienes? Confírmalo con un toque aquí: ${enlace}`,
+      `Hola Ana,\n\nTe recordamos tu cita en *Taller Soto*: *mañana a las 10:00*.\n\nDirección: Av. Matta 123\n\n*¿Vienes?* Confírmalo con un toque aquí:\n${enlace}`,
     );
     // Si ya confirmó, se le agradece y no se le vuelve a preguntar.
     const yaConfirmo = mensajeRecordatorio(1440, { ...cita, respuesta: "confirmada" }, "Ana", perfil, enlace, diaAntes);
-    expect(yaConfirmo).toContain("Te esperamos en *Taller Soto* *mañana a las 10:00*. ¡Gracias por confirmar!");
-    expect(yaConfirmo).toContain(`Si algo cambia, avísanos aquí: ${enlace}`);
-    expect(mensajeRecordatorio(60, cita, "Ana", { ...perfil, direccion: "" }, enlace, new Date(2026, 11, 2, 9).getTime())).toBe("Hola Ana 👋\n\nTu cita en *Taller Soto* es *hoy a las 10:00*. ¡Te esperamos!");
+    expect(yaConfirmo).toContain("Te esperamos *mañana a las 10:00* en *Taller Soto*. ¡Gracias por confirmar!");
+    expect(yaConfirmo).toContain(`Si algo cambia, avísanos aquí:\n${enlace}`);
+    expect(mensajeRecordatorio(60, cita, "Ana", { ...perfil, direccion: "" }, enlace, new Date(2026, 11, 2, 9).getTime())).toBe("Hola Ana,\n\nTu cita en *Taller Soto* es *hoy a las 10:00*. ¡Te esperamos!");
   });
 
   it("no recuerda la cita a quien avisó que no viene", () => {
