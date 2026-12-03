@@ -199,7 +199,7 @@ export function completarDatos(d: Datos): Datos {
     fotos: fotos ?? [],
     pagos: pagos ?? [],
     gastos: gastos ?? [],
-    citas: con(citas, { recordados: [] }),
+    citas: con(citas, { recordados: [], respuesta: null, respondida_en: null }),
   };
 }
 

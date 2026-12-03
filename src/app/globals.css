@@ -509,18 +509,66 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .origen a { display: flex; flex-wrap: wrap; align-content: center; gap: 0 0.4rem; min-height: 2.75rem; padding: 0.3rem 0.6rem; border: 1px solid var(--azul); border-radius: 9px; background: var(--blanco); color: var(--azul-oscuro); }
 .aviso-ia { color: var(--suave); font-size: 0.83rem; line-height: 1.35; }
 .fila-texto > .urgente { justify-self: start; }
-.cita { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); gap: 0.5rem 0.8rem; align-items: start; border-radius: 11px; }
-.cita-hora { color: var(--azul-oscuro); font-size: 1.3rem; font-weight: 700; line-height: 1.3; }
-.cita-texto { display: grid; min-width: 0; overflow-wrap: anywhere; }
-.cita-texto strong { font-size: 1.08rem; }
-.cita > .fila-botones { grid-column: 1 / -1; }
+/* Citas: una tarjeta por cita, con la respuesta del cliente a la vista. */
+.citas-resumen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.citas-cifra { --tono: var(--violeta); --tono-claro: var(--violeta-claro); display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.8rem; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--blanco); box-shadow: var(--sombra); }
+.citas-cifra.verde { --tono: var(--verde); --tono-claro: var(--verde-claro); }
+.citas-cifra.rojo { --tono: var(--rojo); --tono-claro: var(--rojo-claro); }
+.citas-cifra.gris { --tono: var(--suave); --tono-claro: #edf0f6; }
+.citas-cifra-icono { display: grid; place-items: center; flex: none; width: 2.4rem; height: 2.4rem; border-radius: 12px; background: var(--tono-claro); color: var(--tono); }
+.citas-cifra-icono svg { width: 1.25rem; height: 1.25rem; }
+.citas-cifra > span:last-child { display: grid; line-height: 1.2; }
+.citas-cifra strong { color: var(--marino); font-size: 1.25rem; }
+.citas-cifra > span:last-child > span { color: var(--suave); font-size: 0.88rem; font-weight: 700; }
+.citas-dia { display: grid; gap: 0.7rem; }
+.citas-dia > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; margin: 0; }
+.citas-dia > h2 .suave { font-size: 0.9rem; font-weight: 700; }
+.citas-dia.atrasadas { border-color: #f1c4bf; background: #fffafa; }
+.citas-lista { display: grid; gap: 0.7rem; margin: 0; padding: 0; list-style: none; }
+.cita { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem 0.9rem; align-items: start; padding: 0.85rem; border: 1px solid var(--linea); border-left: 5px solid #c3cde3; border-radius: var(--radio); background: var(--blanco); }
+.cita.confirmada { border-left-color: var(--verde); }
+.cita.no-viene { border-left-color: var(--rojo); background: #fffafa; }
+.cita.cerrada { border-left-color: var(--linea); }
+.cita-cuando { display: grid; place-items: center; align-content: center; min-width: 4.4rem; min-height: 3.6rem; padding: 0.35rem 0.5rem; border-radius: 12px; background: var(--azul-claro); color: var(--azul-oscuro); line-height: 1.15; text-align: center; }
+.cita-cuando strong { font-size: 1.3rem; }
+.cita-cuando span { font-size: 0.82rem; font-weight: 700; }
+.cita.confirmada .cita-cuando { background: var(--verde-claro); color: var(--verde); }
+.cita.no-viene .cita-cuando { background: var(--rojo-claro); color: var(--rojo); }
+.cita-texto { display: grid; gap: 0.2rem; min-width: 0; overflow-wrap: anywhere; }
+.cita-nombre { color: var(--marino); font-size: 1.1rem; }
+.cita-estados { display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; margin-top: 0.25rem; }
+.estado-cita { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.65rem; border-radius: 999px; background: #edf0f6; color: var(--suave); font-size: 0.85rem; font-weight: 700; line-height: 1.4; }
+.estado-cita svg { width: 1rem; height: 1rem; flex: none; }
+.estado-cita.confirmada { background: var(--verde-claro); color: var(--verde); }
+.estado-cita.no-viene { background: var(--rojo-claro); color: var(--rojo); }
+.estado-cita.por-enviar { background: #dcf5e5; color: #0b6b36; }
+.estado-cita.apagado { background: none; padding-inline: 0.2rem; font-weight: 400; }
+.cita-consejo { margin-top: 0.3rem; color: var(--rojo); font-size: 0.92rem; font-weight: 700; }
+.cita-acciones { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; }
+.cita-mas { position: relative; }
+.cita-mas > summary { min-height: 2.75rem; padding: 0 0.9rem; border: 2px solid #b9c9f0; border-radius: 12px; background: var(--blanco); color: var(--azul-oscuro); }
+.cita-mas > summary:hover { background: var(--azul-claro); }
+.cita-mas[open] > summary { border-color: var(--azul); }
+.cita-mas > .cita-menu { position: absolute; z-index: 5; top: 100%; left: 0; display: grid; gap: 0.4rem; min-width: 15rem; margin-top: 0.4rem; padding: 0.5rem; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--blanco); box-shadow: var(--sombra-alta); }
+.cita-menu .boton { justify-content: flex-start; width: 100%; }
+.boton.whatsapp { border-color: #0f8a44; background: #0f8a44; box-shadow: 0 2px 8px rgb(15 138 68 / 28%); }
+.boton.whatsapp:hover:not(:disabled) { border-color: #0b6b36; background: #0b6b36; }
+.boton.whatsapp.suelto { border-color: #a9dcbd; background: var(--blanco); color: #0b6b36; box-shadow: none; }
+.boton.whatsapp.suelto:hover { background: #e9f8ef; }
+.vacio-citas { display: grid; justify-items: center; gap: 0.3rem; padding-block: 1.6rem; text-align: center; }
+.vacio-citas > svg { width: 2.6rem; height: 2.6rem; padding: 0.55rem; border-radius: 14px; background: var(--violeta-claro); color: var(--violeta); }
+.vacio-citas h2 { margin: 0.3rem 0 0; }
 .cita-revision { padding: 0.6rem 0.8rem; border: 2px solid var(--azul); border-radius: 11px; background: var(--blanco); }
 .avisos-citas { display: grid; gap: 0.6rem; }
 .avisos-citas:empty { display: none; }
-.aviso-cita { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem 0.9rem; padding: 0.8rem 1rem; border: 3px solid var(--azul); border-radius: var(--radio); background: var(--azul-claro); }
+.aviso-cita { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem 0.9rem; padding: 0.8rem 1rem; border: 1px solid #b9c9f0; border-left: 5px solid var(--azul); border-radius: var(--radio); background: var(--azul-claro); box-shadow: var(--sombra); }
 .aviso-cita > svg { color: var(--azul); }
-.aviso-cita.whatsapp { border-color: #128c4a; background: #e9f8ef; }
+.aviso-cita.whatsapp { border-color: #a9dcbd; border-left-color: #0f8a44; background: #effaf3; }
 .aviso-cita.whatsapp > svg { color: #0b6b36; }
+.aviso-cita.confirmada { border-color: #a9dcbd; border-left-color: var(--verde); background: var(--verde-claro); }
+.aviso-cita.confirmada > svg { color: var(--verde); }
+.aviso-cita.no-viene { border-color: #f1c4bf; border-left-color: var(--rojo); background: var(--rojo-claro); }
+.aviso-cita.no-viene > svg { color: var(--rojo); }
 .aviso-cita > div:nth-child(2) { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .aviso-cita strong { font-size: 1.1rem; }
 .llenar-foto { display: grid; gap: 0.6rem; padding: 0.8rem; border-radius: 11px; background: var(--azul-claro); }
@@ -697,6 +745,16 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
   .nota-dia { padding: 0.75rem; }
   .llenar-foto-resultado { grid-template-columns: minmax(0, 1fr); }
   .aviso-cita { grid-template-columns: auto minmax(0, 1fr); }
+  /* Los botones de los avisos van lado a lado: así el aviso ocupa menos pantalla. */
+  .aviso-cita > .fila-botones > .boton { flex: 1 1 7rem; width: auto; }
+  .citas-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .citas-cifra { padding: 0.55rem 0.65rem; }
+  .cita { padding: 0.7rem; gap: 0.5rem 0.7rem; }
+  .cita-cuando { min-width: 3.9rem; min-height: 3.2rem; }
+  .cita-acciones > .boton, .cita-acciones > .cita-mas { flex: 1 1 6rem; }
+  .cita-acciones > .boton:first-child { flex-basis: 100%; }
+  .cita-acciones > .cita-mas > summary { justify-content: center; }
+  .cita-mas > .cita-menu { right: 0; left: auto; }
   .aviso-cita > .fila-botones { grid-column: 1 / -1; }
   .llenar-foto-resultado > img { max-height: 10rem; }
   .nuevo-trabajo, .avances > .editor-nota { padding: 0.6rem; }

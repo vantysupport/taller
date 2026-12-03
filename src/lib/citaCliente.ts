@@ -7,6 +7,8 @@ export interface CitaPublica {
   fecha: string;
   motivo: string;
   estado: "pendiente" | "atendida" | "cancelada";
+  /** Lo que ya respondió el cliente. */
+  respuesta?: "confirmada" | "no_viene" | null;
   nombre_taller: string;
   telefono_taller: string;
   direccion: string;

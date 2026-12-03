@@ -1,11 +1,11 @@
 "use client";
 
-import { BellRing, CalendarPlus, CarFront, MessageCircle, Pencil, Phone, Plus, RotateCcw, Save, Trash2, X } from "lucide-react";
+import { BellRing, CalendarDays, CalendarPlus, CarFront, CircleCheck, CircleX, Clock, MessageCircle, Pencil, Phone, Plus, RotateCcw, Save, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   archivoCalendario, AVISO_INICIAL, AVISOS, claveRecordatorio, enlaceCalendario, enlaceWhatsApp, leerCita, MAX_MOTIVO, mensajeRecordatorio, mismaHora, momentoAviso, momentoRecordatorio, numeroWhatsApp, pendientes, personaDe,
-  recordado, RECORDATORIOS, recordatorioPendiente, textoAviso, textoVehiculo, vehiculoDe, type CitaDicha,
+  recordado, RECORDATORIOS, recordatorioPendiente, textoRespuesta, textoVehiculo, vehiculoDe, type CitaDicha,
 } from "@/lib/citas";
 import { aFecha, textoCuando } from "@/lib/cuando";
 import { fichaIniciada } from "@/lib/guia";
@@ -168,10 +168,11 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
   const vehiculo = vehiculoDe(cita, vehiculos);
   const pendiente = cita.estado === "pendiente";
   const futura = pendiente && Date.parse(cita.fecha) > Date.now();
-  // A mano se envía el que toca ahora o, si no toca ninguno, la confirmación con el enlace al calendario.
-  const tipo = futura ? (recordatorioPendiente(cita, Date.now()) ?? "agendada") : null;
+  // A mano se envía el que toca ahora o, si no toca ninguno, la confirmación con el enlace.
+  const toca = futura ? recordatorioPendiente(cita, Date.now()) : null;
+  const tipo = futura ? (toca ?? "agendada") : null;
   const enlace = supabase && typeof window !== "undefined" ? enlaceCalendario(cita, window.location.origin) : "";
-  const mensaje = tipo ? enlaceWhatsApp(telefono, mensajeRecordatorio(tipo, cita, nombre, perfil, enlace), perfil) : "";
+  const mensaje = tipo ? enlaceWhatsApp(telefono, mensajeRecordatorio(tipo, cita, nombre, perfil, enlace, Date.now(), vehiculo), perfil) : "";
   const pasar = async (estado: Cita["estado"], aviso: string) => {
     if (await cambiarCita(cita, { estado })) avisar(aviso, { deshacer: () => void cambiarCita({ ...cita, estado }, { estado: cita.estado }) });
   };
@@ -184,7 +185,7 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
           alGuardar={async (datos) => {
             const listo = await cambiarCita(cita, datos);
             if (listo) {
-              avisar(`Cita cambiada: ${textoCuando(datos.fecha)}`);
+              avisar(`Cita cambiada: ${textoCuando(datos.fecha)}. Envíale el WhatsApp con la nueva hora para que vuelva a confirmar.`);
               setEditando(false);
             }
             return listo;
@@ -193,24 +194,48 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
       </li>
     );
   }
+  const respuesta = pendiente ? (cita.respuesta ?? null) : null;
+  const tono = !pendiente ? "cerrada" : respuesta === "confirmada" ? "confirmada" : respuesta === "no_viene" ? "no-viene" : "";
+  const fecha = new Date(cita.fecha);
   return (
-    <li id={`cita-${cita.id}`} className="cita">
-      <div className="cita-hora">{soloHora(cita.fecha)}</div>
-      <div className="cita-texto">
-        <strong>{nombre}</strong>
-        {conDia && <span>{nombreDia(diaDe(cita.fecha))}</span>}
-        {vehiculo && <span>{vehiculo}</span>}
-        {cita.motivo && <span>{cita.motivo}</span>}
-        <small className="suave">{pendiente ? (cita.aviso_min === null ? "Sin aviso" : `Aviso: ${textoAviso(cita.aviso_min).toLowerCase()}`) : cita.estado === "atendida" ? "Atendida" : "Cancelada"}</small>
-        {futura && <EstadoWhatsApp cita={cita} conNumero={Boolean(numeroWhatsApp(telefono, perfil))} />}
+    <li id={`cita-${cita.id}`} className={`cita ${tono}`}>
+      <div className="cita-cuando">
+        <strong>{soloHora(cita.fecha)}</strong>
+        {conDia && <span>{fecha.toLocaleDateString("es-CL", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "")}</span>}
       </div>
-      <div className="fila-botones">
+      <div className="cita-texto">
+        <strong className="cita-nombre">{nombre}</strong>
+        {(vehiculo || cita.motivo) && <span className="suave">{[vehiculo, cita.motivo].filter(Boolean).join(" · ")}</span>}
+        <span className="cita-estados">
+          {!pendiente && <span className="estado-cita">{cita.estado === "atendida" ? "Atendida" : "Cancelada"}</span>}
+          {pendiente && (
+            <span className={`estado-cita ${tono}`}>
+              {respuesta === "confirmada" ? <CircleCheck aria-hidden="true" /> : respuesta === "no_viene" ? <CircleX aria-hidden="true" /> : <Clock aria-hidden="true" />}
+              {textoRespuesta(respuesta)}
+            </span>
+          )}
+          {futura && respuesta !== "no_viene" && <EstadoWhatsApp cita={cita} conNumero={Boolean(numeroWhatsApp(telefono, perfil))} />}
+        </span>
+        {respuesta === "no_viene" && futura && <span className="cita-consejo">Llámalo o escríbele para buscar otro día, y después cambia o cancela la cita.</span>}
+      </div>
+      <div className="cita-acciones">
         {pendiente && <button type="button" className="boton" onClick={() => prepararDesdeCita(cita) && router.push("/nueva")}><CarFront size={20} /> Llegó: crear ingreso</button>}
+        {mensaje && tipo && (
+          <a className={`boton whatsapp ${toca !== null ? "" : "suelto"}`} href={mensaje} target="_blank" rel="noopener noreferrer" onClick={() => void marcarRecordatorio(cita, claveRecordatorio(cita, tipo))}>
+            <MessageCircle size={20} /> {toca !== null ? "Enviar WhatsApp" : "WhatsApp"}
+          </a>
+        )}
         {telefono && <a className="boton claro" href={`tel:${telefono.replace(/[^\d+]/g, "")}`}><Phone size={20} /> Llamar</a>}
-        {mensaje && tipo && <a className="boton claro" href={mensaje} target="_blank" rel="noopener noreferrer" onClick={() => void marcarRecordatorio(cita, claveRecordatorio(cita, tipo))}><MessageCircle size={20} /> Enviar WhatsApp</a>}
-        {pendiente && Date.parse(cita.fecha) > Date.now() && <button type="button" className="boton claro" onClick={() => bajarCalendario(cita)}><CalendarPlus size={20} /> Agregar al calendario</button>}
-        {pendiente && <button type="button" className="boton claro" aria-label={`Cambiar la cita de ${nombre}`} onClick={() => setEditando(true)}><Pencil size={19} /> Cambiar</button>}
-        {pendiente && <button type="button" className="boton claro" aria-label={`Cancelar la cita de ${nombre}`} onClick={() => void pasar("cancelada", "Cita cancelada")}><X size={20} /> Cancelar cita</button>}
+        {pendiente && (
+          <details className="cita-mas">
+            <summary>Más</summary>
+            <div className="cita-menu">
+              <button type="button" className="boton claro" aria-label={`Cambiar la cita de ${nombre}`} onClick={() => setEditando(true)}><Pencil size={19} /> Cambiar día u hora</button>
+              {futura && <button type="button" className="boton claro" onClick={() => bajarCalendario(cita)}><CalendarPlus size={20} /> Agregar a mi calendario</button>}
+              <button type="button" className="boton claro" aria-label={`Cancelar la cita de ${nombre}`} onClick={() => void pasar("cancelada", "Cita cancelada")}><X size={20} /> Cancelar cita</button>
+            </div>
+          </details>
+        )}
         {!pendiente && <button type="button" className="boton claro" onClick={() => void pasar("pendiente", "La cita quedó pendiente otra vez")}><RotateCcw size={19} /> Dejar pendiente</button>}
         {!pendiente && (
           <button type="button" className="boton peligro" aria-label={`Eliminar la cita de ${nombre}`} onClick={() => window.confirm(`¿Eliminar la cita de ${nombre}? No se puede recuperar.`) && void borrar("citas", cita.id)}>
@@ -222,15 +247,36 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
   );
 }
 
-/** Qué WhatsApp al cliente se enviaron y cuáles faltan. */
+/** Qué WhatsApp al cliente se enviaron y cuál sigue. */
 function EstadoWhatsApp({ cita, conNumero }: { cita: Cita; conNumero: boolean }) {
-  if (!conNumero) return <small className="suave">Sin teléfono: no se puede enviar WhatsApp al cliente.</small>;
-  const partes = RECORDATORIOS.flatMap(([tipo, texto]) => {
-    const momento = momentoRecordatorio(cita, tipo);
-    if (momento === null) return [];
-    return [`${texto}: ${recordado(cita, tipo) ? "listo" : momento <= Date.now() ? "por enviar" : textoCuando(momento)}`];
-  });
-  return <small className="suave">WhatsApp al cliente. {partes.join(" · ")}</small>;
+  if (!conNumero) return <span className="estado-cita apagado"><MessageCircle aria-hidden="true" />Sin teléfono para WhatsApp</span>;
+  const ahora = Date.now();
+  const tipos = RECORDATORIOS.filter(([tipo]) => momentoRecordatorio(cita, tipo) !== null);
+  const enviados = tipos.filter(([tipo]) => recordado(cita, tipo)).length;
+  const siguiente = tipos.find(([tipo]) => !recordado(cita, tipo) && (momentoRecordatorio(cita, tipo) ?? 0) > ahora);
+  const falta = tipos.some(([tipo]) => !recordado(cita, tipo) && (momentoRecordatorio(cita, tipo) ?? 0) <= ahora);
+  const texto = falta ? "WhatsApp por enviar" : siguiente ? `Próximo WhatsApp ${textoCuando(momentoRecordatorio(cita, siguiente[0])!, ahora)}` : `WhatsApp enviados: ${enviados}`;
+  return <span className={`estado-cita ${falta ? "por-enviar" : "apagado"}`} title={tipos.map(([tipo, t]) => `${t}: ${recordado(cita, tipo) ? "enviado" : "pendiente"}`).join(" · ")}><MessageCircle aria-hidden="true" />{texto}</span>;
+}
+
+/** Cuántas citas vienen y cuántos clientes ya respondieron. */
+function ResumenCitas({ proximas, ahora }: { proximas: Cita[]; ahora: number }) {
+  const hoy = proximas.filter((c) => diaDe(c.fecha) === diaDe(ahora)).length;
+  const si = proximas.filter((c) => c.respuesta === "confirmada").length;
+  const no = proximas.filter((c) => c.respuesta === "no_viene").length;
+  const cifras: [string, number, string, typeof Clock][] = [
+    ["Hoy", hoy, "", CalendarDays], ["Confirmaron", si, "verde", CircleCheck], ["No vienen", no, "rojo", CircleX], ["Sin respuesta", proximas.length - si - no, "gris", Clock],
+  ];
+  return (
+    <div className="citas-resumen">
+      {cifras.map(([texto, n, clase, Icono]) => (
+        <div key={texto} className={`citas-cifra ${clase}`}>
+          <span className="citas-cifra-icono"><Icono aria-hidden="true" /></span>
+          <span><strong>{n}</strong><span>{texto}</span></span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** Las próximas citas, agrupadas por día. Las que ya pasaron y siguen pendientes van primero. */
@@ -241,26 +287,33 @@ export function ListaCitas({ ahora }: { ahora: number }) {
   const proximas = todas.filter((c) => Date.parse(c.fecha) >= ahora);
   const dias = [...new Set(proximas.map((c) => diaDe(c.fecha)))];
   const manana = diaDe(new Date(ahora).setDate(new Date(ahora).getDate() + 1));
-  const titulo = (dia: string) => (dia === diaDe(ahora) ? "Hoy" : dia === manana ? "Mañana" : nombreDia(dia));
+  const titulo = (dia: string) => (dia === diaDe(ahora) ? "Hoy" : dia === manana ? "Mañana" : capitalizar(nombreDia(dia)));
   return (
     <>
+      {proximas.length > 0 && <ResumenCitas proximas={proximas} ahora={ahora} />}
       {atrasadas.length > 0 && (
-        <section className="panel">
+        <section className="panel citas-dia atrasadas">
           <h2>Ya pasó la hora</h2>
           <p className="suave">Si el vehículo llegó, crea el ingreso. Si no vino, cambia o cancela la cita.</p>
-          <ul className="pagos">{atrasadas.map((c) => <FilaCita key={c.id} cita={c} conDia />)}</ul>
+          <ul className="citas-lista">{atrasadas.map((c) => <FilaCita key={c.id} cita={c} conDia />)}</ul>
         </section>
       )}
-      <section className="panel">
-        <h2>Próximas citas</h2>
-        {proximas.length === 0 && <p className="suave">No hay próximas citas.</p>}
-        {dias.map((dia) => (
-          <section key={dia} className="dia-cobros">
-            <h3>{titulo(dia)}</h3>
-            <ul className="pagos">{proximas.filter((c) => diaDe(c.fecha) === dia).map((c) => <FilaCita key={c.id} cita={c} />)}</ul>
+      {proximas.length === 0 && (
+        <section className="panel vacio-citas">
+          <CalendarDays aria-hidden="true" />
+          <h2>No hay próximas citas</h2>
+          <p className="suave">Cuando agendes una, aparecerá aquí con el WhatsApp listo para el cliente.</p>
+        </section>
+      )}
+      {dias.map((dia) => {
+        const delDia = proximas.filter((c) => diaDe(c.fecha) === dia);
+        return (
+          <section key={dia} className="panel citas-dia">
+            <h2>{titulo(dia)} <span className="suave">{delDia.length === 1 ? "1 cita" : `${delDia.length} citas`}</span></h2>
+            <ul className="citas-lista">{delDia.map((c) => <FilaCita key={c.id} cita={c} />)}</ul>
           </section>
-        ))}
-      </section>
+        );
+      })}
     </>
   );
 }
@@ -279,14 +332,15 @@ export function PermisoAvisos() {
     if (p === "si") await probar();
   };
   if (permiso === null) return null;
+  const estado = permiso === "si" ? "Activados" : permiso === "falta" ? "Sin activar" : permiso === "bloqueado" ? "Bloqueados" : "No disponibles";
   return (
-    <section className="panel">
-      <h2>Avisos en este equipo</h2>
-      {permiso === "falta" && <><p>Activa los avisos para verlos aunque estés en otra pestaña o programa.</p><button type="button" className="boton" onClick={() => void activar()}><BellRing size={20} /> Activar avisos</button></>}
-      {permiso === "si" && <><p><strong>Permiso activado.</strong> Haz una prueba para confirmar que los avisos aparecen.</p><button type="button" className="boton claro" onClick={() => void probar()}>Probar aviso</button></>}
-      {permiso === "bloqueado" && <p><strong>Los avisos están bloqueados.</strong> Toca el candado junto a la dirección de la página, permite «Notificaciones» y recarga la página. Mientras tanto, los verás dentro de la app.</p>}
+    <details className="panel" open={permiso === "falta"}>
+      <summary><BellRing size={20} aria-hidden="true" /> Avisos en este equipo <span className={`insignia ${permiso === "si" ? "estado-terminado" : ""}`}>{estado}</span></summary>
+      {permiso === "falta" && <><p>Activa los avisos para que la app te recuerde las citas y te diga cuando un cliente confirma, aunque estés en otra pestaña.</p><button type="button" className="boton" onClick={() => void activar()}><BellRing size={20} /> Activar avisos</button></>}
+      {permiso === "si" && <><p>Te aviso de las citas y de las respuestas de los clientes.</p><button type="button" className="boton claro" onClick={() => void probar()}>Probar aviso</button></>}
+      {permiso === "bloqueado" && <p>Toca el candado junto a la dirección de la página, permite «Notificaciones» y recarga la página. Mientras tanto, los verás dentro de la app.</p>}
       {permiso === "no_hay" && <p>Este navegador no permite avisos del equipo. Los verás dentro de la app.</p>}
-      <p className="suave"><strong>La app debe estar abierta para avisarte.</strong> Si la cierras, apagas el equipo o el celular la detiene, el aviso puede no llegar. Para no depender de la app, toca «Agregar al calendario» en cada cita. Si después cambias o cancelas la cita, cámbiala también en el calendario.</p>
-    </section>
+      <p className="suave">La app debe estar abierta para avisarte. Para no depender de ella, toca «Más» y luego «Agregar a mi calendario» en cada cita.</p>
+    </details>
   );
 }

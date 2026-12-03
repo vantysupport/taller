@@ -137,6 +137,8 @@ function Inicio() {
           <span className="agenda-hora">{soloHora(c.fecha)}</span>
           <span className="fila-texto"><strong>{personaDe(c, clientes).nombre}</strong><span className="suave">{[vehiculo, c.motivo].filter(Boolean).join(" · ") || "Sin detalle"}</span></span>
           {Date.parse(c.fecha) < ahora && <span className="urgente">Atrasada</span>}
+          {Date.parse(c.fecha) >= ahora && c.respuesta === "confirmada" && <span className="estado-cita confirmada">Confirmó</span>}
+          {Date.parse(c.fecha) >= ahora && c.respuesta === "no_viene" && <span className="estado-cita no-viene">No viene</span>}
           <ChevronRight aria-hidden="true" />
         </Link>
       </li>

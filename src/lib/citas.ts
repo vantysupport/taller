@@ -74,7 +74,7 @@ export function numeroWhatsApp(telefono: string, perfil: Pick<Perfil, "prefijo_p
 export type TipoRecordatorio = "agendada" | 1440 | 60;
 export const RECORDATORIOS: [TipoRecordatorio, string][] = [["agendada", "Al agendar"], [1440, "1 día antes"], [60, "1 hora antes"]];
 
-type ParaRecordar = Pick<Cita, "fecha" | "estado" | "creado_en" | "editado_en" | "recordados">;
+type ParaRecordar = Pick<Cita, "fecha" | "estado" | "creado_en" | "editado_en" | "recordados"> & Partial<Pick<Cita, "respuesta">>;
 
 /** Incluye la fecha: si la cita cambia de hora, se vuelve a recordar. */
 export const claveRecordatorio = (c: Pick<Cita, "fecha">, tipo: TipoRecordatorio) => `${tipo}|${cuando(c)}`;
@@ -90,7 +90,8 @@ export function momentoRecordatorio(c: ParaRecordar, tipo: TipoRecordatorio): nu
 
 /** El recordatorio que toca ahora. Si ya pasó el momento de uno más nuevo, el anterior ya no se envía. */
 export function recordatorioPendiente(c: ParaRecordar, ahora: number): TipoRecordatorio | null {
-  if (c.estado !== "pendiente" || cuando(c) <= ahora) return null;
+  // Si el cliente avisó que no viene, no se le recuerda: hay que llamarlo para buscar otro día.
+  if (c.estado !== "pendiente" || cuando(c) <= ahora || c.respuesta === "no_viene") return null;
   const tocan = RECORDATORIOS.map(([t]) => t).filter((t) => {
     const m = momentoRecordatorio(c, t);
     return m !== null && m <= ahora;
@@ -107,19 +108,42 @@ export function porRecordar(citas: Cita[], clientes: Cliente[], perfil: Pick<Per
   });
 }
 
-/** El texto del WhatsApp. Lo envía la persona del taller. */
-export function mensajeRecordatorio(tipo: TipoRecordatorio, c: Pick<Cita, "fecha" | "editado_en">, nombre: string, perfil: Pick<Perfil, "nombre_taller" | "direccion">, enlace: string, ahora = Date.now()): string {
+/** Lo que respondió el cliente, para mostrarlo en la app. */
+export const textoRespuesta = (r: Cita["respuesta"]) => (r === "confirmada" ? "Confirmó que viene" : r === "no_viene" ? "Avisó que no viene" : "Sin respuesta del cliente");
+
+/**
+ * El texto del WhatsApp. Lo envía la persona del taller.
+ * Con el enlace, el cliente confirma o avisa que no viene con un toque, y la app lo ve sola.
+ * WhatsApp muestra en negrita lo que va entre asteriscos.
+ */
+export function mensajeRecordatorio(
+  tipo: TipoRecordatorio, c: Pick<Cita, "fecha" | "editado_en"> & Partial<Pick<Cita, "motivo" | "respuesta">>, nombre: string,
+  perfil: Pick<Perfil, "nombre_taller" | "direccion">, enlace: string, ahora = Date.now(), vehiculo = "",
+): string {
   const hola = `Hola ${nombre.trim().split(/\s+/)[0] || ""}`.trim();
-  const donde = perfil.direccion.trim() ? ` Estamos en ${perfil.direccion.trim()}.` : "";
+  const taller = `*${perfil.nombre_taller.trim() || "el taller"}*`;
+  const direccion = perfil.direccion.trim() && `📍 ${perfil.direccion.trim()}`;
+  const confirmada = c.respuesta === "confirmada";
+  const responder = enlace
+    ? confirmada ? `Si algo cambia, avísanos aquí: ${enlace}` : `👉 ¿Vienes? Confírmalo con un toque aquí: ${enlace}`
+    : confirmada ? "" : "Responde *SÍ* para confirmar o *NO* si no puedes venir.";
   if (tipo === "agendada") {
+    const fecha = capitalizar(textoCuando(c.fecha, ahora, false).replace(/^el /, ""));
     return [
-      `${hola}, ${c.editado_en ? "cambiamos tu cita" : "tu cita quedó agendada"} en ${perfil.nombre_taller} para ${textoCuando(c.fecha, ahora, false)}.${donde}`,
-      enlace && `Agrégala a tu calendario para que tu celular te avise 1 día antes y 1 hora antes: ${enlace}`,
-      "Si no puedes venir, avísanos por aquí.",
+      `${hola} 👋`,
+      c.editado_en ? `Cambiamos tu cita en ${taller}. Ahora es:` : `Tu cita en ${taller} quedó agendada:`,
+      [`📅 *${fecha}*`, vehiculo && `🚗 ${vehiculo}`, c.motivo?.trim() && `🔧 ${c.motivo.trim()}`, direccion].filter(Boolean).join("\n"),
+      enlace ? `👉 Confirma si vienes aquí: ${enlace}\nAhí también puedes agregarla a tu calendario.` : responder,
     ].filter(Boolean).join("\n\n");
   }
-  if (tipo === 1440) return `${hola}, te recordamos tu cita en ${perfil.nombre_taller} ${textoCuando(c.fecha, ahora)}.${donde} Si no puedes venir, avísanos por aquí.`;
-  return `${hola}, tu cita en ${perfil.nombre_taller} es ${textoCuando(c.fecha, ahora)}.${donde} ¡Te esperamos!`;
+  if (tipo === 1440) {
+    return [
+      `${hola} 👋`,
+      `${confirmada ? "Te esperamos" : "Te recordamos tu cita"} en ${taller} *${textoCuando(c.fecha, ahora)}*.${confirmada ? " ¡Gracias por confirmar!" : ""}`,
+      direccion, responder,
+    ].filter(Boolean).join("\n\n");
+  }
+  return [`${hola} 👋`, `Tu cita en ${taller} es *${textoCuando(c.fecha, ahora)}*. ¡Te esperamos!`, direccion].filter(Boolean).join("\n\n");
 }
 
 /** Abre WhatsApp con el mensaje escrito. Vacío si el número no sirve. */
@@ -128,7 +152,7 @@ export function enlaceWhatsApp(telefono: string, mensaje: string, perfil: Pick<P
   return numero ? `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}` : "";
 }
 
-/** Dónde el cliente agrega la cita a su calendario. Solo existe con la app en la nube. */
+/** Dónde el cliente confirma su cita y la agrega a su calendario. Solo existe con la app en la nube. */
 export const enlaceCalendario = (c: Pick<Cita, "enlace">, origen: string) => (c.enlace ? `${origen.replace(/\/+$/, "")}/cita/${c.enlace}` : "");
 
 export const escapar = (t: string) => t.replace(/[\\;,]/g, (x) => `\\${x}`).replace(/\r?\n/g, "\\n");

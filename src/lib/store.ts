@@ -327,7 +327,7 @@ export async function registrarGasto(gasto: Omit<Gasto, "id" | "creado_en"> & { 
   return true;
 }
 
-export type DatosCita = Omit<Cita, "id" | "estado" | "creado_en" | "editado_en" | "enlace" | "recordados">;
+export type DatosCita = Omit<Cita, "id" | "estado" | "creado_en" | "editado_en" | "enlace" | "recordados" | "respuesta" | "respondida_en">;
 
 export async function guardarCita(datos: DatosCita): Promise<Cita | null> {
   const cita: Cita = { ...datos, id: nuevoId(), estado: "pendiente", creado_en: ahora(), editado_en: null, enlace: nuevoId(), recordados: [] };
@@ -339,8 +339,25 @@ export async function guardarCita(datos: DatosCita): Promise<Cita | null> {
 /** Si cambia la fecha o el aviso, o se vuelve a programar, el aviso se calcula otra vez. */
 export async function cambiarCita(cita: Cita, cambios: Partial<DatosCita> & Partial<Pick<Cita, "estado">>): Promise<boolean> {
   const otra = { ...cita, ...cambios };
-  const deNuevo = Date.parse(otra.fecha) !== Date.parse(cita.fecha) || otra.aviso_min !== cita.aviso_min || (otra.estado === "pendiente" && cita.estado !== "pendiente");
-  return actualizar("citas", cita.id, deNuevo ? { ...cambios, editado_en: ahora() } : cambios);
+  const otraHora = Date.parse(otra.fecha) !== Date.parse(cita.fecha);
+  const deNuevo = otraHora || otra.aviso_min !== cita.aviso_min || (otra.estado === "pendiente" && cita.estado !== "pendiente");
+  // Con otro día u hora, el cliente tiene que volver a confirmar. La base también lo borra.
+  const respuesta = otraHora ? { respuesta: null, respondida_en: null } : {};
+  return actualizar("citas", cita.id, deNuevo ? { ...cambios, ...respuesta, editado_en: ahora() } : cambios);
+}
+
+/** Trae lo que respondieron los clientes desde su enlace, sin tocar nada más. */
+export async function refrescarRespuestas(): Promise<void> {
+  if (!supabase || get().sesion !== "lista") return;
+  const { data, error } = await supabase.from("citas").select("id, respuesta, respondida_en").eq("estado", "pendiente");
+  if (error || !data) return;
+  const nuevas = new Map((data as Pick<Cita, "id" | "respuesta" | "respondida_en">[]).map((f) => [f.id, f]));
+  const distinta = (c: Cita) => {
+    const f = nuevas.get(c.id);
+    return f !== undefined && ((f.respuesta ?? null) !== (c.respuesta ?? null) || (f.respondida_en ?? null) !== (c.respondida_en ?? null));
+  };
+  if (!get().citas.some(distinta)) return;
+  set((s) => ({ citas: s.citas.map((c) => (distinta(c) ? { ...c, respuesta: nuevas.get(c.id)!.respuesta ?? null, respondida_en: nuevas.get(c.id)!.respondida_en ?? null } : c)) }));
 }
 
 /** Anota que el WhatsApp al cliente se envió o se omitió, para no pedirlo otra vez en ningún equipo. */

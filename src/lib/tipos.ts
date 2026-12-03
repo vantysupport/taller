@@ -216,7 +216,12 @@ export interface Cita {
   enlace?: string;
   /** WhatsApp al cliente ya enviados u omitidos. Ver `claveRecordatorio`. */
   recordados?: string[];
+  /** Lo que respondió el cliente desde su enlace. Se borra si cambia el día o la hora. */
+  respuesta?: RespuestaCita | null;
+  respondida_en?: string | null;
 }
+
+export type RespuestaCita = "confirmada" | "no_viene";
 
 export interface Foto {
   id: string;

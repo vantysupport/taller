@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   archivoCalendario, claveAviso, clienteLlamado, leerCita, leerNombre, mismaHora, momentoAviso, numeroWhatsApp, personaDe, pideCambiarCita, pideCita, porAvisar,
-  respondeCitas, resumenCita, claveRecordatorio, enlaceCalendario, enlaceWhatsApp, mensajeRecordatorio, momentoRecordatorio, porRecordar, recordatorioPendiente,
+  respondeCitas, resumenCita, claveRecordatorio, enlaceCalendario, enlaceWhatsApp, mensajeRecordatorio, momentoRecordatorio, porRecordar, recordatorioPendiente, textoRespuesta,
 } from "../src/lib/citas";
 import { aFecha, leerCuando, textoCuando, textoFalta } from "../src/lib/cuando";
 import { calendarioCliente, enlaceGoogle, esEnlace, fechaChile, type CitaPublica } from "../src/lib/citaCliente";
@@ -234,7 +234,9 @@ describe("WhatsApp al cliente", () => {
     const antes = hecho(cita, "agendada", 1440);
     const movida = { ...antes, fecha: en(4, 11), editado_en: en(2, 8) };
     expect(toca(movida, new Date(2026, 11, 2, 8, 1).getTime())).toBe("agendada");
-    expect(mensajeRecordatorio("agendada", movida, "Ana Soto", perfil, "", AHORA)).toMatch(/^Hola Ana, cambiamos tu cita en Taller Soto para el viernes 4 de diciembre a las 11:00\./);
+    const texto = mensajeRecordatorio("agendada", movida, "Ana Soto", perfil, "", AHORA);
+    expect(texto).toMatch(/^Hola Ana 👋\n\nCambiamos tu cita en \*Taller Soto\*\. Ahora es:/);
+    expect(texto).toContain("📅 *Viernes 4 de diciembre a las 11:00*");
   });
 
   it("solo a quien tiene un teléfono que sirve", () => {
@@ -247,12 +249,34 @@ describe("WhatsApp al cliente", () => {
     const enlace = enlaceCalendario({ enlace: "0f8e1c2a-1b2c-4d3e-8f9a-0b1c2d3e4f5a" }, "https://taller.cl/");
     expect(enlace).toBe("https://taller.cl/cita/0f8e1c2a-1b2c-4d3e-8f9a-0b1c2d3e4f5a");
     expect(enlaceCalendario({}, "https://taller.cl")).toBe("");
-    const agendada = mensajeRecordatorio("agendada", cita, "Ana Soto", perfil, enlace, AHORA);
-    expect(agendada).toContain("Hola Ana, tu cita quedó agendada en Taller Soto para el miércoles 2 de diciembre a las 10:00. Estamos en Av. Matta 123.");
-    expect(agendada).toContain(`1 día antes y 1 hora antes: ${enlace}`);
-    expect(mensajeRecordatorio("agendada", cita, "Ana", perfil, "", AHORA)).not.toContain("calendario");
-    expect(mensajeRecordatorio(1440, cita, "Ana", perfil, enlace, new Date(2026, 11, 1, 10).getTime())).toBe("Hola Ana, te recordamos tu cita en Taller Soto mañana a las 10:00. Estamos en Av. Matta 123. Si no puedes venir, avísanos por aquí.");
-    expect(mensajeRecordatorio(60, cita, "Ana", { ...perfil, direccion: "" }, enlace, new Date(2026, 11, 2, 9).getTime())).toBe("Hola Ana, tu cita en Taller Soto es hoy a las 10:00. ¡Te esperamos!");
+    const agendada = mensajeRecordatorio("agendada", { ...cita, motivo: "Frenos" }, "Ana Soto", perfil, enlace, AHORA, "KXRT·21 · Suzuki Vitara");
+    expect(agendada).toBe([
+      "Hola Ana 👋",
+      "Tu cita en *Taller Soto* quedó agendada:",
+      "📅 *Miércoles 2 de diciembre a las 10:00*\n🚗 KXRT·21 · Suzuki Vitara\n🔧 Frenos\n📍 Av. Matta 123",
+      `👉 Confirma si vienes aquí: ${enlace}\nAhí también puedes agregarla a tu calendario.`,
+    ].join("\n\n"));
+    // Sin la app en la nube no hay enlace: el cliente responde por WhatsApp.
+    const sinEnlace = mensajeRecordatorio("agendada", cita, "Ana", perfil, "", AHORA);
+    expect(sinEnlace).not.toContain("calendario");
+    expect(sinEnlace).toContain("Responde *SÍ* para confirmar o *NO* si no puedes venir.");
+    const diaAntes = new Date(2026, 11, 1, 10).getTime();
+    expect(mensajeRecordatorio(1440, cita, "Ana", perfil, enlace, diaAntes)).toBe(
+      `Hola Ana 👋\n\nTe recordamos tu cita en *Taller Soto* *mañana a las 10:00*.\n\n📍 Av. Matta 123\n\n👉 ¿Vienes? Confírmalo con un toque aquí: ${enlace}`,
+    );
+    // Si ya confirmó, se le agradece y no se le vuelve a preguntar.
+    const yaConfirmo = mensajeRecordatorio(1440, { ...cita, respuesta: "confirmada" }, "Ana", perfil, enlace, diaAntes);
+    expect(yaConfirmo).toContain("Te esperamos en *Taller Soto* *mañana a las 10:00*. ¡Gracias por confirmar!");
+    expect(yaConfirmo).toContain(`Si algo cambia, avísanos aquí: ${enlace}`);
+    expect(mensajeRecordatorio(60, cita, "Ana", { ...perfil, direccion: "" }, enlace, new Date(2026, 11, 2, 9).getTime())).toBe("Hola Ana 👋\n\nTu cita en *Taller Soto* es *hoy a las 10:00*. ¡Te esperamos!");
+  });
+
+  it("no recuerda la cita a quien avisó que no viene", () => {
+    const noViene = { ...cita, respuesta: "no_viene" as const };
+    expect(toca(noViene, new Date(2026, 11, 1, 10).getTime())).toBeNull();
+    expect(porRecordar([noViene], clientes, perfil, new Date(2026, 11, 1, 10).getTime())).toEqual([]);
+    expect(textoRespuesta("confirmada")).toBe("Confirmó que viene");
+    expect(textoRespuesta(null)).toBe("Sin respuesta del cliente");
   });
 });
 

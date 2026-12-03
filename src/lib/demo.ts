@@ -65,5 +65,24 @@ export function datosDemo(): Datos {
     ["Revisar motor de partida", ["arranque"], "pendiente", 30000, 0],
   ]);
   agregar(6, 1, "Cliente de ejemplo Seis", { tipo: "van", marca: "Peugeot", modelo: "Boxer", anio: 2020, placa: "LFRS17", color: "Blanco", km: 133500, combustible: "Diésel" }, "recibido", "Ruido atrás al pasar lomos de toro", []);
+
+  // Citas de los próximos días: una confirmada, una sin respuesta y una que avisó que no viene.
+  const el = (dias: number, hora: number, minutos = 0) => {
+    const f = new Date();
+    f.setDate(f.getDate() + dias);
+    f.setHours(hora, minutos, 0, 0);
+    return f.toISOString();
+  };
+  const cita = (n: number, fecha: string, cliente: number | null, nombre: string, vehiculo: string, motivo: string, respuesta: "confirmada" | "no_viene" | null) =>
+    datos.citas.push({
+      id: `demo-cita${n}`, fecha, cliente_id: cliente ? `demo-c${cliente}` : null, vehiculo_id: cliente ? `demo-v${cliente}` : null, nombre, telefono: cliente ? "" : "900000009",
+      vehiculo, motivo, aviso_min: 60, estado: "pendiente", creado_en: hace(30), editado_en: null, enlace: `demo-enlace-${n}`,
+      // El aviso al agendar ya se envió; a la confirmada también el de 1 día antes.
+      recordados: [`agendada|${Date.parse(fecha)}`, ...(respuesta === "confirmada" ? [`1440|${Date.parse(fecha)}`] : [])],
+      respuesta, respondida_en: respuesta ? hace(2) : null,
+    });
+  cita(1, el(1, 10), 1, "Cliente de ejemplo Uno", "", "Mantención de 80.000 km", "confirmada");
+  cita(2, el(1, 16, 30), 2, "Cliente de ejemplo Dos", "", "Revisión de frenos", null);
+  cita(3, el(2, 12), null, "Cliente de ejemplo Siete", "Chevrolet Sail", "Cambio de embrague", "no_viene");
   return datos;
 }
