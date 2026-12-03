@@ -1,0 +1,18 @@
+{
+  "name": "repar-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Envía solo los WhatsApp de las citas desde el WhatsApp del taller.",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "baileys": "7.0.1",
+    "pino": "^9.6.0"
+  }
+}

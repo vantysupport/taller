@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { claveAviso, claveRecordatorio, enlaceCalendario, enlaceWhatsApp, mensajeRecordatorio, personaDe, porAvisar, porRecordar, RECORDATORIOS, vehiculoDe, type TipoRecordatorio } from "@/lib/citas";
 import { textoCuando, textoFalta } from "@/lib/cuando";
 import { leerAvisadas, marcarAvisada, notificar, revisarPermiso, usePermiso } from "@/lib/notificaciones";
+import { loEnviaSolo, refrescarBot, useBot } from "@/lib/bot";
 import { supabase } from "@/lib/repo";
 import { marcarRecordatorio, refrescarRespuestas, useTaller } from "@/lib/store";
 import type { Cita } from "@/lib/tipos";
@@ -17,6 +18,7 @@ export function AvisosCitas() {
   const router = useRouter();
   const { citas, clientes, vehiculos, perfil } = useTaller();
   const permiso = usePermiso((s) => s.permiso);
+  const bot = useBot((s) => s.bot);
   const ahora = useAhora(15_000);
   const [, setCambios] = useState(0);
   const enviando = useRef(new Set<string>());
@@ -36,8 +38,11 @@ export function AvisosCitas() {
   // Las respuestas de los clientes llegan solas: se revisan cada minuto y al volver a la app.
   useEffect(() => {
     void refrescarRespuestas();
+    void refrescarBot();
     const revisar = () => {
-      if (document.visibilityState === "visible") void refrescarRespuestas();
+      if (document.visibilityState !== "visible") return;
+      void refrescarRespuestas();
+      void refrescarBot();
     };
     const id = setInterval(revisar, 60_000);
     document.addEventListener("visibilitychange", revisar);
@@ -73,11 +78,12 @@ export function AvisosCitas() {
   }, [citas, clientes, vehiculos, ahora, permiso]);
 
   // WhatsApp al cliente: también se avisa con una notificación del equipo, para que no se olvide.
-  const recordar = porRecordar(citas, clientes, perfil, ahora);
+  // Lo que envía solo el WhatsApp automático no se pide a mano.
+  const recordar = porRecordar(citas, clientes, perfil, ahora).filter(({ cita: c, tipo }) => !loEnviaSolo(bot, c, tipo, ahora));
   const claves = recordar.map(({ cita: c, tipo }) => `wsp|${c.id}|${claveRecordatorio(c, tipo)}`).join(" ");
   useEffect(() => {
     if (permiso !== "si") return;
-    for (const { cita: c, tipo } of porRecordar(citas, clientes, perfil, ahora)) {
+    for (const { cita: c, tipo } of recordar) {
       const clave = `wsp|${c.id}|${claveRecordatorio(c, tipo)}`;
       if (enviando.current.has(clave) || leerAvisadas().notificadas.includes(clave)) continue;
       enviando.current.add(clave);

@@ -346,18 +346,26 @@ export async function cambiarCita(cita: Cita, cambios: Partial<DatosCita> & Part
   return actualizar("citas", cita.id, deNuevo ? { ...cambios, ...respuesta, editado_en: ahora() } : cambios);
 }
 
-/** Trae lo que respondieron los clientes desde su enlace, sin tocar nada más. */
+/** Trae lo que respondieron los clientes desde su enlace y los WhatsApp que envió solo el servidor, sin tocar nada más. */
 export async function refrescarRespuestas(): Promise<void> {
   if (!supabase || get().sesion !== "lista") return;
-  const { data, error } = await supabase.from("citas").select("id, respuesta, respondida_en").eq("estado", "pendiente");
+  const { data, error } = await supabase.from("citas").select("id, respuesta, respondida_en, recordados").eq("estado", "pendiente");
   if (error || !data) return;
-  const nuevas = new Map((data as Pick<Cita, "id" | "respuesta" | "respondida_en">[]).map((f) => [f.id, f]));
+  type Fila = Pick<Cita, "id" | "respuesta" | "respondida_en" | "recordados">;
+  const nuevas = new Map((data as Fila[]).map((f) => [f.id, f]));
   const distinta = (c: Cita) => {
     const f = nuevas.get(c.id);
-    return f !== undefined && ((f.respuesta ?? null) !== (c.respuesta ?? null) || (f.respondida_en ?? null) !== (c.respondida_en ?? null));
+    return f !== undefined && ((f.respuesta ?? null) !== (c.respuesta ?? null) || (f.respondida_en ?? null) !== (c.respondida_en ?? null)
+      || (f.recordados ?? []).join(" ") !== (c.recordados ?? []).join(" "));
   };
   if (!get().citas.some(distinta)) return;
-  set((s) => ({ citas: s.citas.map((c) => (distinta(c) ? { ...c, respuesta: nuevas.get(c.id)!.respuesta ?? null, respondida_en: nuevas.get(c.id)!.respondida_en ?? null } : c)) }));
+  set((s) => ({
+    citas: s.citas.map((c) => {
+      if (!distinta(c)) return c;
+      const f = nuevas.get(c.id)!;
+      return { ...c, respuesta: f.respuesta ?? null, respondida_en: f.respondida_en ?? null, recordados: f.recordados ?? [] };
+    }),
+  }));
 }
 
 /** Anota que el WhatsApp al cliente se envió o se omitió, para no pedirlo otra vez en ningún equipo. */

@@ -1,0 +1,21 @@
+# WhatsApp automático en Render, plan gratis (sin tarjeta).
+# Se crea con el botón de la app: Citas › WhatsApp automático › «Abrir Render».
+# Render solo pide CLAVE_BOT: la clave que muestra la app.
+services:
+  - type: web
+    name: repar-whatsapp
+    runtime: node
+    plan: free
+    rootDir: bot
+    buildCommand: npm ci --omit=dev
+    startCommand: node index.mjs
+    healthCheckPath: /
+    # Solo se vuelve a instalar si cambia la carpeta «bot», para no cortar el WhatsApp con cada cambio de la app.
+    buildFilter:
+      paths:
+        - bot/**
+    envVars:
+      - key: CLAVE_BOT
+        sync: false
+      - key: NODE_VERSION
+        value: "22"

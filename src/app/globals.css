@@ -892,3 +892,28 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
   .hoja footer { display: grid; grid-template-columns: 1fr 1fr; gap: 40pt; margin-top: 60pt; break-inside: avoid; }
   .hoja footer span { padding-top: 4pt; border-top: 0.5pt solid #000; text-align: center; }
 }
+
+/* WhatsApp automático */
+.wsp-auto { border-left: 5px solid #0f8a44; }
+.wsp-cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; }
+.wsp-cabecera h2 { margin: 0; font-size: 1.15rem; }
+.wsp-icono { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 12px; background: #dcf5e5; color: #0b6b36; }
+.wsp-icono svg { width: 1.3rem; height: 1.3rem; }
+.wsp-auto p { margin: 0; }
+.wsp-pasos { display: grid; gap: 0.9rem; margin: 0; padding-left: 1.4rem; list-style: decimal; }
+.wsp-pasos:not(.texto) li > b, .wsp-pasos:not(.texto) li > span { display: block; }
+.wsp-pasos:not(.texto) li > .wsp-clave, .wsp-pasos:not(.texto) li > .wsp-esperando { display: flex; }
+.wsp-pasos:not(.texto) li > * + * { margin-top: 0.4rem; }
+.wsp-pasos li::marker { font-weight: 800; color: #0b6b36; }
+.wsp-clave { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; max-width: 100%; }
+.wsp-clave code { padding: 0.5rem 0.7rem; border: 1px dashed #a9dcbd; border-radius: 10px; background: #f3fbf6; font-size: 0.9rem; overflow-wrap: anywhere; user-select: all; }
+.wsp-esperando, .wsp-listo, .wsp-alerta { display: flex; align-items: flex-start; gap: 0.5rem; }
+.wsp-esperando svg, .wsp-listo svg, .wsp-alerta svg { flex: none; width: 1.3rem; height: 1.3rem; margin-top: 0.1rem; }
+.wsp-esperando { color: var(--suave); }
+.wsp-esperando svg { animation: girar 1.2s linear infinite; }
+.wsp-listo { color: var(--verde); font-weight: 700; }
+.wsp-alerta { padding: 0.6rem 0.8rem; border-radius: 10px; background: var(--ambar-claro); color: var(--ambar); font-weight: 700; }
+.wsp-codigo { justify-self: start; padding: 0.5rem 1.1rem; border: 2px solid #0f8a44; border-radius: 14px; background: #f3fbf6; color: #0b6b36; font-size: 2.2rem; font-weight: 800; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.wsp-auto > .enlace { justify-self: start; display: inline-flex; align-items: center; gap: 0.4rem; }
+.wsp-auto > .enlace svg { width: 1.1rem; height: 1.1rem; }
+@media (prefers-reduced-motion: reduce) { .wsp-esperando svg { animation: none; } }

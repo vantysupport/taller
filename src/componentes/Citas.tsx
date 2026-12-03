@@ -7,6 +7,7 @@ import {
   archivoCalendario, AVISO_INICIAL, AVISOS, claveRecordatorio, enlaceCalendario, enlaceWhatsApp, leerCita, MAX_MOTIVO, mensajeRecordatorio, mismaHora, momentoAviso, momentoRecordatorio, numeroWhatsApp, pendientes, personaDe,
   recordado, RECORDATORIOS, recordatorioPendiente, textoRespuesta, textoVehiculo, vehiculoDe, type CitaDicha,
 } from "@/lib/citas";
+import { loEnviaSolo, useBot } from "@/lib/bot";
 import { aFecha, textoCuando } from "@/lib/cuando";
 import { fichaIniciada } from "@/lib/guia";
 import { diaDe, nombreDia } from "@/lib/historial";
@@ -169,8 +170,11 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
   const pendiente = cita.estado === "pendiente";
   const futura = pendiente && Date.parse(cita.fecha) > Date.now();
   // A mano se envía el que toca ahora o, si no toca ninguno, la confirmación con el enlace.
-  const toca = futura ? recordatorioPendiente(cita, Date.now()) : null;
-  const tipo = futura ? (toca ?? "agendada") : null;
+  const bot = useBot((s) => s.bot);
+  const pendienteAhora = futura ? recordatorioPendiente(cita, Date.now()) : null;
+  // Si lo envía solo el servidor, el botón queda para reenviarlo a mano.
+  const toca = pendienteAhora !== null && !loEnviaSolo(bot, cita, pendienteAhora, Date.now()) ? pendienteAhora : null;
+  const tipo = futura ? (pendienteAhora ?? "agendada") : null;
   const enlace = supabase && typeof window !== "undefined" ? enlaceCalendario(cita, window.location.origin) : "";
   const mensaje = tipo ? enlaceWhatsApp(telefono, mensajeRecordatorio(tipo, cita, nombre, perfil, enlace, Date.now(), vehiculo), perfil) : "";
   const pasar = async (estado: Cita["estado"], aviso: string) => {
@@ -249,17 +253,20 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
 
 /** Qué WhatsApp al cliente se enviaron y cuál sigue. */
 function EstadoWhatsApp({ cita, conNumero }: { cita: Cita; conNumero: boolean }) {
+  const bot = useBot((s) => s.bot);
   if (!conNumero) return <span className="estado-cita apagado"><MessageCircle aria-hidden="true" />Sin teléfono para WhatsApp</span>;
   const ahora = Date.now();
   const tipos = RECORDATORIOS.filter(([tipo]) => momentoRecordatorio(cita, tipo) !== null);
   const enviados = tipos.filter(([tipo]) => recordado(cita, tipo)).length;
   const siguiente = tipos.find(([tipo]) => !recordado(cita, tipo) && (momentoRecordatorio(cita, tipo) ?? 0) > ahora);
-  const falta = tipos.some(([tipo]) => !recordado(cita, tipo) && (momentoRecordatorio(cita, tipo) ?? 0) <= ahora);
-  // Nada se envía solo: la app avisa y el encargado lo envía con un toque.
-  const texto = falta
-    ? "WhatsApp listo: tócalo para enviarlo"
+  const toca = recordatorioPendiente(cita, ahora);
+  const falta = toca !== null;
+  // Con el WhatsApp automático lo envía el servidor; si no, la app avisa y el encargado lo envía con un toque.
+  const cuando = siguiente && textoCuando(momentoRecordatorio(cita, siguiente[0])!, ahora);
+  const texto = toca !== null
+    ? loEnviaSolo(bot, cita, toca, ahora) ? "Enviando el WhatsApp…" : "WhatsApp listo: tócalo para enviarlo"
     : siguiente
-      ? `Te aviso ${textoCuando(momentoRecordatorio(cita, siguiente[0])!, ahora)} para enviar el recordatorio`
+      ? loEnviaSolo(bot, cita, siguiente[0], ahora) ? `El recordatorio se enviará solo ${cuando}` : `Te aviso ${cuando} para enviar el recordatorio`
       : `WhatsApp enviados: ${enviados}`;
   return <span className={`estado-cita ${falta ? "por-enviar" : "apagado"}`} title={tipos.map(([tipo, t]) => `${t}: ${recordado(cita, tipo) ? "enviado" : "pendiente"}`).join(" · ")}><MessageCircle aria-hidden="true" />{texto}</span>;
 }

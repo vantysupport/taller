@@ -5,6 +5,7 @@ import { Suspense, useEffect, useMemo } from "react";
 import { FilaCita, ListaCitas, NuevaCita, PermisoAvisos } from "@/componentes/Citas";
 import { Titulo } from "@/componentes/Piezas";
 import { useAhora } from "@/componentes/Tiempo";
+import { WhatsAppAutomatico } from "@/componentes/WhatsAppAutomatico";
 import { useTaller } from "@/lib/store";
 
 const ANTERIORES = 30;
@@ -30,6 +31,7 @@ function Citas() {
       <Titulo>Citas</Titulo>
       <NuevaCita key={nueva ? "nueva" : "lista"} abierta={nueva} />
       <ListaCitas ahora={ahora} />
+      <WhatsAppAutomatico />
       <PermisoAvisos />
       {anteriores.length > 0 && (
         <details className="panel">
