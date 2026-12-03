@@ -96,7 +96,7 @@ export function Marco({ children }: { children: ReactNode }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="repar.mecanic" width={960} height={556} />
         </Link>
-        <Link href="/ayuda"><CircleHelp size={22} aria-hidden="true" /> Ayuda</Link>
+        <Link href="/ayuda" aria-current={ruta === "/ayuda" ? "page" : undefined}><CircleHelp size={22} aria-hidden="true" /> Ayuda</Link>
       </div>
 
       <nav className="menu" aria-label="Principal">
