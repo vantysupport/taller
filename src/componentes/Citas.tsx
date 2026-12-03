@@ -255,7 +255,12 @@ function EstadoWhatsApp({ cita, conNumero }: { cita: Cita; conNumero: boolean })
   const enviados = tipos.filter(([tipo]) => recordado(cita, tipo)).length;
   const siguiente = tipos.find(([tipo]) => !recordado(cita, tipo) && (momentoRecordatorio(cita, tipo) ?? 0) > ahora);
   const falta = tipos.some(([tipo]) => !recordado(cita, tipo) && (momentoRecordatorio(cita, tipo) ?? 0) <= ahora);
-  const texto = falta ? "WhatsApp por enviar" : siguiente ? `Próximo WhatsApp ${textoCuando(momentoRecordatorio(cita, siguiente[0])!, ahora)}` : `WhatsApp enviados: ${enviados}`;
+  // Nada se envía solo: la app avisa y el encargado lo envía con un toque.
+  const texto = falta
+    ? "WhatsApp listo: tócalo para enviarlo"
+    : siguiente
+      ? `Te aviso ${textoCuando(momentoRecordatorio(cita, siguiente[0])!, ahora)} para enviar el recordatorio`
+      : `WhatsApp enviados: ${enviados}`;
   return <span className={`estado-cita ${falta ? "por-enviar" : "apagado"}`} title={tipos.map(([tipo, t]) => `${t}: ${recordado(cita, tipo) ? "enviado" : "pendiente"}`).join(" · ")}><MessageCircle aria-hidden="true" />{texto}</span>;
 }
 
