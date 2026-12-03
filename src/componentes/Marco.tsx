@@ -22,6 +22,8 @@ interface Seccion {
   Icono: LucideIcon;
   /** Otras pantallas que pertenecen a esta sección. */
   incluye?: string[];
+  /** Color del ícono en «Más». */
+  tono?: "verde" | "ambar" | "violeta" | "gris";
 }
 
 const INICIO: Seccion = { ruta: "/", nombre: "Inicio", ayuda: "", Icono: House, incluye: ["/nueva", "/anotar"] };
@@ -30,16 +32,16 @@ const HISTORIAL: Seccion = { ruta: "/historial", nombre: "Historial", ayuda: "",
 
 /** En el computador también están en el menú. En el celular, dentro de «Más». */
 const FRECUENTES: Seccion[] = [
-  { ruta: "/citas", nombre: "Citas", ayuda: "Agenda visitas y recibe avisos", Icono: CalendarClock },
-  { ruta: "/cobros", nombre: "Cobros y gastos", ayuda: "Lo que entra, lo que sale, lo que te queda y lo que te deben", Icono: Wallet },
-  { ruta: "/precios", nombre: "Precios", ayuda: "Cuánto has cobrado por cada trabajo", Icono: Tag },
+  { ruta: "/citas", nombre: "Citas", ayuda: "Agenda visitas y recibe avisos", Icono: CalendarClock, tono: "violeta" },
+  { ruta: "/cobros", nombre: "Cobros y gastos", ayuda: "Lo que entra, lo que sale, lo que te queda y lo que te deben", Icono: Wallet, tono: "verde" },
+  { ruta: "/precios", nombre: "Precios", ayuda: "Cuánto has cobrado por cada trabajo", Icono: Tag, tono: "ambar" },
   { ruta: "/clientes", nombre: "Clientes", ayuda: "Nombres, teléfonos y sus vehículos", Icono: Users },
 ];
 /** Siempre dentro de «Más». */
 const RESTO: Seccion[] = [
   { ruta: "/ordenes", nombre: "Todas las órdenes", ayuda: "Busca por etapa o por número", Icono: ClipboardList },
-  { ruta: "/ayuda", nombre: "Cómo se usa", ayuda: "Instrucciones paso a paso", Icono: CircleHelp },
-  { ruta: "/ajustes", nombre: "Ajustes", ayuda: "Letra, voz y datos del taller", Icono: Settings },
+  { ruta: "/ayuda", nombre: "Cómo se usa", ayuda: "Instrucciones paso a paso", Icono: CircleHelp, tono: "gris" },
+  { ruta: "/ajustes", nombre: "Ajustes", ayuda: "Letra, voz y datos del taller", Icono: Settings, tono: "gris" },
 ];
 export const OTRAS = [...FRECUENTES, ...RESTO];
 const MAS: Seccion = { ruta: "/mas", nombre: "Más", ayuda: "", Icono: Menu };

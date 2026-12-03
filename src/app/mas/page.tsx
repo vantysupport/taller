@@ -12,9 +12,9 @@ export default function Pagina() {
     <>
       <Titulo>Más</Titulo>
       <nav className="filas" aria-label="Más secciones">
-        {OTRAS.map(({ ruta, nombre, ayuda, Icono }) => (
+        {OTRAS.map(({ ruta, nombre, ayuda, Icono, tono = "" }) => (
           <Link key={ruta} href={ruta} className="fila fila-simple">
-            <Icono size={28} aria-hidden="true" />
+            <span className={`mas-icono ${tono}`}><Icono aria-hidden="true" /></span>
             <span className="fila-texto"><strong>{nombre}</strong><span className="suave">{ayuda}</span></span>
             <ChevronRight size={26} aria-hidden="true" />
           </Link>
