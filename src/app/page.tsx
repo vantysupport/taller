@@ -27,15 +27,16 @@ const ACTIVIDAD = 5;
 const saludo = (hora: number) => (hora < 12 ? "Buenos días" : hora < 20 ? "Buenas tardes" : "Buenas noches");
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
-/** «Hay 3 vehículos en el taller, 1 terminado hoy y 2 citas hoy.» */
+const enLista = (partes: string[]) => (partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes.at(-1)}` : partes[0]);
+
+/** «Hay 3 vehículos en el taller, 1 terminado hoy y 2 citas hoy.» o «No hay vehículos en el taller. Hay 2 citas hoy.» */
 function frase(enTaller: number, terminados: number, citas: number): string {
-  const partes = [
-    enTaller ? `${plural(enTaller, "vehículo", "vehículos")} en el taller` : "ningún vehículo en el taller",
+  const hoy = [
     terminados ? plural(terminados, "terminado hoy", "terminados hoy") : "",
     citas ? plural(citas, "cita hoy", "citas hoy") : "",
   ].filter(Boolean);
-  const ultima = partes.pop();
-  return `Hay ${partes.length ? `${partes.join(", ")} y ${ultima}` : ultima}.`;
+  if (!enTaller) return hoy.length ? `No hay vehículos en el taller. Hay ${enLista(hoy)}.` : "No hay vehículos en el taller.";
+  return `Hay ${enLista([`${plural(enTaller, "vehículo", "vehículos")} en el taller`, ...hoy])}.`;
 }
 
 function Cifra({ href, Icono, valor, texto, tono = "" }: { href: string; Icono: LucideIcon; valor: string; texto: string; tono?: string }) {
