@@ -3,9 +3,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { deCampoFecha, dinero, paraCampoFecha, placaBonita } from "@/lib/texto";
 import { avisar } from "@/lib/store";
-import type { LucideIcon } from "lucide-react";
+import { Frown, Meh, Smile, type LucideIcon } from "lucide-react";
 import type { Cuenta } from "@/lib/cuentas";
-import { NOMBRE_ESTADO, NOMBRE_TIPO_CLIENTE, type EstadoOrden, type Perfil, type TipoCliente } from "@/lib/tipos";
+import { CALIFICACIONES, NOMBRE_CALIFICACION, NOMBRE_ESTADO, NOMBRE_TIPO_CLIENTE, type Calificacion, type EstadoOrden, type Perfil, type TipoCliente } from "@/lib/tipos";
 
 export function Placa({ placa }: { placa: string | null }) {
   return <span className={placa ? "placa" : "placa placa-vacia"}>{placa ? placaBonita(placa) : "Sin patente"}</span>;
@@ -35,6 +35,36 @@ export function Pestanas<T extends string>({ nombre, opciones, actual, alElegir 
 
 export function InsigniaCliente({ tipo }: { tipo: TipoCliente }) {
   return <span className={`insignia cliente-${tipo}`}>{NOMBRE_TIPO_CLIENTE[tipo]}</span>;
+}
+
+const CARITAS: Record<Calificacion, LucideIcon> = { bueno: Smile, regular: Meh, malo: Frown };
+
+/** La carita y el color de la calificación. Nada si el cliente no está calificado. */
+export function CaritaCliente({ calificacion }: { calificacion?: Calificacion | null }) {
+  if (!calificacion) return null;
+  const Icono = CARITAS[calificacion];
+  return <span className={`insignia calificacion ${calificacion}`}><Icono aria-hidden="true" />{NOMBRE_CALIFICACION[calificacion]}</span>;
+}
+
+/** Tres botones grandes con carita. Tocar la elegida la quita. */
+export function ElegirCalificacion({ valor, alCambiar }: { valor?: Calificacion | null; alCambiar: (c: Calificacion | null) => void }) {
+  return (
+    <fieldset className="elegir-calificacion">
+      <legend>Calificación del cliente</legend>
+      <div>
+        {CALIFICACIONES.map(([c]) => {
+          const Icono = CARITAS[c];
+          const elegida = valor === c;
+          return (
+            <button key={c} type="button" className={`calificacion ${c}`} aria-pressed={elegida} onClick={() => alCambiar(elegida ? null : c)}>
+              <Icono aria-hidden="true" />
+              {c === "bueno" ? "Bueno" : c === "regular" ? "Regular" : "Malo"}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
 }
 
 /** El pago se entiende por el texto, no solo por el color. */

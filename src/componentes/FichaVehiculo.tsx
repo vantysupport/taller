@@ -27,7 +27,7 @@ import { GastosDeOrden } from "./Gastos";
 import { useArchivo } from "./Medios";
 import { Bitacora, idDeNota } from "./Historial";
 import { NotaDelDia } from "./NotaDelDia";
-import { CampoFecha, CampoTexto, Estado, EstadoPago, InsigniaCliente, Pestanas, Placa, textoPago } from "./Piezas";
+import { CampoFecha, CampoTexto, CaritaCliente, ElegirCalificacion, Estado, EstadoPago, InsigniaCliente, Pestanas, Placa, textoPago } from "./Piezas";
 import { PrecioTrabajo } from "./PrecioTrabajo";
 import { ResumenVehiculo } from "./ResumenVehiculo";
 import { TextoTiempo, Tiempo, useAhora } from "./Tiempo";
@@ -322,6 +322,7 @@ function VistaDatos({ orden, vehiculo, cliente }: { orden: Orden; vehiculo: Vehi
           />
           <Combo etiqueta="Tipo de cliente" estricto valor={cliente.tipo ?? ""} opciones={TIPOS_CLIENTE} alCambiar={(t) => guardarCliente({ tipo: (t || null) as TipoCliente | null })} />
         </div>
+        <ElegirCalificacion valor={cliente.calificacion} alCambiar={(c) => guardarCliente({ calificacion: c })} />
         <p className="suave">Cambia en todas sus visitas.</p>
       </details>
 
@@ -431,7 +432,7 @@ export function FichaVehiculo({ orden, vehiculo, cliente }: { orden: Orden; vehi
             <Placa placa={vehiculo.placa} />
             <h1>{nombreAuto(vehiculo)}</h1>
             <span>{cliente.nombre}</span>
-            <span className="insignias"><InsigniaCliente tipo={tipoDeCliente(cliente, ordenes)} /></span>
+            <span className="insignias"><InsigniaCliente tipo={tipoDeCliente(cliente, ordenes)} /><CaritaCliente calificacion={cliente.calificacion} /></span>
           </div>
           <div className="ficha-contacto">
             <a className="boton claro" href={`tel:${cliente.telefono.replace(/[^\d+]/g, "")}`}><Phone size={22} /> Llamar</a>

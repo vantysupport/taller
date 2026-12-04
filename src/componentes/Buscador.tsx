@@ -10,7 +10,7 @@ import { useTaller } from "@/lib/store";
 import { fechaCorta } from "@/lib/texto";
 import { Dictar } from "./Dictar";
 import { nombreAuto } from "./FilaOrden";
-import { InsigniaCliente, Placa } from "./Piezas";
+import { CaritaCliente, InsigniaCliente, Placa } from "./Piezas";
 
 const MAXIMO = 10;
 
@@ -55,7 +55,7 @@ export function Buscador({ inicial = "", alElegir }: { inicial?: string; alElegi
                   <span>{r.cliente.nombre} · {r.cliente.telefono}</span>
                   {ultima && <small className="suave">Última visita: {fechaCorta(ultima.creado_en)}</small>}
                 </span>
-                <span className="fila-lado"><InsigniaCliente tipo={tipoDeCliente(r.cliente, ordenes)} /></span>
+                <span className="fila-lado"><InsigniaCliente tipo={tipoDeCliente(r.cliente, ordenes)} /><CaritaCliente calificacion={r.cliente.calificacion} /></span>
                 <ChevronRight size={26} aria-hidden="true" />
               </>
             );

@@ -190,7 +190,7 @@ export function completarDatos(d: Datos): Datos {
   const { perfil, vehiculos, clientes, ordenes, trabajos, eventos, fotos, pagos, gastos, citas } = d;
   return {
     perfil: enPesos(perfil),
-    clientes: con(clientes, { tipo: null }),
+    clientes: con(clientes, { tipo: null, calificacion: null }),
     vehiculos: con(vehiculos, { resumen: null, resumen_clave: null, resumen_en: null }),
     ordenes: con(ordenes, { valor: null, iniciado_en: null, terminado_en: null }).map(simplificarEtapa),
     trabajos: con(trabajos, { iniciado_en: null, hecho_en: null }),

@@ -23,7 +23,7 @@ export function datosDemo(): Datos {
   ) => {
     const creado_en = hace(horas);
     const ids = { cliente: `demo-c${n}`, vehiculo: `demo-v${n}`, orden: `demo-o${n}` };
-    datos.clientes.push({ id: ids.cliente, tipo: null, nombre: cliente, telefono: `90000000${n}`, correo: null, documento: null, notas: null, creado_en });
+    datos.clientes.push({ id: ids.cliente, tipo: null, calificacion: n === 1 ? "bueno" : n === 3 ? "regular" : n === 5 ? "malo" : null, nombre: cliente, telefono: `90000000${n}`, correo: null, documento: null, notas: null, creado_en });
     datos.vehiculos.push({
       version: null, codigo_sii: null, puertas: null, vin: null, combustible: "Bencina", transmision: "Manual", traccion: null, motor: null, cilindros: 4, potencia: null,
       aceite: null, refrigerante: null, neumaticos: null, bateria: null, foto: null, notas: null, resumen: null, resumen_clave: null, resumen_en: null,

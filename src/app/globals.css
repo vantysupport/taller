@@ -922,3 +922,18 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .wsp-auto > .enlace { justify-self: start; display: inline-flex; align-items: center; gap: 0.4rem; }
 .wsp-auto > .enlace svg { width: 1.1rem; height: 1.1rem; }
 @media (prefers-reduced-motion: reduce) { .wsp-esperando svg { animation: none; } }
+
+/* Calificación del cliente: carita y color, y el texto para no depender solo del color */
+.calificacion { --tono: var(--verde); --tono-claro: var(--verde-claro); }
+.calificacion.regular { --tono: var(--ambar); --tono-claro: var(--ambar-claro); }
+.calificacion.malo { --tono: var(--rojo); --tono-claro: var(--rojo-claro); }
+.insignia.calificacion { display: inline-flex; align-items: center; gap: 0.3rem; border-color: var(--tono); background: var(--tono-claro); color: var(--tono); }
+.insignia.calificacion svg { width: 1.1rem; height: 1.1rem; flex: none; }
+.elegir-calificacion { margin: 0; padding: 0; border: 0; min-width: 0; }
+.elegir-calificacion legend { margin-bottom: 0.3rem; padding: 0; font-weight: 700; }
+.elegir-calificacion > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; max-width: 30rem; }
+.elegir-calificacion button { display: grid; justify-items: center; gap: 0.2rem; min-height: 4.4rem; padding: 0.5rem 0.3rem; border: 2px solid var(--linea); border-radius: 14px; background: var(--blanco); color: var(--suave); font-weight: 700; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+.elegir-calificacion button svg { width: 2rem; height: 2rem; color: var(--tono); }
+.elegir-calificacion button:hover { border-color: var(--tono); }
+.elegir-calificacion button[aria-pressed="true"] { border-color: var(--tono); background: var(--tono); color: var(--blanco); }
+.elegir-calificacion button[aria-pressed="true"] svg { color: var(--blanco); }

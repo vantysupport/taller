@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Combo } from "@/componentes/Combo";
 import { Dictar } from "@/componentes/Dictar";
-import { CampoTexto, InsigniaCliente, Pestanas, Placa, Titulo } from "@/componentes/Piezas";
+import { CampoTexto, CaritaCliente, ElegirCalificacion, InsigniaCliente, Pestanas, Placa, Titulo } from "@/componentes/Piezas";
 import { nombreAuto, prepararIngreso } from "@/componentes/FilaOrden";
 import { buscar, tipoDeCliente } from "@/lib/busqueda";
 import { leerRespuesta } from "@/lib/guia";
@@ -69,9 +69,10 @@ function Ficha({ cliente }: { cliente: Cliente }) {
         <span className="fila-texto">
           <strong>{cliente.nombre}</strong>
           <span className="suave">{cliente.telefono}</span>
-          <span className="insignias"><InsigniaCliente tipo={tipoDeCliente(cliente, ordenes)} /></span>
+          <span className="insignias"><InsigniaCliente tipo={tipoDeCliente(cliente, ordenes)} /><CaritaCliente calificacion={cliente.calificacion} /></span>
         </span>
       </summary>
+      <ElegirCalificacion valor={cliente.calificacion} alCambiar={(c) => guardar({ calificacion: c })} />
       <div className="filas">
         {vehiculos.map((v) => (
           <Link key={v.id} href={`/vehiculo?id=${v.id}&ver=historial`} className="fila">

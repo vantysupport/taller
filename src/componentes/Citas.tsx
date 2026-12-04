@@ -17,6 +17,7 @@ import { avisar, borrar, cambiarCita, editarFicha, guardarCita, limpiarFicha, ma
 import { capitalizar, hoyISO, paraCampoFecha, soloHora } from "@/lib/texto";
 import type { Cita } from "@/lib/tipos";
 import { Combo } from "./Combo";
+import { CaritaCliente } from "./Piezas";
 import { Dictar } from "./Dictar";
 
 const OPCIONES_AVISO = AVISOS.map(([min, texto]) => ({ valor: String(min), texto }));
@@ -232,6 +233,7 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
         <strong className="cita-nombre">{nombre}</strong>
         {(vehiculo || cita.motivo) && <span className="suave">{[vehiculo, cita.motivo].filter(Boolean).join(" · ")}</span>}
         <span className="cita-estados">
+          <CaritaCliente calificacion={clientes.find((c) => c.id === cita.cliente_id)?.calificacion} />
           {!pendiente && <span className="estado-cita">{cita.estado === "atendida" ? "Atendida" : "Cancelada"}</span>}
           {pendiente && (
             <span className={`estado-cita ${tono}`}>

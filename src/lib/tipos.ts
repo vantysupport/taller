@@ -59,6 +59,11 @@ export const PERFIL_INICIAL: Perfil = {
 export type TipoCliente = "nuevo" | "antiguo";
 export const NOMBRE_TIPO_CLIENTE: Record<TipoCliente, string> = { nuevo: "Cliente nuevo", antiguo: "Cliente antiguo" };
 
+/** Cómo es el cliente para el taller. Se muestra con una carita y un color. */
+export type Calificacion = "bueno" | "regular" | "malo";
+export const CALIFICACIONES: [Calificacion, string][] = [["bueno", "Buen cliente"], ["regular", "Cliente regular"], ["malo", "Mal cliente"]];
+export const NOMBRE_CALIFICACION = Object.fromEntries(CALIFICACIONES) as Record<Calificacion, string>;
+
 export const METODOS_PAGO = ["efectivo", "transferencia", "tarjeta", "otro"] as const;
 export type MetodoPago = (typeof METODOS_PAGO)[number];
 export const NOMBRE_METODO: Record<MetodoPago, string> = { efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro medio" };
@@ -71,6 +76,8 @@ export interface Cliente {
   id: string;
   /** null: se calcula según sus visitas. */
   tipo: TipoCliente | null;
+  /** null o sin dato: sin calificar. */
+  calificacion?: Calificacion | null;
   nombre: string;
   telefono: string;
   correo: string | null;
