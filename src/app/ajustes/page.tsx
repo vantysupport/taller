@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AjusteIA } from "@/componentes/AjusteIA";
 import { AjusteLetra } from "@/componentes/AjusteLetra";
+import { AjustePalabra } from "@/componentes/AjustePalabra";
 import { AjusteVoz } from "@/componentes/AjusteVoz";
 import { Titulo } from "@/componentes/Piezas";
 import { supabase } from "@/lib/repo";
@@ -38,6 +39,7 @@ export default function Pagina() {
       <Titulo acciones={<Link href="/ayuda" className="boton claro"><CircleHelp size={18} /> Cómo se usa</Link>}>Ajustes</Titulo>
       <AjusteLetra />
       <AjusteVoz />
+      <AjustePalabra />
       <form className="panel" onSubmit={guardar}>
         <h2>Datos del taller</h2>
         <p className="suave">Aparecen en la orden impresa y en los mensajes de WhatsApp. Los montos están en pesos chilenos.</p>

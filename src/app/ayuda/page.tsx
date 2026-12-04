@@ -172,6 +172,7 @@ export default function Pagina() {
           <li><strong>La letra es chica o grande:</strong> en Ajustes, elige Normal, Grande o Muy grande. La pantalla se ajusta sola en celular, tablet y computador, también al girarla.</li>
           <li><strong>No habla:</strong> revisa que en Hablar diga «Voz: sí». Después entra en Ajustes y toca «Escuchar» en una voz instalada. Funciona en Chrome, Edge y otros navegadores actuales. Si no la oyes, revisa el volumen, que la pestaña no esté silenciada y si hay audífonos conectados.</li>
           <li><strong>La voz no te gusta:</strong> en Ajustes puedes escuchar cada voz y tocar «Usar esta voz». La elección se guarda en cada navegador. En Edge también puede aparecer Lorenzo.</li>
+          <li><strong>Llamarlo sin tocar:</strong> en Ajustes, enciende «Oye taller». Después di «Oye taller» o «Oye taller, ¿cuánto cobré hoy?». Escucha solo con la app abierta en la pantalla.</li>
           <li><strong>No te escucha:</strong> mira la barra mientras hablas. Si no se mueve, revisa que el micrófono no esté silenciado y que sea el elegido en tu equipo. Si el navegador pregunta, toca «Permitir».</li>
           <li><strong>Hay mucho ruido:</strong> acerca el micrófono y toca el botón cuando termines de hablar.</li>
           <li><strong>Entendió mal:</strong> toca Deshacer o edita el dato.</li>

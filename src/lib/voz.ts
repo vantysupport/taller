@@ -214,11 +214,8 @@ function conRespaldo(primera: Habla, otra: () => Habla | null): Habla {
   return { fin, detener: () => sonando.detener() };
 }
 
-/**
- * `probar` intenta hablar aunque haya fallado hace poco.
- * Sin `respaldo`, usa solo la voz pedida: en Ajustes no se debe oír otra.
- */
-export function hablar(texto: string, uri = vozPreferida(), probar = false, respaldo = true): Habla {
+/** Ver `hablar`. */
+function hablarDirecto(texto: string, uri: string, probar: boolean, respaldo: boolean): Habla {
   const app = useVozApp.getState().disponible === true;
   const voces = hayVoz() ? window.speechSynthesis.getVoices() : [];
   const elegida = elegirVoz(voces, uri, app);
@@ -305,4 +302,22 @@ function hablarConNavegador(texto: string, uri: string, probar: boolean): Habla 
       if (actual === esta) callar();
     },
   };
+}
+
+/** Mientras suena una respuesta, nadie escucha la palabra para llamar al asistente: podría oírse a sí mismo. */
+export const useSonando = create<{ sonando: boolean }>(() => ({ sonando: false }));
+let ultimaHabla = 0;
+
+/**
+ * `probar` intenta hablar aunque haya fallado hace poco.
+ * Sin `respaldo`, usa solo la voz pedida: en Ajustes no se debe oír otra.
+ */
+export function hablar(texto: string, uri = vozPreferida(), probar = false, respaldo = true): Habla {
+  const habla = hablarDirecto(texto, uri, probar, respaldo);
+  const esta = ++ultimaHabla;
+  useSonando.setState({ sonando: true });
+  void habla.fin.finally(() => {
+    if (esta === ultimaHabla) useSonando.setState({ sonando: false });
+  });
+  return habla;
 }

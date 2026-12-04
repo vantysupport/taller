@@ -1,10 +1,11 @@
+import { create } from "zustand";
 import { apoyoListo, motivoSinApoyo, SinApoyo, transcribirConIA } from "./apoyo";
 import { DICTADO_LARGO, grabar, MicrofonoLento, puedeGrabar, type FinGrabacion } from "./microfono";
 
 /* Escucha una frase y la devuelve como texto, con la IA o con el reconocimiento del navegador. */
 
 // El reconocimiento de voz aún no está en los tipos estándar de TypeScript.
-interface Reconocedor {
+export interface Reconocedor {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
@@ -15,9 +16,9 @@ interface Reconocedor {
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
 }
-type Fabrica = new () => Reconocedor;
+export type Fabrica = new () => Reconocedor;
 
-function fabricaDeVoz(): Fabrica | null {
+export function fabricaDeVoz(): Fabrica | null {
   const w = window as unknown as { SpeechRecognition?: Fabrica; webkitSpeechRecognition?: Fabrica };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
@@ -161,8 +162,13 @@ function escucharBasico({ signal, alCambiar, alParcial, alEmpezar, largo }: Opci
   });
 }
 
+/** Cuántas escuchas hay en curso. Mientras haya una, no se espera la palabra para llamar al asistente. */
+export const useMicrofono = create<{ enUso: number }>(() => ({ enUso: 0 }));
+
 /** Devuelve un texto vacío si no se oyó nada o se canceló. Puede fallar con FallaEscucha. */
 export function escuchar(opciones: Opciones): Promise<string> {
   if (opciones.signal.aborted) return Promise.resolve("");
-  return apoyoListo("voz") && puedeGrabar() ? escucharConIA(opciones) : escucharBasico(opciones);
+  useMicrofono.setState((s) => ({ enUso: s.enUso + 1 }));
+  const escucha = apoyoListo("voz") && puedeGrabar() ? escucharConIA(opciones) : escucharBasico(opciones);
+  return escucha.finally(() => useMicrofono.setState((s) => ({ enUso: s.enUso - 1 })));
 }

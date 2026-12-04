@@ -23,7 +23,7 @@ import { destinoDe, vehiculoNombrado } from "@/lib/destino";
 import { esPregunta, hablaDeUnVehiculo, interpretar, pideIngreso } from "@/lib/interprete";
 import { aplicarSugerencias, describirPropuesta, proponer, type Conocidos, type Propuesta } from "@/lib/lectura";
 import { leerPermiso } from "@/lib/notificaciones";
-import { tomarEscucha, tomarGuia, usePanel } from "@/lib/panel";
+import { tomarEscucha, tomarFrase, tomarGuia, usePanel } from "@/lib/panel";
 import {
   datosDeVehiculo, descripcion, leerVehiculo, marcaNombrada, nombreCandidato, patenteCorregida, patenteValida, preguntaVehiculo, reconocer, respuestasVehiculo, type Candidato,
 } from "@/lib/reconocer";
@@ -129,6 +129,7 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
   const router = useRouter();
   const guiaPedida = usePanel((s) => s.guiaPedida);
   const escuchaPedida = usePanel((s) => s.escuchaPedida);
+  const frasePedida = usePanel((s) => s.frasePedida);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [parcial, setParcial] = useState("");
   const [conVoz, setConVoz] = useState(true);
@@ -166,6 +167,7 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
 
   useEffect(() => void consultarApoyo(), []);
   useEffect(() => usePanel.setState({ conversando: guiando }), [guiando]);
+  useEffect(() => usePanel.setState({ ocupado: abierto && (fase !== "" || guiando) }), [abierto, fase, guiando]);
   useEffect(() => setDisponible(puedeEscuchar(conIA)), [conIA]);
   // Pide las voces desde el inicio para que la primera respuesta ya use la natural.
   useEffect(
@@ -1030,6 +1032,14 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
     cancelarTodo();
     void escucharPedido.current();
   }, [abierto, escuchaPedida, cancelarTodo]);
+
+  // Lo pedido junto con «Oye taller» se atiende como si se hubiera dicho al micrófono.
+  useEffect(() => {
+    if (!abierto || !frasePedida) return;
+    tomarFrase();
+    cancelarTodo();
+    void iniciar((signal) => procesar(frasePedida, signal, true));
+  }, [abierto, frasePedida, cancelarTodo, iniciar, procesar]);
 
   useEffect(() => {
     if (!guiando) return;

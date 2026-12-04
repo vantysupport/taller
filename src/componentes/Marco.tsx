@@ -14,6 +14,7 @@ import { cargarDatos, cerrarAviso, modoDemo, olvidarSesion, useTaller } from "@/
 import { Acceso } from "./Acceso";
 import { Asistente } from "./Asistente";
 import { AvisosCitas } from "./AvisosCitas";
+import { AvisoLlamada, LlamarConVoz } from "./LlamarConVoz";
 
 interface Seccion {
   ruta: string;
@@ -98,6 +99,7 @@ export function Marco({ children }: { children: ReactNode }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="repar.mecanic" width={960} height={556} />
         </Link>
+        <AvisoLlamada />
         <Link href="/ayuda" aria-current={ruta === "/ayuda" ? "page" : undefined}><CircleHelp size={22} aria-hidden="true" /> Ayuda</Link>
       </div>
 
@@ -109,6 +111,7 @@ export function Marco({ children }: { children: ReactNode }) {
         {listo && (
           <button type="button" className="menu-hablar" onClick={abrirAsistente}><span><Mic size={26} aria-hidden="true" /></span><span>Hablar</span></button>
         )}
+        <AvisoLlamada />
         <div className="menu-enlaces">{[INICIO, VEHICULOS, HISTORIAL, ...FRECUENTES, { ...MAS, incluye: rutas(RESTO) }].map(enlace)}</div>
         {modoDemo && <p className="menu-demo"><strong>Modo demo</strong>Los datos son de ejemplo y quedan solo en este navegador.</p>}
       </nav>
@@ -135,6 +138,7 @@ export function Marco({ children }: { children: ReactNode }) {
       </nav>
 
       <Asistente abierto={asistente} alCerrar={cerrarAsistente} />
+      {listo && <LlamarConVoz />}
 
       <div className="avisos" aria-live="assertive">
         {avisos.map((a) => (
