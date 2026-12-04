@@ -10,8 +10,8 @@ import { supabase } from "./repo";
 export type EstadoBot = "esperando" | "vincular" | "codigo" | "conectado" | "desconectado";
 export type Bot = { estado: EstadoBot; telefono: string; codigo: string; visto_en: string | null; conectado_en: string | null };
 
-/** undefined: todavía no se sabe · null: no está activado. */
-export const useBot = create<{ bot: Bot | null | undefined }>(() => ({ bot: undefined }));
+/** bot: undefined si todavía no se sabe, null si no está activado. pedidos: citas con «Enviar ahora» por cumplir. */
+export const useBot = create<{ bot: Bot | null | undefined; pedidos: string[] }>(() => ({ bot: undefined, pedidos: [] }));
 
 /** El servidor revisa cada 30 segundos. Si pasa más que esto sin noticias, se avisa que no responde. */
 const SIN_NOTICIAS = 20 * 60_000;
@@ -28,10 +28,15 @@ export function loEnviaSolo(b: Bot | null | undefined, c: Parameters<typeof mome
 
 export async function refrescarBot(): Promise<void> {
   if (!supabase) return;
-  const { data, error } = await supabase.from("bots").select("estado, telefono, codigo, visto_en, conectado_en").maybeSingle();
+  const [{ data, error }, pedidos] = await Promise.all([
+    supabase.from("bots").select("estado, telefono, codigo, visto_en, conectado_en").maybeSingle(),
+    supabase.from("bot_pedidos").select("cita_id"),
+  ]);
   if (error) return;
-  const antes = useBot.getState().bot;
-  if (JSON.stringify(antes) !== JSON.stringify(data)) useBot.setState({ bot: (data as Bot | null) ?? null });
+  const antes = useBot.getState();
+  if (JSON.stringify(antes.bot) !== JSON.stringify(data)) useBot.setState({ bot: (data as Bot | null) ?? null });
+  const ids = ((pedidos.data ?? []) as { cita_id: string }[]).map((p) => p.cita_id).sort();
+  if (!pedidos.error && ids.join(" ") !== antes.pedidos.join(" ")) useBot.setState({ pedidos: ids });
 }
 
 /** La clave para Render. Se muestra una sola vez. */
@@ -47,6 +52,15 @@ export async function pedirCodigoBot(numero: string): Promise<boolean> {
   const { data, error } = await supabase.rpc("bot_vincular", { p_telefono: numero });
   await refrescarBot();
   return !error && data === true;
+}
+
+/** «Enviar ahora»: el servidor lo envía en su próxima vuelta (menos de un minuto). */
+export async function pedirEnvioBot(cita: string, tipo: TipoRecordatorio): Promise<boolean> {
+  if (!supabase) return false;
+  const { data, error } = await supabase.rpc("bot_pedir_envio", { p_cita: cita, p_tipo: String(tipo) });
+  if (error || data !== true) return false;
+  useBot.setState((s) => ({ pedidos: [...new Set([...s.pedidos, cita])].sort() }));
+  return true;
 }
 
 export async function apagarBot(): Promise<boolean> {

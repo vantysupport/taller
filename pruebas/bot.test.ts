@@ -52,6 +52,18 @@ describe("WhatsApp que envía solo el servidor", () => {
     expect(mensajesDelBot(trabajo([cita({ telefono: "123" })]), "https://taller.cl", ahora)).toEqual([]);
   });
 
+  it("«Enviar ahora» envía al tiro, aunque no le toque o ya se haya enviado, y sin repetir la cita", () => {
+    const lejana = cita({ fecha: new Date(ahora + 72 * HORA).toISOString(), recordados: [`agendada|${Date.parse(new Date(ahora + 72 * HORA).toISOString())}`] });
+    const t = { ...trabajo([lejana, cita({ id: "c2" })]), pedidos: [{ cita: "c1", tipo: "agendada" }, { cita: "otra", tipo: "60" }, { cita: "c2", tipo: "raro" }] };
+    const mensajes = mensajesDelBot(t, "https://taller.cl", ahora);
+    expect(mensajes.map((m) => m.cita)).toEqual(["c1", "c2"]);
+    expect(mensajes[0].marca).toBe(`agendada|${Date.parse(lejana.fecha)}`);
+    expect(mensajes[0].texto).toContain("quedó agendada");
+    // Pedido y recordatorio de la misma cita: un solo mensaje.
+    const igual = mensajesDelBot({ ...trabajo([cita()]), pedidos: [{ cita: "c1", tipo: "1440" }] }, "https://taller.cl", ahora);
+    expect(igual).toHaveLength(1);
+  });
+
   it("en la app, solo deja de pedir a mano lo que el servidor encendido enviará", () => {
     const bot: Bot = { estado: "conectado", telefono: "56911112222", codigo: "", visto_en: new Date(ahora - 60_000).toISOString(), conectado_en: new Date(ahora - 2 * HORA).toISOString() };
     expect(loEnviaSolo(bot, cita(), 1440, ahora)).toBe(true);

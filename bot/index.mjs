@@ -219,12 +219,18 @@ async function enviarPendientes() {
     // Pocos por vuelta y con pausas, para que WhatsApp no lo tome como envío masivo.
     for (const m of mensajes.slice(0, 5)) {
       if (actual !== yo || !yo.abierto) break;
-      const [contacto] = (await yo.sock.onWhatsApp(m.numero)) ?? [];
-      if (contacto?.exists) {
-        await yo.sock.sendMessage(contacto.jid, { text: m.texto, linkPreview: await vistaPrevia(yo.sock, m.vista) });
-        decir("WhatsApp enviado");
-      } else {
-        decir("Ese número no tiene WhatsApp: se omite");
+      try {
+        const [contacto] = m.numero ? ((await yo.sock.onWhatsApp(m.numero)) ?? []) : [];
+        if (contacto?.exists) {
+          await yo.sock.sendMessage(contacto.jid, { text: m.texto, linkPreview: await vistaPrevia(yo.sock, m.vista) });
+          decir("WhatsApp enviado");
+        } else {
+          decir("Ese número no tiene WhatsApp: se omite");
+        }
+      } catch (e) {
+        // Se reintenta en la próxima vuelta; los demás mensajes siguen.
+        decir("No se pudo enviar un WhatsApp:", e.message);
+        continue;
       }
       // Se anota aunque el número no tenga WhatsApp, para no intentarlo una y otra vez.
       await base("bot_enviado", { p_cita: m.cita, p_marca: m.marca });

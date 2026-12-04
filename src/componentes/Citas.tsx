@@ -1,19 +1,19 @@
 "use client";
 
-import { BellRing, CalendarDays, CalendarPlus, CarFront, CircleCheck, CircleX, Clock, MessageCircle, Pencil, Phone, Plus, RotateCcw, Save, Trash2, X } from "lucide-react";
+import { BellRing, CalendarDays, CalendarPlus, CarFront, CircleCheck, CircleX, Clock, MessageCircle, Pencil, Phone, Plus, RotateCcw, Save, Send, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   archivoCalendario, AVISO_INICIAL, AVISOS, claveRecordatorio, enlaceCalendario, enlaceWhatsApp, leerCita, MAX_MOTIVO, mensajeRecordatorio, mismaHora, momentoAviso, momentoRecordatorio, numeroWhatsApp, pendientes, personaDe,
   recordado, RECORDATORIOS, recordatorioPendiente, textoRespuesta, textoVehiculo, vehiculoDe, type CitaDicha,
 } from "@/lib/citas";
-import { loEnviaSolo, useBot } from "@/lib/bot";
+import { botActivo, loEnviaSolo, pedirEnvioBot, refrescarBot, useBot } from "@/lib/bot";
 import { aFecha, textoCuando } from "@/lib/cuando";
 import { fichaIniciada } from "@/lib/guia";
 import { diaDe, nombreDia } from "@/lib/historial";
 import { pedirPermiso, revisarPermiso, usePermiso } from "@/lib/notificaciones";
 import { supabase } from "@/lib/repo";
-import { avisar, borrar, cambiarCita, editarFicha, guardarCita, limpiarFicha, marcarRecordatorio, usarCliente, usarVehiculo, useTaller, type DatosCita } from "@/lib/store";
+import { avisar, borrar, cambiarCita, editarFicha, guardarCita, limpiarFicha, marcarRecordatorio, refrescarRespuestas, usarCliente, usarVehiculo, useTaller, type DatosCita } from "@/lib/store";
 import { capitalizar, hoyISO, paraCampoFecha, soloHora } from "@/lib/texto";
 import type { Cita } from "@/lib/tipos";
 import { Combo } from "./Combo";
@@ -180,6 +180,27 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
   const pasar = async (estado: Cita["estado"], aviso: string) => {
     if (await cambiarCita(cita, { estado })) avisar(aviso, { deshacer: () => void cambiarCita({ ...cita, estado }, { estado: cita.estado }) });
   };
+  // Con el WhatsApp automático, «Enviar ahora» lo envía el servidor en menos de un minuto, sin abrir WhatsApp.
+  const automatico = botActivo(bot, Date.now());
+  const enCola = useBot((s) => s.pedidos.includes(cita.id));
+  const [pidiendo, setPidiendo] = useState(false);
+  const enviarAhora = async () => {
+    if (!tipo) return;
+    setPidiendo(true);
+    const listo = await pedirEnvioBot(cita.id, tipo);
+    setPidiendo(false);
+    if (!listo) {
+      avisar("No se pudo pedir el envío. Inténtalo de nuevo.");
+      return;
+    }
+    avisar(`Listo: el WhatsApp a ${nombre} se enviará solo en menos de un minuto.`);
+    for (const ms of [35_000, 70_000, 120_000]) {
+      setTimeout(() => {
+        void refrescarBot();
+        void refrescarRespuestas();
+      }, ms);
+    }
+  };
 
   if (editando) {
     return (
@@ -224,7 +245,12 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
       </div>
       <div className="cita-acciones">
         {pendiente && <button type="button" className="boton" onClick={() => prepararDesdeCita(cita) && router.push("/nueva")}><CarFront size={20} /> Llegó: crear ingreso</button>}
-        {mensaje && tipo && (
+        {mensaje && tipo && automatico && (
+          <button type="button" className={`boton whatsapp ${toca !== null ? "" : "suelto"}`} disabled={enCola || pidiendo} onClick={() => void enviarAhora()}>
+            <Send size={20} /> {enCola || pidiendo ? "Enviando…" : "Enviar ahora"}
+          </button>
+        )}
+        {mensaje && tipo && !automatico && (
           <a className={`boton whatsapp ${toca !== null ? "" : "suelto"}`} href={mensaje} target="_blank" rel="noopener noreferrer" onClick={() => void marcarRecordatorio(cita, claveRecordatorio(cita, tipo))}>
             <MessageCircle size={20} /> {toca !== null ? "Enviar WhatsApp" : "WhatsApp"}
           </a>
@@ -235,6 +261,11 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
             <summary>Más</summary>
             <div className="cita-menu">
               <button type="button" className="boton claro" aria-label={`Cambiar la cita de ${nombre}`} onClick={() => setEditando(true)}><Pencil size={19} /> Cambiar día u hora</button>
+              {mensaje && tipo && automatico && (
+                <a className="boton claro" href={mensaje} target="_blank" rel="noopener noreferrer" onClick={() => void marcarRecordatorio(cita, claveRecordatorio(cita, tipo))}>
+                  <MessageCircle size={20} /> Enviar desde mi WhatsApp
+                </a>
+              )}
               {futura && <button type="button" className="boton claro" onClick={() => bajarCalendario(cita)}><CalendarPlus size={20} /> Agregar a mi calendario</button>}
               <button type="button" className="boton claro" aria-label={`Cancelar la cita de ${nombre}`} onClick={() => void pasar("cancelada", "Cita cancelada")}><X size={20} /> Cancelar cita</button>
             </div>
@@ -254,16 +285,19 @@ export function FilaCita({ cita, conDia = false }: { cita: Cita; conDia?: boolea
 /** Qué WhatsApp al cliente se enviaron y cuál sigue. */
 function EstadoWhatsApp({ cita, conNumero }: { cita: Cita; conNumero: boolean }) {
   const bot = useBot((s) => s.bot);
+  const enCola = useBot((s) => s.pedidos.includes(cita.id));
   if (!conNumero) return <span className="estado-cita apagado"><MessageCircle aria-hidden="true" />Sin teléfono para WhatsApp</span>;
   const ahora = Date.now();
   const tipos = RECORDATORIOS.filter(([tipo]) => momentoRecordatorio(cita, tipo) !== null);
   const enviados = tipos.filter(([tipo]) => recordado(cita, tipo)).length;
   const siguiente = tipos.find(([tipo]) => !recordado(cita, tipo) && (momentoRecordatorio(cita, tipo) ?? 0) > ahora);
   const toca = recordatorioPendiente(cita, ahora);
-  const falta = toca !== null;
+  const falta = toca !== null || enCola;
   // Con el WhatsApp automático lo envía el servidor; si no, la app avisa y el encargado lo envía con un toque.
   const cuando = siguiente && textoCuando(momentoRecordatorio(cita, siguiente[0])!, ahora);
-  const texto = toca !== null
+  const texto = enCola && botActivo(bot, ahora)
+    ? "Enviando el WhatsApp…"
+    : toca !== null
     ? loEnviaSolo(bot, cita, toca, ahora) ? "Enviando el WhatsApp…" : "WhatsApp listo: tócalo para enviarlo"
     : siguiente
       ? loEnviaSolo(bot, cita, siguiente[0], ahora) ? `El recordatorio se enviará solo ${cuando}` : `Te aviso ${cuando} para enviar el recordatorio`
