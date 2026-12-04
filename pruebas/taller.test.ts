@@ -224,7 +224,7 @@ describe("datos guardados antes de esta versión", () => {
       fotos: [{ id: "f", orden_id: "o" }], ubicaciones: [{ id: "u" }],
     } as unknown as Datos;
     const d = completarDatos(antiguos);
-    expect(d.clientes[0]).toEqual({ id: "c", nombre: "Ana", tipo: null });
+    expect(d.clientes[0]).toEqual({ id: "c", nombre: "Ana", tipo: null, calificacion: null });
     expect(d.ordenes[0]).toMatchObject({ notas: "Mi nota", valor: null, iniciado_en: null, terminado_en: null });
     expect(d.trabajos[0]).toMatchObject({ titulo: "Revisar", iniciado_en: null, hecho_en: null });
     expect(d.eventos.map((e) => e.tipo)).toEqual(["cambio", "trabajo"]);
