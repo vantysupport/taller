@@ -1,15 +1,17 @@
 import { create } from "zustand";
 import { fabricaDeVoz, type Reconocedor } from "./escuchar";
+import { puedeEscucharConIA, vigilarConIA } from "./llamadaIA";
 
 /*
  * Llamar al asistente con la voz, sin tocar nada: «Oye taller» o «Oye taller, ¿cuánto cobré hoy?».
- * Usa el reconocimiento de voz del navegador. Solo funciona con la app abierta en la pantalla.
+ * Usa el reconocimiento de voz del navegador o, si falla, la IA con frases cortas. Solo funciona con la app abierta en la pantalla.
  */
 
 export const PALABRA = "Oye taller";
 
-/** El reconocimiento a veces escribe «hoy taller» u «oiga taller». «Taller» solo no basta: se dice todo el día. */
-const LLAMADA = /(?:^|[^\p{L}\d])(?:oye|oie|olle|hoye|hoy|oiga|oigan|hey|ey|ei|hola|ok|okey|okay)[\s,.;:!¡¿?-]+taller(?![\p{L}\d])/giu;
+/** El reconocimiento a veces escribe «hoy taller», «oiga taller» u «oye Taylor». «Taller» solo no basta: se dice todo el día. */
+const LLAMADA =
+  /(?:^|[^\p{L}\d])(?:oye|oyé|oie|olle|hoye|hoy|oiga|oigan|hey|ey|ei|hola|ok|okey|okay)[\s,.;:!¡¿?-]+(?:taller|tallé|talle|tayer|taler|taylor|tyler|tailer)(?![\p{L}\d])/giu;
 
 /** Lo que se pidió después de la última llamada. null si no se llamó al asistente. */
 export function buscarLlamada(texto: string): string | null {
@@ -17,7 +19,8 @@ export function buscarLlamada(texto: string): string | null {
   for (const m of texto.matchAll(LLAMADA)) fin = (m.index ?? 0) + m[0].length;
   if (fin < 0) return null;
   const resto = texto.slice(fin).replace(/^[\s,.;:!?¡-]+/, "").trim();
-  return resto && resto.charAt(0).toUpperCase() + resto.slice(1);
+  // «¿cuánto cobré hoy?» queda «¿Cuánto cobré hoy?».
+  return resto.replace(/^([¿¡"«]*)(\p{L})/u, (_, signos: string, letra: string) => signos + letra.toUpperCase());
 }
 
 // --- Ajuste guardado en este navegador ---
@@ -31,10 +34,28 @@ interface EstadoPalabra {
   atenta: boolean;
   /** Por qué no se puede escuchar. Se muestra tal cual. */
   falla: string;
+  /** Con qué se está escuchando ahora. */
+  modo: Modo | "";
+  /** Lo último que se oyó, para comprobar que entiende. */
+  oido: string;
 }
-export const usePalabra = create<EstadoPalabra>(() => ({ activa: false, atenta: false, falla: "" }));
+export const usePalabra = create<EstadoPalabra>(() => ({ activa: false, atenta: false, falla: "", modo: "", oido: "" }));
 
-export const puedeLlamar = () => typeof window !== "undefined" && fabricaDeVoz() !== null;
+export type Modo = "navegador" | "ia";
+
+/** El reconocimiento de Edge y Brave falla con «network» una y otra vez: ahí se usa la IA. */
+let navegadorRoto = false;
+const navegadorFiable = () => !/\bEdg\//.test(navigator.userAgent) && !("brave" in navigator);
+
+/** Con qué escuchar: el navegador si funciona, si no la IA. null si no hay cómo. */
+export function elegirModo(): Modo | null {
+  const navegador = fabricaDeVoz() !== null;
+  if (navegador && navegadorFiable() && !navegadorRoto) return "navegador";
+  if (puedeEscucharConIA()) return "ia";
+  return navegador && !navegadorRoto ? "navegador" : null;
+}
+
+export const puedeLlamar = () => typeof window !== "undefined" && (fabricaDeVoz() !== null || Boolean(navigator.mediaDevices?.getUserMedia));
 
 export function cargarPalabra() {
   try {
@@ -45,7 +66,8 @@ export function cargarPalabra() {
 }
 
 export function activarPalabra(activa: boolean) {
-  usePalabra.setState({ activa, falla: "" });
+  usePalabra.setState({ activa, falla: "", oido: "" });
+  navegadorRoto = false;
   try {
     if (activa) localStorage.setItem(CLAVE, "1");
     else localStorage.removeItem(CLAVE);
@@ -72,13 +94,43 @@ interface Vigilancia {
   alLlamar: (resto: string) => void;
   alCambiar: (atenta: boolean) => void;
   alFallar: (mensaje: string) => void;
+  /** Lo que se va oyendo. */
+  alOir?: (texto: string) => void;
+  /** El reconocimiento del navegador no funciona: hay que volver a empezar con la IA. */
+  alCaer?: () => void;
+}
+
+/** Escucha con lo que funcione en este navegador. Devuelve la función para dejar de escuchar. */
+export function vigilarLlamada(v: Vigilancia): () => void {
+  const modo = elegirModo();
+  usePalabra.setState({ modo: modo ?? "" });
+  if (modo === "ia") {
+    return vigilarConIA({
+      alCambiar: v.alCambiar,
+      alFallar: v.alFallar,
+      alOir: (texto) => {
+        v.alOir?.(texto);
+        const resto = buscarLlamada(texto);
+        if (resto === null) return false;
+        v.alLlamar(resto);
+        return true;
+      },
+    });
+  }
+  if (modo === "navegador") return vigilar(v);
+  v.alFallar(
+    navegadorRoto
+      ? "El reconocimiento de voz de este navegador no responde. Usa Chrome, o enciende la IA en Ajustes para que escuche con ella."
+      : "Este navegador no permite escuchar la palabra. Usa Chrome o Edge.",
+  );
+  return () => {};
 }
 
 /**
  * Escucha sin parar hasta oír la llamada. El navegador corta la escucha cada cierto rato: se vuelve a empezar sola.
  * Devuelve la función para dejar de escuchar.
  */
-export function vigilar({ alLlamar, alCambiar, alFallar }: Vigilancia, Fabrica = fabricaDeVoz()): () => void {
+export function vigilar({ alLlamar, alCambiar, alFallar, alOir, alCaer }: Vigilancia, Fabrica = fabricaDeVoz()): () => void {
   if (!Fabrica) {
     alFallar("Este navegador no deja escuchar la palabra. Usa Chrome o Edge.");
     return () => {};
@@ -88,6 +140,9 @@ export function vigilar({ alLlamar, alCambiar, alFallar }: Vigilancia, Fabrica =
   let reloj: ReturnType<typeof setTimeout> | undefined;
   let espera = 300;
   let desde = 0;
+  /** Cortes seguidos por «network» sin haber oído nada. */
+  let fallasRed = 0;
+  let oyo = false;
   /** Desde qué resultado se oyó la llamada, y lo pedido hasta ahora. */
   let llamada: { indice: number; resto: string } | null = null;
 
@@ -127,6 +182,9 @@ export function vigilar({ alLlamar, alCambiar, alFallar }: Vigilancia, Fabrica =
     nuevo.onresult = (e) => {
       const { results } = e;
       const texto = (de: number) => Array.from({ length: results.length - de }, (_, i) => results[de + i][0].transcript).join(" ");
+      oyo = true;
+      fallasRed = 0;
+      alOir?.(texto(Math.max(0, e.resultIndex - 1)));
       if (!llamada) {
         // La llamada puede quedar repartida entre dos resultados.
         const inicio = Math.max(0, e.resultIndex - 1);
@@ -141,6 +199,12 @@ export function vigilar({ alLlamar, alCambiar, alFallar }: Vigilancia, Fabrica =
       reloj = setTimeout(atender, terminado ? FINAL_MS : PEDIDO_MS);
     };
     nuevo.onerror = (e) => {
+      if (e.error === "network" && !oyo && ++fallasRed >= 2 && alCaer) {
+        navegadorRoto = true;
+        parar();
+        alCaer();
+        return;
+      }
       const falla = FALLAS[e.error];
       if (!falla) return;
       parar();

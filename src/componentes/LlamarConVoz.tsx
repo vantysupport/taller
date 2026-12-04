@@ -2,8 +2,9 @@
 
 import { Ear } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useApoyo } from "@/lib/apoyo";
 import { useMicrofono } from "@/lib/escuchar";
-import { cargarPalabra, PALABRA, sonarLlamada, usePalabra, vigilar } from "@/lib/palabra";
+import { cargarPalabra, PALABRA, sonarLlamada, usePalabra, vigilarLlamada } from "@/lib/palabra";
 import { pedirEscucha, pedirFrase, usePanel } from "@/lib/panel";
 import { avisar } from "@/lib/store";
 import { useSonando } from "@/lib/voz";
@@ -17,6 +18,8 @@ export function LlamarConVoz() {
   const ocupado = usePanel((s) => s.ocupado);
   const sonando = useSonando((s) => s.sonando);
   const microfono = useMicrofono((s) => s.enUso > 0);
+  // Si la IA queda disponible o se apaga, se vuelve a elegir con qué escuchar.
+  const conIA = useApoyo((s) => s.disponible === true && s.activa);
   const [visible, setVisible] = useState(true);
   /** Cambia cada vez que se atiende una llamada, para volver a escuchar después. */
   const [vuelta, setVuelta] = useState(0);
@@ -34,7 +37,9 @@ export function LlamarConVoz() {
     if (!libre) return;
     let dejar = () => {};
     const espera = setTimeout(() => {
-      dejar = vigilar({
+      dejar = vigilarLlamada({
+        alOir: (oido) => usePalabra.setState({ oido: oido.trim().slice(-90) }),
+        alCaer: () => setVuelta((v) => v + 1),
         alCambiar: (atenta) => usePalabra.setState({ atenta }),
         alFallar: (falla) => {
           usePalabra.setState({ activa: false, falla });
@@ -53,7 +58,7 @@ export function LlamarConVoz() {
       dejar();
       usePalabra.setState({ atenta: false });
     };
-  }, [libre, vuelta]);
+  }, [libre, vuelta, conIA]);
 
   return null;
 }

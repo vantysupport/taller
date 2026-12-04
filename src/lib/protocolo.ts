@@ -13,7 +13,7 @@ export const MAX_FOTO = 3 * 1024 * 1024;
 export const MAX_TRABAJOS = 30;
 
 /** Formatos que graban los navegadores y la extensión con que se envían a Groq. */
-export const AUDIOS: Record<string, string> = { "audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg" };
+export const AUDIOS: Record<string, string> = { "audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg", "audio/wav": "wav" };
 
 export type ErrorIA = "sin_clave" | "no_disponible" | "origen" | "sesion" | "limite" | "tamano" | "entrada" | "clave" | "tiempo" | "servicio";
 

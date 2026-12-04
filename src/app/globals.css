@@ -109,6 +109,8 @@ details > summary ~ * { margin-top: 0.7rem; }
 @keyframes latir { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .aviso-llamada svg { animation: none; } }
 .ajuste-palabra ul { display: grid; gap: 0.4rem; margin: 0; padding-left: 1.2rem; }
+.prueba-palabra { display: grid; gap: 0.35rem; padding: 0.7rem 0.9rem; border-radius: 10px; background: var(--verde-claro); }
+.prueba-palabra p { margin: 0; }
 .estado-palabra { color: var(--verde); font-weight: 700; }
 .menu-demo { margin-top: auto; padding: 0.7rem 0.8rem; border-radius: 10px; background: var(--ambar-claro); color: var(--ambar); font-size: 0.89rem; }
 .menu-demo strong { display: block; }
