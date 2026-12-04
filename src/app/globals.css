@@ -313,6 +313,11 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .foto-vehiculo-tipo { position: absolute; left: 6px; bottom: 6px; padding: 0.05rem 0.45rem; border-radius: 6px; background: rgb(0 22 92 / 90%); color: var(--blanco); font-size: 0.8rem; font-weight: 700; }
 .foto-vehiculo figcaption { color: var(--suave); font-size: 0.8rem; line-height: 1.35; overflow-wrap: anywhere; }
 .formulario .foto-vehiculo { max-width: 380px; }
+.foto-vehiculo-cambiar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin-top: 0.2rem; }
+.foto-vehiculo-cambiar .boton { min-height: 2.5rem; font-size: 0.92rem; }
+.ficha-cabecera .foto-vehiculo-cambiar { display: grid; gap: 0.1rem; }
+.ficha-cabecera .foto-vehiculo-cambiar .boton { justify-self: stretch; padding-inline: 0.4rem; }
+.ficha-cabecera .foto-vehiculo-cambiar .boton.texto { justify-content: center; min-height: 2.2rem; font-size: 0.85rem; }
 
 /* Tiempo y cobros */
 .tiempo-texto { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--suave); font-weight: 700; }

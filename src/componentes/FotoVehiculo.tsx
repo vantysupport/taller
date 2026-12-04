@@ -1,9 +1,9 @@
 "use client";
 
-import { Bus, CarFront, RefreshCw, Truck } from "lucide-react";
+import { Bus, Camera, CarFront, LoaderCircle, RefreshCw, RotateCcw, Truck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fotosDelModelo, type FotoModelo } from "@/lib/fotos";
-import { urlFoto, useTaller } from "@/lib/store";
+import { cambiarFotoVehiculo, quitarFotoVehiculo, urlFoto, useTaller } from "@/lib/store";
 import type { Vehiculo } from "@/lib/tipos";
 
 type Datos = Pick<Vehiculo, "marca" | "modelo" | "anio" | "combustible"> & { tipo: Vehiculo["tipo"] | ""; foto?: string | null };
@@ -11,8 +11,13 @@ type Datos = Pick<Vehiculo, "marca" | "modelo" | "anio" | "combustible"> & { tip
 /**
  * Muestra la foto que eligió el taller o, si no hay, una foto real del modelo.
  * `detalle` agrega los enlaces al autor y la licencia, y permite ver otra foto.
+ * Con `cambiar`, el taller puede subir la foto real del vehículo o volver a la referencial.
  */
-export function FotoVehiculo({ vehiculo, detalle = false }: { vehiculo: Datos; detalle?: boolean }) {
+export function FotoVehiculo({ vehiculo, detalle = false, cambiar }: {
+  vehiculo: Datos;
+  detalle?: boolean;
+  cambiar?: { vehiculoId: string; ordenId: string };
+}) {
   const { tipo, marca, modelo, anio, combustible } = vehiculo;
   const ruta = useTaller((s) => (vehiculo.foto ? (s.fotos.find((f) => f.id === vehiculo.foto)?.ruta ?? null) : null));
   const caja = useRef<HTMLElement>(null);
@@ -20,6 +25,18 @@ export function FotoVehiculo({ vehiculo, detalle = false }: { vehiculo: Datos; d
   const [propia, setPropia] = useState<string | null>(null);
   const [fotos, setFotos] = useState<FotoModelo[] | null>(null);
   const [cual, setCual] = useState(0);
+  const [subiendo, setSubiendo] = useState(false);
+  const subir = async (entrada: HTMLInputElement) => {
+    const archivo = entrada.files?.[0];
+    entrada.value = "";
+    if (!archivo || !cambiar) return;
+    setSubiendo(true);
+    try {
+      await cambiarFotoVehiculo(cambiar.vehiculoId, cambiar.ordenId, archivo);
+    } finally {
+      setSubiendo(false);
+    }
+  };
 
   // Solo se consulta cuando la tarjeta está por aparecer en pantalla.
   useEffect(() => {
@@ -85,6 +102,20 @@ export function FotoVehiculo({ vehiculo, detalle = false }: { vehiculo: Datos; d
         )}
         {imagen && <span className="foto-vehiculo-tipo">{ruta ? "Foto del taller" : "Foto referencial"}</span>}
       </div>
+      {cambiar && (
+        <div className="foto-vehiculo-cambiar">
+          <label className={`boton claro subir ${subiendo ? "inactivo" : ""}`}>
+            {subiendo ? <LoaderCircle size={20} className="girando" aria-hidden="true" /> : <Camera size={20} aria-hidden="true" />}
+            {subiendo ? "Subiendo…" : "Cambiar foto"}
+            <input type="file" accept="image/*" disabled={subiendo} aria-label="Tomar o elegir la foto del vehículo" onChange={(e) => void subir(e.target)} />
+          </label>
+          {ruta && (
+            <button type="button" className="boton texto" disabled={subiendo} onClick={() => void quitarFotoVehiculo(cambiar.vehiculoId)}>
+              <RotateCcw size={18} aria-hidden="true" /> Usar foto referencial
+            </button>
+          )}
+        </div>
+      )}
       {actual && (
         <figcaption>
           {detalle ? (

@@ -327,7 +327,7 @@ function VistaDatos({ orden, vehiculo, cliente }: { orden: Orden; vehiculo: Vehi
 
       <details className="panel">
         <summary>Vehículo</summary>
-        <div className="formulario"><FotoVehiculo vehiculo={vehiculo} detalle /></div>
+        <div className="formulario"><FotoVehiculo vehiculo={vehiculo} detalle cambiar={{ vehiculoId: vehiculo.id, ordenId: orden.id }} /></div>
         {vehiculo.codigo_sii && <p className="suave">Versión de la nómina del SII, código {vehiculo.codigo_sii}. El aceite, el refrigerante, los neumáticos y la batería se anotan según el manual.</p>}
         <DatosVehiculo v={vehiculo} />
       </details>
@@ -426,7 +426,7 @@ export function FichaVehiculo({ orden, vehiculo, cliente }: { orden: Orden; vehi
         <Link href="/vehiculos" className="volver"><ArrowLeft size={22} aria-hidden="true" /> Vehículos</Link>
 
         <header className="ficha-cabecera">
-          <FotoVehiculo vehiculo={vehiculo} />
+          <FotoVehiculo vehiculo={vehiculo} cambiar={{ vehiculoId: vehiculo.id, ordenId: orden.id }} />
           <div>
             <Placa placa={vehiculo.placa} />
             <h1>{nombreAuto(vehiculo)}</h1>

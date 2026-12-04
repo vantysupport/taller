@@ -452,17 +452,38 @@ async function marcarPorVoz(ids: string[], estado: Trabajo["estado"]) {
   });
 }
 
-/** Guarda una foto ya preparada. */
-export async function guardarFoto(ordenId: string, jpg: Blob): Promise<boolean> {
+/** Guarda una foto ya preparada y devuelve su id, o null si no se pudo. */
+async function guardarFotoId(ordenId: string, jpg: Blob, descripcion: string | null = null): Promise<string | null> {
   try {
     const id = nuevoId();
     const ruta = await repo.subirArchivo(id, ordenId, jpg);
-    const guardada = await insertar("fotos", [{ id, orden_id: ordenId, ruta, descripcion: null, creado_en: ahora() }]);
+    const guardada = await insertar("fotos", [{ id, orden_id: ordenId, ruta, descripcion, creado_en: ahora() }]);
     if (!guardada) await repo.borrarArchivo(ruta).catch(() => {});
-    return guardada;
+    return guardada ? id : null;
   } catch (e) {
     avisar(mensaje(e), { error: true });
-    return false;
+    return null;
+  }
+}
+
+export const guardarFoto = async (ordenId: string, jpg: Blob): Promise<boolean> => (await guardarFotoId(ordenId, jpg)) !== null;
+
+/** La foto que sube el taller pasa a ser la del vehículo, en lugar de la foto referencial. También queda en las fotos de la visita. */
+export async function cambiarFotoVehiculo(vehiculoId: string, ordenId: string, archivo: File): Promise<boolean> {
+  const jpg = await leerArchivo(archivo);
+  if (!jpg) return false;
+  const anterior = get().vehiculos.find((v) => v.id === vehiculoId)?.foto ?? null;
+  const id = await guardarFotoId(ordenId, jpg, "Foto del vehículo");
+  if (!id || !(await actualizar("vehiculos", vehiculoId, { foto: id }))) return false;
+  avisar("Foto del vehículo cambiada", { deshacer: () => void actualizar("vehiculos", vehiculoId, { foto: anterior }) });
+  return true;
+}
+
+/** Vuelve a la foto referencial del modelo. La foto subida sigue en la visita. */
+export async function quitarFotoVehiculo(vehiculoId: string): Promise<void> {
+  const anterior = get().vehiculos.find((v) => v.id === vehiculoId)?.foto ?? null;
+  if (anterior && (await actualizar("vehiculos", vehiculoId, { foto: null }))) {
+    avisar("Se muestra otra vez la foto referencial", { deshacer: () => void actualizar("vehiculos", vehiculoId, { foto: anterior }) });
   }
 }
 
