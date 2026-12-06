@@ -1,6 +1,6 @@
 import { resumenPiezas } from "./piezas";
 import { fechaCorta, fechaHora, miles, normalizar, placaBonita } from "./texto";
-import { NOMBRE_ESTADO, NOMBRE_ESTADO_TRABAJO, NOMBRE_METODO, NOMBRE_TIPO, NOMBRE_TIPO_CLIENTE, type Evento, type Fila, type Orden, type Tabla, type TipoEvento } from "./tipos";
+import { NOMBRE_ESTADO, NOMBRE_ESTADO_TRABAJO, NOMBRE_METODO, NOMBRE_TIPO, NOMBRE_TIPO_CLIENTE, type Evento, type Fila, type Orden, type Tabla, type TipoEvento, type Trabajo } from "./tipos";
 
 /*
  * Convierte cada cambio en un registro del historial.
@@ -89,6 +89,13 @@ export function describirCambio<T extends Tabla>(tabla: T, antes: Fila<T>, cambi
 }
 
 const textoPago = (p: Fila<"pagos">) => `$${monto(p.monto)}, ${NOMBRE_METODO[p.metodo].toLowerCase()}${p.nota ? ` (${p.nota})` : ""}`;
+
+/**
+ * Ya se está trabajando en el vehículo: hay un trabajo empezado o hecho, o el mecánico anotó algo («se desarmó la admisión»).
+ * No cuentan los cobros ni lo que anota la app sola, como «Vehículo recibido».
+ */
+export const reparacionEmpezada = (trabajos: Pick<Trabajo, "estado">[], eventos: Pick<Evento, "tipo">[]) =>
+  trabajos.some((t) => t.estado !== "pendiente") || eventos.some((e) => e.tipo === "nota" || e.tipo === "voz");
 
 export const tipoDeTabla = (tabla: Tabla): TipoEvento => (tabla === "trabajos" ? "trabajo" : tabla === "pagos" ? "cobro" : "cambio");
 

@@ -13,11 +13,11 @@ import { EstadoPago, Placa } from "@/componentes/Piezas";
 import { TextoTiempo, useAhora } from "@/componentes/Tiempo";
 import { pendientes, personaDe, vehiculoDe } from "@/lib/citas";
 import { cuentaDeOrden } from "@/lib/cuentas";
-import { diaDe, esImportante } from "@/lib/historial";
+import { diaDe, esImportante, reparacionEmpezada } from "@/lib/historial";
 import { pedirGuia } from "@/lib/panel";
 import { useTaller } from "@/lib/store";
 import { capitalizar, dinero, hoyISO, soloHora } from "@/lib/texto";
-import type { Orden, Trabajo } from "@/lib/tipos";
+import type { Evento, Orden, Trabajo } from "@/lib/tipos";
 
 /* El inicio responde de un vistazo qué pasa hoy en el taller y deja a mano lo que más se hace. */
 
@@ -105,7 +105,13 @@ function Inicio() {
     return m;
   }, [trabajos]);
   const enTaller = useMemo(() => ordenes.filter((o) => o.estado === "recibido").sort((a, b) => Date.parse(a.creado_en) - Date.parse(b.creado_en)), [ordenes]);
-  const empezado = (o: Orden) => (porOrden.get(o.id) ?? []).some((t) => t.estado !== "pendiente");
+  const eventosPorOrden = useMemo(() => {
+    const m = new Map<string, Evento[]>();
+    for (const e of eventos) m.set(e.orden_id, [...(m.get(e.orden_id) ?? []), e]);
+    return m;
+  }, [eventos]);
+  // Una nota del mecánico también cuenta: si anotó lo que hizo, el vehículo ya está en reparación.
+  const empezado = (o: Orden) => reparacionEmpezada(porOrden.get(o.id) ?? [], eventosPorOrden.get(o.id) ?? []);
   const porEmpezar = enTaller.filter((o) => !empezado(o));
   const enReparacion = enTaller.filter(empezado);
   const terminadosHoy = ordenes.filter((o) => o.estado === "terminado" && o.terminado_en && diaDe(o.terminado_en) === hoy);

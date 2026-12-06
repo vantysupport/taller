@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coincide, describirAlta, describirBaja, describirCambio, MAX_EVENTO, ordenDe, porDia } from "../src/lib/historial";
+import { coincide, describirAlta, describirBaja, describirCambio, MAX_EVENTO, ordenDe, porDia, reparacionEmpezada } from "../src/lib/historial";
 import { deCampoFecha, paraCampoFecha } from "../src/lib/texto";
 import type { Cliente, Evento, Orden, Trabajo, Vehiculo } from "../src/lib/tipos";
 
@@ -73,5 +73,19 @@ describe("orden por fecha", () => {
 
   it("busca sin importar tildes ni el orden de las palabras", () => {
     expect([coincide("Cambio de batería · Toyota", "toyota bateria"), coincide("Cambio de aceite", "batería"), coincide("x", "")]).toEqual([true, false, true]);
+  });
+});
+
+describe("cuándo un vehículo pasa a En reparación", () => {
+  it("con un trabajo empezado o con una nota del mecánico", () => {
+    expect(reparacionEmpezada([{ estado: "pendiente" }], [{ tipo: "cambio" }])).toBe(false);
+    expect(reparacionEmpezada([{ estado: "en_proceso" }], [])).toBe(true);
+    expect(reparacionEmpezada([{ estado: "pendiente" }], [{ tipo: "cambio" }, { tipo: "nota" }])).toBe(true);
+    expect(reparacionEmpezada([], [{ tipo: "voz" }])).toBe(true);
+  });
+
+  it("no con un abono ni con lo que anota la app sola", () => {
+    // El caso real: abono, y un trabajo marcado como hecho y vuelto a pendiente. Sin la nota, sigue por empezar.
+    expect(reparacionEmpezada([{ estado: "pendiente" }], [{ tipo: "cambio" }, { tipo: "cobro" }, { tipo: "trabajo" }, { tipo: "trabajo" }])).toBe(false);
   });
 });
