@@ -1,6 +1,7 @@
 "use client";
 
-import { Camera, Check, LoaderCircle } from "lucide-react";
+import { Check } from "lucide-react";
+import { BotonesFoto } from "./TomarFoto";
 import { useEffect, useRef, useState } from "react";
 import { apoyoListo, mirarFotoConIA, motivoSinApoyo, useApoyo } from "@/lib/apoyo";
 import { aplicarSugerencias, proponer } from "@/lib/lectura";
@@ -25,9 +26,7 @@ export function LlenarConFoto() {
   const control = useRef<AbortController | null>(null);
   useEffect(() => () => control.current?.abort(), []);
 
-  async function recibir(entrada: HTMLInputElement) {
-    const archivo = entrada.files?.[0];
-    entrada.value = "";
+  async function recibir(archivo: File | undefined) {
     if (!archivo || leyendo) return;
     control.current?.abort();
     const este = new AbortController();
@@ -81,10 +80,12 @@ export function LlenarConFoto() {
   if (disponible !== true || !activa) return null;
   return (
     <div className="llenar-foto">
-      <label className={`boton subir ${leyendo ? "inactivo" : ""}`}>
-        {leyendo ? <LoaderCircle size={22} className="girando" aria-hidden="true" /> : <Camera size={22} aria-hidden="true" />} {leyendo ? "Mirando la foto…" : "Llenar con una foto"}
-        <input type="file" accept="image/*" disabled={leyendo} aria-label="Llenar el vehículo con una foto" onChange={(e) => void recibir(e.target)} />
-      </label>
+      <div className="fila-botones">
+        <BotonesFoto
+          claseCamara="boton subir" textoCamara="Llenar con una foto" ocupado={leyendo} textoOcupado="Mirando la foto…"
+          alElegir={(fotos) => void recibir(fotos[0])}
+        />
+      </div>
       {!r && <p className="suave">Toma el vehículo de frente, con la patente visible. La IA propone los datos y tú los confirmas. La foto se envía a Groq.</p>}
       {r && (
         <div className="llenar-foto-resultado" aria-live="polite">

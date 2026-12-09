@@ -1,6 +1,7 @@
 "use client";
 
-import { Bus, Camera, CarFront, LoaderCircle, RefreshCw, RotateCcw, Truck } from "lucide-react";
+import { Bus, CarFront, RefreshCw, RotateCcw, Truck } from "lucide-react";
+import { BotonesFoto } from "./TomarFoto";
 import { useEffect, useRef, useState } from "react";
 import { fotosDelModelo, type FotoModelo } from "@/lib/fotos";
 import { cambiarFotoVehiculo, quitarFotoVehiculo, urlFoto, useTaller } from "@/lib/store";
@@ -26,9 +27,7 @@ export function FotoVehiculo({ vehiculo, detalle = false, cambiar }: {
   const [fotos, setFotos] = useState<FotoModelo[] | null>(null);
   const [cual, setCual] = useState(0);
   const [subiendo, setSubiendo] = useState(false);
-  const subir = async (entrada: HTMLInputElement) => {
-    const archivo = entrada.files?.[0];
-    entrada.value = "";
+  const subir = async (archivo: File | undefined) => {
     if (!archivo || !cambiar) return;
     setSubiendo(true);
     try {
@@ -104,11 +103,7 @@ export function FotoVehiculo({ vehiculo, detalle = false, cambiar }: {
       </div>
       {cambiar && (
         <div className="foto-vehiculo-cambiar">
-          <label className={`boton claro subir ${subiendo ? "inactivo" : ""}`}>
-            {subiendo ? <LoaderCircle size={20} className="girando" aria-hidden="true" /> : <Camera size={20} aria-hidden="true" />}
-            {subiendo ? "Subiendo…" : "Cambiar foto"}
-            <input type="file" accept="image/*" disabled={subiendo} aria-label="Tomar o elegir la foto del vehículo" onChange={(e) => void subir(e.target)} />
-          </label>
+          <BotonesFoto tamano={20} ocupado={subiendo} textoOcupado="Subiendo…" alElegir={(fotos) => void subir(fotos[0])} />
           {ruta && (
             <button type="button" className="boton texto" disabled={subiendo} onClick={() => void quitarFotoVehiculo(cambiar.vehiculoId)}>
               <RotateCcw size={18} aria-hidden="true" /> Usar foto referencial

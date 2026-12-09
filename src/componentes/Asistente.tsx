@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Check, LoaderCircle, Mic, Plus, Send, Sparkles, Square, Volume2, VolumeX, X } from "lucide-react";
+import { Check, LoaderCircle, Mic, Plus, Send, Sparkles, Square, Volume2, VolumeX, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Accion, Contexto, RespuestaAsistente } from "@/lib/acciones";
@@ -28,6 +28,7 @@ import {
   datosDeVehiculo, descripcion, leerVehiculo, marcaNombrada, nombreCandidato, patenteCorregida, patenteValida, preguntaVehiculo, reconocer, respuestasVehiculo, type Candidato,
 } from "@/lib/reconocer";
 import { NivelMicrofono } from "./NivelMicrofono";
+import { BotonesFoto } from "./TomarFoto";
 import { cargarIndice, cargarMarca } from "@/lib/sii";
 import {
   agregarFotoFicha, agregarTrabajos, anotar, modoDemo, contextoPara, editarFicha, ejecutar, guardarCita, guardarFoto, leerArchivo, limpiarFicha, ordenDePantalla, usarCliente, usarVehiculo,
@@ -1157,17 +1158,9 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
           setTexto("");
         }}
       >
-        <label className={`boton claro foto-asistente ${puedeResponder ? "" : "inactivo"}`} title="Tomar o elegir una foto">
-          <Camera size={24} aria-hidden="true" /> Foto
-          <input
-            type="file" accept="image/*" multiple disabled={!puedeResponder} aria-label="Tomar o elegir una foto"
-            onChange={(e) => {
-              const fotos = [...(e.target.files ?? [])];
-              e.target.value = "";
-              recibirFotos(fotos);
-            }}
-          />
-        </label>
+        <div className="fotos-asistente">
+          <BotonesFoto multiple disabled={!puedeResponder} clase="boton claro subir foto-asistente" textoCamara="Cámara" textoGaleria="Galería" tamano={22} alElegir={recibirFotos} />
+        </div>
         <input value={texto} maxLength={2000} onChange={(e) => setTexto(e.target.value)} placeholder="O escribe" aria-label="Escribir" />
         <button type="submit" className="boton" disabled={!texto.trim() || !puedeResponder} aria-label="Enviar"><Send size={24} /></button>
       </form>

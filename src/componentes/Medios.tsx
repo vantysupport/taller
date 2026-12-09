@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { avisar, prepararAdjunto, urlFoto } from "@/lib/store";
 import { fechaHora } from "@/lib/texto";
 import type { Adjunto, Foto } from "@/lib/tipos";
+import { BotonesFoto } from "./TomarFoto";
 
 export const MAX_ADJUNTOS = 10;
 
@@ -31,9 +32,7 @@ export function BotonesMedios({ cuantos, ocupado, alOcupar, alAgregar }: {
   alOcupar: (ocupado: boolean) => void;
   alAgregar: (a: Adjunto) => void | Promise<void>;
 }) {
-  async function recibir(entrada: HTMLInputElement) {
-    const archivos = [...(entrada.files ?? [])];
-    entrada.value = "";
+  async function recibir(archivos: File[]) {
     const caben = archivos.slice(0, Math.max(0, MAX_ADJUNTOS - cuantos));
     if (!archivos.length) return;
     alOcupar(true);
@@ -47,12 +46,19 @@ export function BotonesMedios({ cuantos, ocupado, alOcupar, alAgregar }: {
   const boton = (texto: string, aceptar: string, Icono: typeof Camera) => (
     <label className={`boton claro subir ${ocupado ? "inactivo" : ""}`}>
       <Icono size={22} aria-hidden="true" /> {texto}
-      <input type="file" accept={aceptar} multiple disabled={ocupado} aria-label={`Agregar ${texto.toLowerCase()}`} onChange={(e) => void recibir(e.target)} />
+      <input
+        type="file" accept={aceptar} multiple disabled={ocupado} aria-label={`Agregar ${texto.toLowerCase()}`}
+        onChange={(e) => {
+          const archivos = [...(e.target.files ?? [])];
+          e.target.value = "";
+          void recibir(archivos);
+        }}
+      />
     </label>
   );
   return (
     <>
-      {boton("Foto", "image/*", Camera)}
+      <BotonesFoto multiple disabled={ocupado} alElegir={(fotos) => void recibir(fotos)} />
       {boton("Video", "video/mp4,video/quicktime,video/webm", Video)}
     </>
   );

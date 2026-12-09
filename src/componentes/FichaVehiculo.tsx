@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowLeft, Camera, CarFront, Check, CircleCheckBig, CircleDashed, Circle, FileText, History, MessageCircle, Phone, Play, Plus, Printer, RotateCcw, Trash2, Wallet, Wrench,
+  ArrowLeft, CarFront, Check, CircleCheckBig, CircleDashed, Circle, FileText, History, MessageCircle, Phone, Play, Plus, Printer, RotateCcw, Trash2, Wallet, Wrench,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -23,6 +23,7 @@ import { Cobros } from "./Cobros";
 import { CampoOpciones, Combo } from "./Combo";
 import { nombreAuto, prepararIngreso } from "./FilaOrden";
 import { FotoVehiculo } from "./FotoVehiculo";
+import { BotonesFoto } from "./TomarFoto";
 import { GastosDeOrden } from "./Gastos";
 import { useArchivo } from "./Medios";
 import { Bitacora, idDeNota } from "./Historial";
@@ -361,17 +362,14 @@ function VistaDatos({ orden, vehiculo, cliente }: { orden: Orden; vehiculo: Vehi
 
       <details className="panel">
         <summary>Fotos y videos ({fotos.length})</summary>
-        <label className="boton claro subir">
-          <Camera size={22} /> Agregar fotos
-          <input
-            type="file" accept="image/*" multiple aria-label="Agregar fotos"
-            onChange={async (e) => {
-              const archivos = [...(e.target.files ?? [])];
-              e.target.value = "";
+        <div className="fila-botones">
+          <BotonesFoto
+            multiple
+            alElegir={async (archivos) => {
               for (const a of archivos) await subirFoto(orden.id, a);
             }}
           />
-        </label>
+        </div>
         {fotos.length > 0 && <div className="fotos">{fotos.map((f) => <FotoGuardada key={f.id} foto={f} vehiculo={vehiculo} />)}</div>}
       </details>
 

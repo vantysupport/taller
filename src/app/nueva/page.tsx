@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Camera, Mic, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Mic, Plus, Save, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Buscador } from "@/componentes/Buscador";
+import { BotonesFoto } from "@/componentes/TomarFoto";
 import { Combo } from "@/componentes/Combo";
 import { Dictar } from "@/componentes/Dictar";
 import { nombreAuto } from "@/componentes/FilaOrden";
@@ -216,20 +217,17 @@ function PasoTrabajo({ ficha, trabajo, setTrabajo, agregar }: { ficha: Ficha; tr
             ))}
           </div>
         )}
-        <label className="boton claro subir">
-          <Camera size={22} /> Agregar fotos
-          <input
-            type="file" accept="image/*" multiple aria-label="Agregar fotos"
-            onChange={async (e) => {
-              const archivos = [...(e.target.files ?? [])];
-              e.target.value = "";
+        <div className="fila-botones">
+          <BotonesFoto
+            multiple
+            alElegir={async (archivos) => {
               for (const a of archivos) {
                 const jpg = await leerArchivo(a);
                 if (jpg && !agregarFotoFicha(jpg)) break;
               }
             }}
           />
-        </label>
+        </div>
         <div className="rejilla">
           <label className="campo"><span>Entrega prometida</span><input type="date" {...campo(ficha, "fecha_prometida")} /></label>
           <Combo
