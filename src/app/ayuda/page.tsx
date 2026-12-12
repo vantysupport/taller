@@ -162,6 +162,7 @@ export default function Pagina() {
           <li><div><strong>Agrega datos y fotos.</strong><p>Torques, capacidades, medidas, repuestos, herramientas y el tiempo que toma. Las fotos sirven para recordar cómo va armado.</p></div></li>
         </ol>
         <p className="nota">Mientras trabajas, toca cada paso al terminarlo o usa «Leer en voz alta». En la ficha de cada vehículo aparecen las guías de su marca y modelo. Fija arriba las que más usas.</p>
+        <p>También puedes preguntarle al asistente, por ejemplo: «¿cómo purgo los frenos?», «¿cuál es el torque de la pinza?» o «abre la guía de embrague». Responde con lo que escribiste en tus guías y la abre en pantalla. Si no tienes una guía de eso, responde como siempre.</p>
       </section>
 
       <section className="panel ayuda">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BORRADOR_VACIO, guiaDeBorrador } from "../src/componentes/Guias";
 import {
-  agregarPasos, buscarGuias, esGeneral, guiasPara, lecturaDeGuia, leerAnio, marcasDeGuias, paraQuien, pasosDe, pasosDictados, textoDeGuia, textoTiempo,
+  agregarPasos, buscarGuias, esGeneral, guiasPara, lecturaDeGuia, leerAnio, marcasDeGuias, paraQuien, pasosDe, pasosDictados, responderConGuias, textoDeGuia, textoTiempo,
 } from "../src/lib/guias";
 import type { Guia } from "../src/lib/tipos";
 
@@ -124,5 +124,55 @@ describe("textos", () => {
     expect(textoTiempo(120)).toBe("2 h");
     expect(leerAnio("2015")).toBe(2015);
     expect(leerAnio("15")).toBeNull();
+  });
+});
+
+describe("el asistente responde con las guías", () => {
+  const guias = [
+    guia({ id: "purga", titulo: "Purga de frenos", categoria: "frenos", pasos: "Llenar el depósito\nOjo: no dejar que se vacíe\nPurgar desde la rueda más lejana" }),
+    guia({ id: "pastillas", titulo: "Cambio de pastillas delanteras", marca: "Toyota", modelo: "Hilux", datos: [{ nombre: "Torque pernos pinza", valor: "110 Nm" }], pasos: "Sacar la rueda\nSacar la pinza" }),
+    guia({ id: "morning", titulo: "Cambio de aceite", marca: "Kia", modelo: "Morning", datos: [{ nombre: "Aceite", valor: "3,2 L 5W-30" }] }),
+    guia({ id: "embrague", titulo: "Cambio de embrague", marca: "Toyota", modelo: "Hilux" }),
+  ];
+  const hilux = { marca: "Toyota", modelo: "Hilux", anio: 2021, tipo: "pickup" as const };
+  const morning = { marca: "Kia", modelo: "Morning", anio: 2018, tipo: "hatchback" as const };
+
+  it("lee los pasos cuando se pregunta cómo se hace", () => {
+    const r = responderConGuias("¿Cómo purgo los frenos?", guias, null);
+    expect(r?.ruta).toBe("/guias?id=purga");
+    expect(r?.respuesta).toBe("Según tu guía «Purga de frenos»: Paso 1: Llenar el depósito. Ojo: no dejar que se vacíe. Paso 2: Purgar desde la rueda más lejana.");
+  });
+
+  it("responde un dato, como un torque", () => {
+    expect(responderConGuias("¿Cuál es el torque de la pinza?", guias, hilux)).toEqual({
+      respuesta: "Torque pernos pinza: 110 Nm. Según tu guía «Cambio de pastillas delanteras», para Toyota Hilux.",
+      ruta: "/guias?id=pastillas",
+    });
+    expect(responderConGuias("qué aceite lleva el morning", guias, null)?.respuesta).toMatch(/^Aceite: 3,2 L 5W-30/);
+  });
+
+  it("abre la guía que se pide", () => {
+    expect(responderConGuias("abre la guía de embrague", guias, null)?.ruta).toBe("/guias?id=embrague");
+    expect(responderConGuias("busca la guía de la correa", guias, null)?.ruta).toBe("/guias");
+    expect(responderConGuias("abre la guía", guias, null)?.respuesta).toMatch(/de qué trabajo/);
+  });
+
+  it("con un vehículo abierto no usa las guías de otro modelo", () => {
+    expect(responderConGuias("¿Cómo cambio el embrague?", guias, morning)).toBeNull();
+    expect(responderConGuias("¿Cómo cambio el embrague?", guias, hilux)?.ruta).toBe("/guias?id=embrague");
+    expect(responderConGuias("¿Cómo cambio el embrague de la Hilux?", guias, morning)?.ruta).toBe("/guias?id=embrague");
+  });
+
+  it("si varias calzan igual, las muestra para elegir", () => {
+    const dos = [...guias, guia({ id: "purga2", titulo: "Purga de frenos ABS" })];
+    expect(responderConGuias("¿cómo se hace la purga de frenos?", dos, null)?.ruta).toBe("/guias?id=purga");
+    const iguales = [guia({ id: "x", titulo: "Purga de frenos" }), guia({ id: "y", titulo: "Purga de frenos" })];
+    expect(responderConGuias("¿cómo purgo los frenos?", iguales, null)?.respuesta).toBe("Encontré 2 guías que calzan. Elige una en pantalla.");
+  });
+
+  it("deja pasar lo demás al asistente de siempre", () => {
+    for (const frase of ["¿Cómo va el embrague de la Hilux?", "¿Cuánto cobré por cambiar pastillas?", "cambiar pastillas delanteras", "¿Cómo está el Kia de Juan?", "¿Cómo cambio la correa de distribución?", "¿Cuál es el torque de la culata?"]) {
+      expect(responderConGuias(frase, guias, null), frase).toBeNull();
+    }
   });
 });

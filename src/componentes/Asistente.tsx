@@ -19,6 +19,7 @@ import { AVISO_INICIAL, leerCita, leerNombre, pideCambiarCita, pideCita, respond
 import { aFecha, leerCuando, textoCuando } from "@/lib/cuando";
 import { leerComparacion, limpiarPregunta, pideInformacion, preguntaDeAfuera, sitioDe, type Fuente } from "@/lib/fuentes";
 import { detectarGasto, type GastoDudoso } from "@/lib/gastos";
+import { responderConGuias } from "@/lib/guias";
 import { destinoDe, vehiculoNombrado } from "@/lib/destino";
 import { esPregunta, hablaDeUnVehiculo, interpretar, pideIngreso } from "@/lib/interprete";
 import { aplicarSugerencias, describirPropuesta, proponer, type Conocidos, type Propuesta } from "@/lib/lectura";
@@ -878,6 +879,14 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
       }
       if (pideCita(limpio)) return agendar(limpio, signal);
       let ordenId = ordenActual();
+      // Las guías del taller van antes que la IA: son lo que el mecánico anotó.
+      const estado = useTaller.getState();
+      const abierta = estado.ordenes.find((o) => o.id === ordenId);
+      const deGuia = responderConGuias(limpio, estado.guias, estado.vehiculos.find((v) => v.id === abierta?.vehiculo_id) ?? null);
+      if (deGuia) {
+        router.push(deGuia.ruta);
+        return responder(deGuia.respuesta, signal, { origen: "taller" });
+      }
       let contexto = contextoPara(window.location.pathname, ordenId);
       const comparar = leerComparacion(limpio);
       if (comparar === "") return responder("Puedo comparar el precio de un trabajo. Por ejemplo: «compara lo que cobré por cambiar pastillas con internet». Si es otra cosa, pregunta primero por tu taller y después por internet.", signal);
