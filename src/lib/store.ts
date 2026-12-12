@@ -16,7 +16,7 @@ import { dinero, fechaCorta, fechaHora, miles, normalizar, placaBonita, placaLim
 import { tiemposAlCambiar } from "./tiempos";
 import {
   FICHA_VACIA, NOMBRE_ESTADO, PERFIL_INICIAL,
-  type Adjunto, type Cita, type Cliente, type Datos, type EstadoOrden, type Evento, type Ficha, type Fila, type Foto, type Gasto, type MetodoPago, type Orden, type Pago, type Perfil, type Tabla, type TipoCliente, type TipoEvento, type Trabajo, type TrabajoNuevo, type Vehiculo,
+  type Adjunto, type Cita, type Cliente, type Datos, type EstadoOrden, type Evento, type Ficha, type Fila, type Foto, type Gasto, type Guia, type MetodoPago, type Orden, type Pago, type Perfil, type Tabla, type TipoCliente, type TipoEvento, type Trabajo, type TrabajoNuevo, type Vehiculo,
 } from "./tipos";
 
 export interface Aviso {
@@ -44,7 +44,7 @@ interface Estado extends Datos {
   avisos: Aviso[];
 }
 
-const VACIO: Datos = { perfil: PERFIL_INICIAL, clientes: [], vehiculos: [], ordenes: [], trabajos: [], eventos: [], fotos: [], pagos: [], gastos: [], citas: [] };
+const VACIO: Datos = { perfil: PERFIL_INICIAL, clientes: [], vehiculos: [], ordenes: [], trabajos: [], eventos: [], fotos: [], pagos: [], gastos: [], citas: [], guias: [] };
 
 export const useTaller = create<Estado>(() => ({
   ...VACIO,
@@ -65,8 +65,8 @@ export const modoDemo = supabase === null;
 export const nuevoId = () => crypto.randomUUID();
 const ahora = () => new Date().toISOString();
 const datosActuales = (): Datos => {
-  const { perfil, clientes, vehiculos, ordenes, trabajos, eventos, fotos, pagos, gastos, citas } = get();
-  return { perfil, clientes, vehiculos, ordenes, trabajos, eventos, fotos, pagos, gastos, citas };
+  const { perfil, clientes, vehiculos, ordenes, trabajos, eventos, fotos, pagos, gastos, citas, guias } = get();
+  return { perfil, clientes, vehiculos, ordenes, trabajos, eventos, fotos, pagos, gastos, citas, guias };
 };
 
 let siguienteAviso = 1;
@@ -486,6 +486,48 @@ export async function quitarFotoVehiculo(vehiculoId: string): Promise<void> {
     avisar("Se muestra otra vez la foto referencial", { deshacer: () => void actualizar("vehiculos", vehiculoId, { foto: anterior }) });
   }
 }
+
+// --- Guías de reparación ---
+
+export type GuiaNueva = Omit<Guia, "id" | "creado_en" | "editado_en">;
+
+/** Guarda una guía nueva o los cambios de una existente. Devuelve su id. */
+export async function guardarGuia(datos: GuiaNueva, id?: string): Promise<string | null> {
+  const limpia: GuiaNueva = { ...datos, titulo: datos.titulo.trim().slice(0, 160) };
+  if (id) {
+    const listo = await actualizar("guias", id, { ...limpia, editado_en: ahora() });
+    if (listo) avisar("Guía guardada");
+    return listo ? id : null;
+  }
+  const nueva: Guia = { ...limpia, id: nuevoId(), creado_en: ahora(), editado_en: null };
+  if (!(await insertar("guias", [nueva]))) return null;
+  avisar("Guía creada");
+  return nueva.id;
+}
+
+/** Se borra con sus fotos. */
+export async function borrarGuia(id: string): Promise<boolean> {
+  const fotos = get().guias.find((g) => g.id === id)?.fotos ?? [];
+  if (!(await borrar("guias", id))) return false;
+  await Promise.allSettled(fotos.map((r) => repo.borrarArchivo(r)));
+  avisar("Guía eliminada");
+  return true;
+}
+
+/** Sube la foto a la carpeta de las guías y devuelve su ruta. Todavía no queda en ninguna guía. */
+export async function subirFotoGuia(archivo: File): Promise<string | null> {
+  const jpg = await leerArchivo(archivo);
+  if (!jpg) return null;
+  try {
+    return await repo.subirArchivo(nuevoId(), "guias", jpg);
+  } catch (e) {
+    avisar(mensaje(e), { error: true });
+    return null;
+  }
+}
+
+/** Las fotos que se subieron pero no quedaron en la guía, por ejemplo al cancelar. */
+export const soltarFotosGuia = (rutas: string[]) => void Promise.allSettled(rutas.map((r) => repo.borrarArchivo(r)));
 
 /** Reduce la foto y avisa si el archivo no sirve. */
 export async function leerArchivo(archivo: File): Promise<Blob | null> {

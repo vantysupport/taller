@@ -23,6 +23,7 @@ import { Cobros } from "./Cobros";
 import { CampoOpciones, Combo } from "./Combo";
 import { nombreAuto, prepararIngreso } from "./FilaOrden";
 import { FotoVehiculo } from "./FotoVehiculo";
+import { GuiasDelVehiculo } from "./Guias";
 import { BotonesFoto } from "./TomarFoto";
 import { GastosDeOrden } from "./Gastos";
 import { useArchivo } from "./Medios";
@@ -162,6 +163,7 @@ function VistaTrabajo({ orden, vehiculo, trabajos, ahora }: { orden: Orden; vehi
         {trabajos.length > 0 && <ul className="trabajos">{trabajos.map((t) => <FilaTrabajo key={t.id} trabajo={t} orden={orden} vehiculo={vehiculo} ahora={ahora} />)}</ul>}
         <NuevoTrabajo ordenId={orden.id} />
       </section>
+      <GuiasDelVehiculo vehiculo={vehiculo} />
       <Tiempo orden={orden} />
     </>
   );

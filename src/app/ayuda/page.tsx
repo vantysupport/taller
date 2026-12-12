@@ -44,7 +44,7 @@ export default function Pagina() {
           <li><strong>Vehículos:</strong> los recibidos, los terminados y todos los que han venido.</li>
           <li><strong>Hablar:</strong> el micrófono principal. En el celular está abajo, al centro. En el computador, arriba del menú.</li>
           <li><strong>Historial:</strong> todo lo registrado, por día. Es solo para ver: lo nuevo se agrega en Trabajo.</li>
-          <li><strong>Citas, Cobros y gastos, Precios y Clientes:</strong> en el computador están en el menú. En el celular, en «Más».</li>
+          <li><strong>Citas, Cobros y gastos, Precios, Clientes y Guías:</strong> en el computador están en el menú. En el celular, en «Más».</li>
           <li><strong>Más:</strong> también tiene todas las órdenes, esta ayuda y los ajustes.</li>
         </ul>
         <p>Al tocar un vehículo verás cuatro partes: <strong>Trabajo</strong>, <strong>Historial</strong>, <strong>Cobros</strong> y <strong>Datos</strong>. Todo lo que haces se agrega en <strong>Trabajo</strong>; en <strong>Historial</strong> solo se ve.</p>
@@ -152,6 +152,16 @@ export default function Pagina() {
           <li><div><strong>Al terminar el trabajo, toca «Ya está hecho».</strong><p>Desde ese momento queda en Precios, con su marca, modelo, año y fecha.</p></div></li>
         </ol>
         <p className="nota">Pon lo que hiciste, no la falla: en vez de «vibra al frenar», usa «cambiar pastillas delanteras». Puedes corregir el nombre en «Editar o eliminar». Sé claro: «cambiar pastillas delanteras» es distinto de «cambiar pastillas traseras». La app primero busca el mismo modelo, después la marca y luego otras. Revisa siempre la fecha.</p>
+      </section>
+
+      <section className="panel ayuda">
+        <h2>Guías de reparación</h2>
+        <ol className="pasos-ayuda">
+          <li><div><strong>Abre «Guías» y toca «Nueva guía».</strong><p>Escribe qué trabajo es. La marca, el modelo, los años y la carrocería son opcionales: si los dejas vacíos, la guía sirve para todos los vehículos.</p></div></li>
+          <li><div><strong>Escribe o dicta los pasos.</strong><p>Un paso por línea. Al dictar, cada oración queda como un paso. Si una línea empieza con «Ojo:», se destaca como aviso.</p></div></li>
+          <li><div><strong>Agrega datos y fotos.</strong><p>Torques, capacidades, medidas, repuestos, herramientas y el tiempo que toma. Las fotos sirven para recordar cómo va armado.</p></div></li>
+        </ol>
+        <p className="nota">Mientras trabajas, toca cada paso al terminarlo o usa «Leer en voz alta». En la ficha de cada vehículo aparecen las guías de su marca y modelo. Fija arriba las que más usas.</p>
       </section>
 
       <section className="panel ayuda">

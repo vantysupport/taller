@@ -310,6 +310,39 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .sugerencias.precio-anterior { border: 2px solid var(--azul); background: var(--blanco); }
 .precio-anterior strong { font-size: 1.1rem; }
 .trabajo details { border-top: 1px solid var(--linea); padding-top: 0.2rem; }
+/* Guías de reparación */
+.guia { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
+.guia-cabecera { display: grid; gap: 0.5rem; }
+.guia-cabecera h1 { margin: 0; overflow-wrap: anywhere; }
+.guia-cabecera .insignia { display: inline-flex; align-items: center; gap: 0.3rem; }
+.guia h2 { margin: 0; }
+.fijada { color: var(--violeta); vertical-align: -2px; }
+.datos-guia { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: 0.5rem; margin: 0; }
+.datos-guia > div { padding: 0.6rem 0.9rem; border-radius: 11px; background: var(--azul-claro); }
+.datos-guia dt { color: var(--suave); font-size: 0.92rem; font-weight: 700; }
+.datos-guia dd { margin: 0; font-size: 1.12rem; font-weight: 800; overflow-wrap: anywhere; }
+.con-icono { display: flex; align-items: flex-start; gap: 0.6rem; margin: 0; }
+.con-icono svg { flex: none; color: var(--azul); }
+.pasos { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.paso { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); align-items: center; gap: 0.8rem; width: 100%; min-height: 3.4rem; padding: 0.6rem 0.9rem; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--blanco); color: inherit; font: inherit; font-size: 1.08rem; text-align: left; cursor: pointer; }
+.paso:hover { border-color: var(--azul); }
+.paso-numero { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--azul-claro); color: var(--azul-oscuro); font-weight: 800; }
+.paso-texto { overflow-wrap: anywhere; }
+.paso[aria-pressed="true"] { border-color: var(--verde); background: var(--verde-claro); }
+.paso[aria-pressed="true"] .paso-numero { background: var(--verde); color: var(--blanco); }
+.paso[aria-pressed="true"] .paso-texto { color: var(--suave); text-decoration: line-through; }
+.paso-aviso { display: flex; align-items: flex-start; gap: 0.6rem; margin: 0; padding: 0.7rem 0.9rem; border-left: 5px solid var(--ambar); border-radius: 11px; background: var(--ambar-claro); color: var(--ambar); font-size: 1.05rem; font-weight: 700; overflow-wrap: anywhere; }
+.paso-aviso svg { flex: none; }
+.progreso-pasos { color: var(--verde); font-weight: 800; }
+.guia-editor h1 { margin: 0; }
+.guia-editor h2 { margin: 0; }
+.pasos-editor { width: 100%; font-size: 1.05rem; line-height: 1.6; }
+.dato-fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: end; gap: 0.5rem; }
+@media (max-width: 560px) {
+  .dato-fila { grid-template-columns: minmax(0, 1fr) auto; }
+  .dato-fila > .campo:first-child { grid-column: 1 / -1; }
+}
+
 .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); gap: 0.8rem; }
 .foto { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 11px; background: var(--azul-claro); }
 .foto img { width: 100%; height: 100%; object-fit: cover; }

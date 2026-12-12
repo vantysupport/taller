@@ -250,6 +250,55 @@ export interface Adjunto {
   url: string;
 }
 
+export const CATEGORIAS_GUIA = [
+  "mantencion", "motor", "inyeccion", "refrigeracion", "transmision", "frenos", "suspension", "direccion", "electricidad", "aire", "carroceria", "otro",
+] as const;
+export type CategoriaGuia = (typeof CATEGORIAS_GUIA)[number];
+export const NOMBRE_CATEGORIA_GUIA: Record<CategoriaGuia, string> = {
+  mantencion: "Mantención",
+  motor: "Motor",
+  inyeccion: "Inyección y encendido",
+  refrigeracion: "Refrigeración",
+  transmision: "Caja y embrague",
+  frenos: "Frenos",
+  suspension: "Suspensión",
+  direccion: "Dirección",
+  electricidad: "Electricidad",
+  aire: "Aire acondicionado",
+  carroceria: "Carrocería",
+  otro: "Otro",
+};
+
+/** Un dato para tener a mano: torque, capacidad, medida o código. */
+export interface DatoGuia {
+  nombre: string;
+  valor: string;
+}
+
+/** Apunte del taller sobre cómo hacer un trabajo. El vehículo es opcional: sin marca, sirve para todos. */
+export interface Guia {
+  id: string;
+  titulo: string;
+  categoria: CategoriaGuia | null;
+  marca: string | null;
+  modelo: string | null;
+  anio_desde: number | null;
+  anio_hasta: number | null;
+  tipo: TipoVehiculo | null;
+  motor: string | null;
+  /** Un paso por línea. */
+  pasos: string;
+  datos: DatoGuia[];
+  repuestos: string | null;
+  herramientas: string | null;
+  tiempo_min: number | null;
+  /** Rutas de las fotos. */
+  fotos: string[];
+  fijada: boolean;
+  creado_en: string;
+  editado_en: string | null;
+}
+
 export interface Datos {
   perfil: Perfil;
   clientes: Cliente[];
@@ -261,9 +310,10 @@ export interface Datos {
   pagos: Pago[];
   gastos: Gasto[];
   citas: Cita[];
+  guias: Guia[];
 }
 
-export const TABLAS = ["clientes", "vehiculos", "ordenes", "trabajos", "eventos", "fotos", "pagos", "gastos", "citas"] as const;
+export const TABLAS = ["clientes", "vehiculos", "ordenes", "trabajos", "eventos", "fotos", "pagos", "gastos", "citas", "guias"] as const;
 export type Tabla = (typeof TABLAS)[number];
 export type Fila<T extends Tabla> = Datos[T][number];
 

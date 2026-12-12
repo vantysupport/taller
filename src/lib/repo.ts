@@ -187,7 +187,7 @@ const enPesos = (p: Partial<Perfil> | null | undefined): Perfil => ({ ...PERFIL_
 /** Agrega lo que no existía cuando se guardaron los datos y simplifica las etapas, sin tocar lo demás. */
 export function completarDatos(d: Datos): Datos {
   const con = <F extends object>(filas: F[] | undefined, inicial: Partial<F>): F[] => (filas ?? []).map((f) => ({ ...inicial, ...f }));
-  const { perfil, vehiculos, clientes, ordenes, trabajos, eventos, fotos, pagos, gastos, citas } = d;
+  const { perfil, vehiculos, clientes, ordenes, trabajos, eventos, fotos, pagos, gastos, citas, guias } = d;
   return {
     perfil: enPesos(perfil),
     clientes: con(clientes, { tipo: null, calificacion: null }),
@@ -200,6 +200,7 @@ export function completarDatos(d: Datos): Datos {
     pagos: pagos ?? [],
     gastos: gastos ?? [],
     citas: con(citas, { recordados: [], respuesta: null, respondida_en: null }),
+    guias: guias ?? [],
   };
 }
 

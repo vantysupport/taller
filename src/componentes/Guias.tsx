@@ -1,0 +1,451 @@
+"use client";
+
+import { BookOpenText, ChevronRight, Clock, Copy, MessageCircle, Package, Pencil, Pin, PinOff, Plus, Square, Trash2, TriangleAlert, Volume2, Wrench, X } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  agregarPasos, esGeneral, guiasPara, leerAnio, lecturaDeGuia, MAX_DATOS, MAX_FOTOS_GUIA, MAX_PASOS, paraQuien, pasosDe, pasosDictados, textoDeGuia, textoTiempo,
+} from "@/lib/guias";
+import { cargarIndice, cargarMarca } from "@/lib/sii";
+import { actualizar, borrarGuia, guardarGuia, soltarFotosGuia, subirFotoGuia, useTaller, type GuiaNueva } from "@/lib/store";
+import { soloDigitos } from "@/lib/texto";
+import {
+  CATEGORIAS_GUIA, NOMBRE_CATEGORIA_GUIA, NOMBRE_TIPO, TIPOS_VEHICULO,
+  type CategoriaGuia, type DatoGuia, type Guia, type TipoVehiculo, type Vehiculo,
+} from "@/lib/tipos";
+import { hablar, type Habla } from "@/lib/voz";
+import { Combo } from "./Combo";
+import { Dictar } from "./Dictar";
+import { useArchivo } from "./Medios";
+import { BotonesFoto } from "./TomarFoto";
+
+export const OPCIONES_CATEGORIA = CATEGORIAS_GUIA.map((c) => ({ valor: c, texto: NOMBRE_CATEGORIA_GUIA[c] }));
+const OPCIONES_TIPO = [{ valor: "", texto: "Cualquiera" }, ...TIPOS_VEHICULO.map((t) => ({ valor: t, texto: NOMBRE_TIPO[t] }))];
+/** Nombres frecuentes para los datos. Se puede escribir otro. */
+const NOMBRES_DATO = ["Torque", "Aceite", "Capacidad", "Refrigerante", "Líquido de frenos", "Medida", "Presión", "Holgura", "Código de falla", "Bujías", "Correa", "Fusible"];
+
+export const enlaceGuia = (id: string) => `/guias?id=${id}`;
+
+// --- Lista ---
+
+export function FilaGuia({ guia: g }: { guia: Guia }) {
+  const categoria = g.categoria ? NOMBRE_CATEGORIA_GUIA[g.categoria] : null;
+  return (
+    <Link href={enlaceGuia(g.id)} className="fila fila-simple">
+      <span className={`mas-icono ${esGeneral(g) ? "verde" : ""}`}><BookOpenText aria-hidden="true" /></span>
+      <span className="fila-texto">
+        <strong>{g.fijada && <Pin size={16} className="fijada" aria-label="Fijada" />} {g.titulo}</strong>
+        <span className="suave">{[paraQuien(g), categoria].filter(Boolean).join(" · ")}</span>
+      </span>
+      <ChevronRight size={26} aria-hidden="true" />
+    </Link>
+  );
+}
+
+/** En la ficha: las guías que sirven para este vehículo. */
+export function GuiasDelVehiculo({ vehiculo }: { vehiculo: Vehiculo }) {
+  const todas = useTaller((s) => s.guias);
+  const suyas = useMemo(() => guiasPara(vehiculo, todas), [vehiculo, todas]);
+  const nueva = `/guias?nueva=1&${new URLSearchParams({ marca: vehiculo.marca, modelo: vehiculo.modelo, anio: vehiculo.anio?.toString() ?? "" })}`;
+  return (
+    <details className="panel" open={suyas.length > 0}>
+      <summary>Guías de reparación ({suyas.length})</summary>
+      {suyas.length > 0 ? (
+        <div className="filas">{suyas.map((g) => <FilaGuia key={g.id} guia={g} />)}</div>
+      ) : (
+        <p className="suave">No tienes guías para este vehículo. Las guías para todos los vehículos están en Guías.</p>
+      )}
+      <div className="fila-botones">
+        <Link href={nueva} className="boton claro"><Plus size={20} /> Escribir una guía para este vehículo</Link>
+        <Link href="/guias" className="boton texto">Ver todas las guías</Link>
+      </div>
+    </details>
+  );
+}
+
+// --- Ver una guía ---
+
+function FotoGuia({ ruta, numero, alQuitar }: { ruta: string; numero: number; alQuitar?: () => void }) {
+  const { url, fallo, alFallar } = useArchivo(ruta);
+  return (
+    <div className="foto-ficha">
+      <figure className="foto">
+        {url && !fallo ? (
+          <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir la foto ${numero} en grande`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={url} alt={`Foto ${numero} de la guía`} onError={alFallar} />
+          </a>
+        ) : <span>{fallo ? "No disponible" : "Cargando…"}</span>}
+      </figure>
+      {alQuitar && <button type="button" className="boton texto" onClick={alQuitar}><X size={20} /> Quitar foto</button>}
+    </div>
+  );
+}
+
+/** Lee la guía en voz alta, para seguirla con las manos ocupadas. */
+function LeerGuia({ guia }: { guia: Guia }) {
+  const [habla, setHabla] = useState<Habla | null>(null);
+  useEffect(() => () => habla?.detener(), [habla]);
+  if (habla) {
+    return <button type="button" className="boton" onClick={() => { habla.detener(); setHabla(null); }}><Square size={20} /> Dejar de leer</button>;
+  }
+  return (
+    <button
+      type="button" className="boton claro"
+      onClick={() => {
+        const nueva = hablar(lecturaDeGuia(guia));
+        setHabla(nueva);
+        void nueva.fin.finally(() => setHabla((h) => (h === nueva ? null : h)));
+      }}
+    >
+      <Volume2 size={20} /> Leer en voz alta
+    </button>
+  );
+}
+
+export function VerGuia({ guia: g, alEditar, alCopiar, alBorrar }: { guia: Guia; alEditar: () => void; alCopiar: () => void; alBorrar: () => void }) {
+  const pasos = useMemo(() => pasosDe(g.pasos), [g.pasos]);
+  // Lo que se va terminando. No se guarda: es para el trabajo de hoy.
+  const [hechos, setHechos] = useState<Set<number>>(new Set());
+  useEffect(() => setHechos(new Set()), [g.id]);
+  const numerados = pasos.filter((p) => !p.aviso).length;
+  const cambiar = (i: number) => setHechos((h) => {
+    const nuevo = new Set(h);
+    if (nuevo.has(i)) nuevo.delete(i);
+    else nuevo.add(i);
+    return nuevo;
+  });
+
+  return (
+    <article className="guia">
+      <header className="guia-cabecera">
+        <h1>{g.titulo}</h1>
+        <p className="insignias">
+          <span className={`insignia ${esGeneral(g) ? "estado-terminado" : ""}`}>{paraQuien(g)}</span>
+          {g.categoria && <span className="insignia">{NOMBRE_CATEGORIA_GUIA[g.categoria]}</span>}
+          {g.tiempo_min && <span className="insignia"><Clock size={14} aria-hidden="true" /> {textoTiempo(g.tiempo_min)}</span>}
+        </p>
+      </header>
+
+      <div className="fila-botones">
+        <LeerGuia guia={g} />
+        <button type="button" className="boton claro" onClick={alEditar}><Pencil size={20} /> Editar</button>
+        <button type="button" className="boton claro" aria-pressed={g.fijada} onClick={() => void actualizar("guias", g.id, { fijada: !g.fijada })}>
+          {g.fijada ? <><PinOff size={20} /> Desfijar</> : <><Pin size={20} /> Fijar arriba</>}
+        </button>
+      </div>
+
+      {g.datos.length > 0 && (
+        <section className="panel">
+          <h2>Datos</h2>
+          <dl className="datos-guia">{g.datos.map((d, i) => <div key={i}><dt>{d.nombre}</dt><dd>{d.valor}</dd></div>)}</dl>
+        </section>
+      )}
+
+      {(g.repuestos || g.herramientas) && (
+        <section className="panel">
+          {g.repuestos && <p className="con-icono"><Package size={22} aria-hidden="true" /><span><strong>Repuestos:</strong> {g.repuestos}</span></p>}
+          {g.herramientas && <p className="con-icono"><Wrench size={22} aria-hidden="true" /><span><strong>Herramientas:</strong> {g.herramientas}</span></p>}
+        </section>
+      )}
+
+      <section className="panel">
+        <div className="titulo">
+          <h2>Pasos</h2>
+          {numerados > 0 && <span className={hechos.size ? "progreso-pasos" : "suave"}>{hechos.size ? `${hechos.size} de ${numerados} hechos` : "Toca cada paso al terminarlo"}</span>}
+        </div>
+        {pasos.length === 0 ? (
+          <p className="suave">Esta guía todavía no tiene pasos. Toca «Editar» para escribirlos o dictarlos.</p>
+        ) : (
+          <ol className="pasos">
+            {pasos.map((p, i) => (
+              <li key={i}>
+                {p.aviso ? (
+                  <p className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> {p.texto}</p>
+                ) : (
+                  <button type="button" className="paso" aria-pressed={hechos.has(i)} onClick={() => cambiar(i)}>
+                    <span className="paso-numero" aria-hidden="true">{p.numero}</span>
+                    <span className="paso-texto">{p.texto}</span>
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+        {hechos.size > 0 && <button type="button" className="boton texto" onClick={() => setHechos(new Set())}>Desmarcar todos</button>}
+      </section>
+
+      {g.fotos.length > 0 && (
+        <section className="panel">
+          <h2>Fotos</h2>
+          <div className="fotos">{g.fotos.map((r, i) => <FotoGuia key={r} ruta={r} numero={i + 1} />)}</div>
+        </section>
+      )}
+
+      <div className="fila-botones">
+        <a className="boton whatsapp suelto" href={`https://wa.me/?text=${encodeURIComponent(textoDeGuia(g))}`} target="_blank" rel="noopener noreferrer">
+          <MessageCircle size={20} /> Enviar por WhatsApp
+        </a>
+        <button type="button" className="boton claro" onClick={alCopiar}><Copy size={20} /> Copiar para otro vehículo</button>
+        <button type="button" className="boton peligro" onClick={alBorrar}><Trash2 size={20} /> Eliminar</button>
+      </div>
+      <p className="suave">{g.editado_en ? "Editada" : "Creada"} el {new Date(g.editado_en ?? g.creado_en).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" })}.</p>
+    </article>
+  );
+}
+
+// --- Escribir o editar ---
+
+export interface Borrador {
+  titulo: string;
+  categoria: CategoriaGuia | "";
+  marca: string;
+  modelo: string;
+  anio_desde: string;
+  anio_hasta: string;
+  tipo: TipoVehiculo | "";
+  motor: string;
+  pasos: string;
+  datos: DatoGuia[];
+  repuestos: string;
+  herramientas: string;
+  tiempo: string;
+  fotos: string[];
+  fijada: boolean;
+}
+
+export const BORRADOR_VACIO: Borrador = {
+  titulo: "", categoria: "", marca: "", modelo: "", anio_desde: "", anio_hasta: "", tipo: "", motor: "", pasos: "", datos: [], repuestos: "", herramientas: "", tiempo: "", fotos: [], fijada: false,
+};
+
+export function borradorDe(g: Guia): Borrador {
+  return {
+    titulo: g.titulo, categoria: g.categoria ?? "", marca: g.marca ?? "", modelo: g.modelo ?? "",
+    anio_desde: g.anio_desde?.toString() ?? "", anio_hasta: g.anio_hasta?.toString() ?? "", tipo: g.tipo ?? "", motor: g.motor ?? "",
+    pasos: g.pasos, datos: g.datos.map((d) => ({ ...d })), repuestos: g.repuestos ?? "", herramientas: g.herramientas ?? "",
+    tiempo: g.tiempo_min?.toString() ?? "", fotos: [...g.fotos], fijada: g.fijada,
+  };
+}
+
+const textoONull = (t: string, max: number) => t.trim().slice(0, max) || null;
+
+/** Lo que se guarda. Devuelve un error para mostrar si falta algo. */
+export function guiaDeBorrador(b: Borrador): GuiaNueva | string {
+  if (!b.titulo.trim()) return "Escribe un título para la guía.";
+  let desde = leerAnio(b.anio_desde);
+  let hasta = leerAnio(b.anio_hasta);
+  if ((b.anio_desde.trim() && !desde) || (b.anio_hasta.trim() && !hasta)) return "Revisa los años: escribe el año completo, por ejemplo 2015.";
+  if (desde && hasta && desde > hasta) [desde, hasta] = [hasta, desde];
+  const minutos = soloDigitos(b.tiempo) ? Number(soloDigitos(b.tiempo)) : null;
+  if (minutos !== null && (minutos < 1 || minutos > 10_000)) return "Revisa el tiempo: escríbelo en minutos, por ejemplo 90.";
+  return {
+    titulo: b.titulo.trim().slice(0, 160),
+    categoria: b.categoria || null,
+    marca: textoONull(b.marca, 60),
+    // Sin marca, el modelo no dice nada.
+    modelo: b.marca.trim() ? textoONull(b.modelo, 80) : null,
+    anio_desde: desde,
+    anio_hasta: hasta,
+    tipo: b.tipo || null,
+    motor: textoONull(b.motor, 60),
+    pasos: b.pasos.split(/\r?\n/).map((l) => l.trimEnd()).join("\n").trim().slice(0, MAX_PASOS),
+    datos: b.datos
+      .map((d) => ({ nombre: d.nombre.trim().slice(0, 60), valor: d.valor.trim().slice(0, 200) }))
+      .filter((d) => d.nombre || d.valor)
+      .map((d) => ({ nombre: d.nombre || "Dato", valor: d.valor }))
+      .slice(0, MAX_DATOS),
+    repuestos: textoONull(b.repuestos, 2000),
+    herramientas: textoONull(b.herramientas, 2000),
+    tiempo_min: minutos,
+    fotos: b.fotos.slice(0, MAX_FOTOS_GUIA),
+    fijada: b.fijada,
+  };
+}
+
+/** Marcas y modelos de la nómina del SII. También se puede escribir uno que no esté. */
+function useCatalogo(marca: string) {
+  const [marcas, setMarcas] = useState<string[]>([]);
+  const [modelos, setModelos] = useState<string[]>([]);
+  useEffect(() => {
+    let vigente = true;
+    cargarIndice().then((i) => vigente && setMarcas(i.marcas.map(([nombre]) => nombre)), () => {});
+    return () => {
+      vigente = false;
+    };
+  }, []);
+  useEffect(() => {
+    let vigente = true;
+    setModelos([]);
+    if (marca.trim()) cargarMarca(marca).then((m) => vigente && setModelos(m.map((x) => x.nombre)), () => {});
+    return () => {
+      vigente = false;
+    };
+  }, [marca]);
+  return { marcas, modelos };
+}
+
+export function EditorGuia({ guia, inicial, alTerminar }: {
+  /** La guía que se edita. Sin ella, se crea una nueva. */
+  guia?: Guia;
+  inicial?: Partial<Borrador>;
+  alTerminar: (id: string | null) => void;
+}) {
+  const [b, setB] = useState<Borrador>(() => (guia ? borradorDe(guia) : { ...BORRADOR_VACIO, ...inicial }));
+  const [guardando, setGuardando] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
+  const [error, setError] = useState("");
+  const { marcas, modelos } = useCatalogo(b.marca);
+  const cambiar = (c: Partial<Borrador>) => setB((x) => ({ ...x, ...c }));
+
+  // Las fotos subidas que no quedan en la guía se borran al salir sin guardar.
+  const subidas = useRef<string[]>([]);
+  const guardada = useRef(false);
+  useEffect(() => () => {
+    if (!guardada.current && subidas.current.length) soltarFotosGuia(subidas.current);
+  }, []);
+
+  const conVehiculo = Boolean(b.marca.trim() || b.modelo.trim() || b.tipo || b.anio_desde || b.anio_hasta || b.motor.trim());
+  const cambiarDato = (i: number, c: Partial<DatoGuia>) => cambiar({ datos: b.datos.map((d, j) => (j === i ? { ...d, ...c } : d)) });
+
+  async function guardar() {
+    const lista = guiaDeBorrador(b);
+    if (typeof lista === "string") {
+      setError(lista);
+      return;
+    }
+    setError("");
+    setGuardando(true);
+    const id = await guardarGuia(lista, guia?.id);
+    setGuardando(false);
+    if (!id) return;
+    guardada.current = true;
+    // Las fotos que se quitaron de la guía ya no se usan.
+    const quitadas = (guia?.fotos ?? []).filter((r) => !lista.fotos.includes(r));
+    const sinUsar = subidas.current.filter((r) => !lista.fotos.includes(r));
+    if (quitadas.length || sinUsar.length) soltarFotosGuia([...quitadas, ...sinUsar]);
+    alTerminar(id);
+  }
+
+  return (
+    <form className="formulario guia-editor" onSubmit={(e) => { e.preventDefault(); void guardar(); }}>
+      <h1>{guia ? "Editar guía" : "Nueva guía"}</h1>
+
+      <section className="panel">
+        <div className="agregar">
+          <label className="campo">
+            <span>¿Qué trabajo es?</span>
+            <input value={b.titulo} onChange={(e) => cambiar({ titulo: e.target.value })} maxLength={160} placeholder="Ej.: Cambio de embrague" required />
+          </label>
+          <Dictar compacto etiqueta="Dictar el título" alTexto={(t) => cambiar({ titulo: t.replace(/[.!?]+$/, "").trim() })} />
+        </div>
+        <div className="rejilla">
+          <Combo etiqueta="Categoría (opcional)" estricto valor={b.categoria} opciones={[{ valor: "", texto: "Sin categoría" }, ...OPCIONES_CATEGORIA]} alCambiar={(c) => cambiar({ categoria: c as CategoriaGuia | "" })} />
+          <label className="campo">
+            <span>Tiempo aproximado, en minutos (opcional)</span>
+            <input value={b.tiempo} onChange={(e) => cambiar({ tiempo: e.target.value })} inputMode="numeric" maxLength={5} placeholder="Ej.: 90" />
+          </label>
+        </div>
+      </section>
+
+      <section className="panel">
+        <h2>¿Para qué vehículo?</h2>
+        <p className="suave">Todo es opcional. Déjalo vacío si la guía sirve para cualquier vehículo, o pon solo la marca o la carrocería.</p>
+        <div className="rejilla">
+          <Combo
+            etiqueta="Marca" valor={b.marca} opciones={marcas} placeholder="Todas las marcas" maxLength={60}
+            alCambiar={(marca) => cambiar(marca.trim() ? { marca } : { marca, modelo: "" })} mensajeVacio="No está en la lista. Puedes escribirla igual."
+          />
+          <Combo
+            etiqueta="Modelo" valor={b.modelo} opciones={modelos} placeholder={b.marca.trim() ? "Todos los modelos" : "Elige antes la marca"} maxLength={80}
+            alCambiar={(modelo) => cambiar({ modelo })} mensajeVacio={b.marca.trim() ? "No está en la lista. Puedes escribirlo igual." : "Elige antes la marca."}
+          />
+          <label className="campo"><span>Desde el año</span><input value={b.anio_desde} onChange={(e) => cambiar({ anio_desde: e.target.value })} inputMode="numeric" maxLength={4} placeholder="Ej.: 2011" /></label>
+          <label className="campo"><span>Hasta el año</span><input value={b.anio_hasta} onChange={(e) => cambiar({ anio_hasta: e.target.value })} inputMode="numeric" maxLength={4} placeholder="Ej.: 2020" /></label>
+          <Combo etiqueta="Carrocería" estricto valor={b.tipo} opciones={OPCIONES_TIPO} alCambiar={(t) => cambiar({ tipo: t as TipoVehiculo | "" })} />
+          <label className="campo"><span>Motor</span><input value={b.motor} onChange={(e) => cambiar({ motor: e.target.value })} maxLength={60} placeholder="Ej.: 1.6 diésel" /></label>
+        </div>
+        <p className="nota">Servirá para: <strong>{conVehiculo ? paraQuien(guiaDeBorradorParcial(b)) : "Todos los vehículos"}</strong></p>
+      </section>
+
+      <section className="panel">
+        <h2>Pasos</h2>
+        <p className="suave">Un paso por línea. Si una línea empieza con «Ojo:», se destaca como aviso. Puedes dictarlos: cada oración queda como un paso.</p>
+        <textarea
+          className="pasos-editor" rows={Math.min(18, Math.max(6, b.pasos.split("\n").length + 1))} value={b.pasos} maxLength={MAX_PASOS}
+          onChange={(e) => cambiar({ pasos: e.target.value })}
+          placeholder={"Ej.:\nSoltar el borne negativo de la batería.\nSacar las ruedas delanteras.\nOjo: el perno de la horquilla se corta fácil."}
+          aria-label="Pasos, uno por línea"
+        />
+        <Dictar largo etiqueta="Dictar pasos" alTexto={(t) => setB((x) => ({ ...x, pasos: agregarPasos(x.pasos, pasosDictados(t)) }))} />
+      </section>
+
+      <section className="panel">
+        <h2>Datos para tener a mano</h2>
+        <p className="suave">Torques, capacidades, medidas o códigos. Por ejemplo: «Pernos de culata» y «25 Nm + 90° + 90°».</p>
+        <datalist id="nombres-dato">{NOMBRES_DATO.map((n) => <option key={n} value={n} />)}</datalist>
+        {b.datos.map((d, i) => (
+          <div key={i} className="dato-fila">
+            <label className="campo"><span>Nombre</span><input list="nombres-dato" value={d.nombre} maxLength={60} onChange={(e) => cambiarDato(i, { nombre: e.target.value })} placeholder="Ej.: Aceite" /></label>
+            <label className="campo"><span>Valor</span><input value={d.valor} maxLength={200} onChange={(e) => cambiarDato(i, { valor: e.target.value })} placeholder="Ej.: 4,2 L 5W-30" /></label>
+            <button type="button" className="boton texto" aria-label={`Quitar el dato ${d.nombre || i + 1}`} onClick={() => cambiar({ datos: b.datos.filter((_, j) => j !== i) })}><X size={22} /></button>
+          </div>
+        ))}
+        {b.datos.length < MAX_DATOS && (
+          <button type="button" className="boton claro" onClick={() => cambiar({ datos: [...b.datos, { nombre: "", valor: "" }] })}><Plus size={20} /> Agregar un dato</button>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="rejilla">
+          <label className="campo"><span>Repuestos (opcional)</span><textarea rows={2} value={b.repuestos} maxLength={2000} onChange={(e) => cambiar({ repuestos: e.target.value })} placeholder="Ej.: Kit de embrague, retén de cigüeñal" /></label>
+          <label className="campo"><span>Herramientas (opcional)</span><textarea rows={2} value={b.herramientas} maxLength={2000} onChange={(e) => cambiar({ herramientas: e.target.value })} placeholder="Ej.: Gata de caja, centrador" /></label>
+        </div>
+      </section>
+
+      <section className="panel">
+        <h2>Fotos ({b.fotos.length})</h2>
+        <p className="suave">Cómo va armado, dónde está la pieza o las marcas de distribución.</p>
+        {b.fotos.length < MAX_FOTOS_GUIA && (
+          <div className="fila-botones">
+            <BotonesFoto
+              multiple ocupado={subiendo} textoOcupado="Subiendo…"
+              alElegir={async (archivos) => {
+                setSubiendo(true);
+                for (const a of archivos) {
+                  const ruta = await subirFotoGuia(a);
+                  if (!ruta) continue;
+                  subidas.current.push(ruta);
+                  setB((x) => (x.fotos.length < MAX_FOTOS_GUIA ? { ...x, fotos: [...x.fotos, ruta] } : x));
+                }
+                setSubiendo(false);
+              }}
+            />
+          </div>
+        )}
+        {b.fotos.length > 0 && (
+          <div className="fotos">{b.fotos.map((r, i) => <FotoGuia key={r} ruta={r} numero={i + 1} alQuitar={() => cambiar({ fotos: b.fotos.filter((x) => x !== r) })} />)}</div>
+        )}
+      </section>
+
+      {error && <p className="alerta" role="alert">{error}</p>}
+      <div className="fila-botones barra-guardar">
+        <button type="submit" className="boton grande" disabled={guardando || subiendo}>{guardando ? "Guardando…" : "Guardar guía"}</button>
+        <button type="button" className="boton claro grande" onClick={() => alTerminar(null)}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+/** Para el resumen de «Servirá para», aunque falten datos. */
+function guiaDeBorradorParcial(b: Borrador) {
+  return {
+    marca: b.marca.trim() || null, modelo: b.marca.trim() ? b.modelo.trim() || null : null,
+    anio_desde: leerAnio(b.anio_desde), anio_hasta: leerAnio(b.anio_hasta), tipo: b.tipo || null, motor: b.motor.trim() || null,
+  };
+}
+
+/** Pregunta antes de borrar. */
+export async function confirmarBorrarGuia(g: Guia): Promise<boolean> {
+  if (!window.confirm(`¿Eliminar la guía «${g.titulo}»${g.fotos.length ? " con sus fotos" : ""}? No se puede recuperar.`)) return false;
+  return borrarGuia(g.id);
+}

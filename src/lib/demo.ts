@@ -1,13 +1,13 @@
 import {
   PERFIL_INICIAL,
-  type Datos, type EstadoOrden, type EstadoTrabajo, type TipoVehiculo, type Vehiculo,
+  type Datos, type EstadoOrden, type EstadoTrabajo, type Guia, type TipoVehiculo, type Vehiculo,
 } from "./tipos";
 
 /** Datos ficticios para probar la app sin base de datos. */
 export function datosDemo(): Datos {
   const datos: Datos = {
     perfil: { ...PERFIL_INICIAL },
-    clientes: [], vehiculos: [], ordenes: [], trabajos: [], eventos: [], fotos: [], pagos: [], gastos: [], citas: [],
+    clientes: [], vehiculos: [], ordenes: [], trabajos: [], eventos: [], fotos: [], pagos: [], gastos: [], citas: [], guias: guiasDemo(),
   };
   const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000).toISOString();
 
@@ -85,4 +85,46 @@ export function datosDemo(): Datos {
   cita(2, el(1, 16, 30), 2, "Cliente de ejemplo Dos", "", "Revisión de frenos", null);
   cita(3, el(2, 12), null, "Cliente de ejemplo Siete", "Chevrolet Sail", "Cambio de embrague", "no_viene");
   return datos;
+}
+
+/** Guías de ejemplo: una general, una de un modelo y una de una carrocería. */
+function guiasDemo(): Guia[] {
+  const creado_en = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const base = { categoria: null, marca: null, modelo: null, anio_desde: null, anio_hasta: null, tipo: null, motor: null, datos: [], repuestos: null, herramientas: null, tiempo_min: null, fotos: [], fijada: false, creado_en, editado_en: null };
+  return [
+    {
+      ...base, id: "demo-g1", titulo: "Purga de frenos", categoria: "frenos", fijada: true, tiempo_min: 40,
+      pasos: [
+        "Revisar el nivel del depósito y completar con líquido nuevo.",
+        "Empezar por la rueda más lejana al depósito: trasera derecha, trasera izquierda, delantera derecha y delantera izquierda.",
+        "Poner una manguera en el purgador, con la otra punta dentro de una botella con líquido.",
+        "Pisar el pedal varias veces y mantenerlo abajo. Abrir el purgador, cerrar y soltar el pedal.",
+        "Repetir hasta que salga líquido limpio y sin burbujas.",
+        "Ojo: no dejar que el depósito se vacíe, porque entra aire otra vez.",
+        "Probar el pedal con el motor encendido antes de entregar.",
+      ].join("\n"),
+      datos: [{ nombre: "Líquido", valor: "El que indica la tapa del depósito (DOT 3 o DOT 4)" }],
+      herramientas: "Llave de purgador, manguera transparente, botella.",
+    },
+    {
+      ...base, id: "demo-g2", titulo: "Revisión de recalentamiento (ejemplo)", categoria: "refrigeracion", marca: "Kia", modelo: "Morning", anio_desde: 2011, anio_hasta: 2020, tiempo_min: 60,
+      pasos: [
+        "Con el motor frío, revisar el nivel del refrigerante y buscar fugas.",
+        "Encender y esperar que llegue a temperatura: el electroventilador debe partir.",
+        "Si no parte, revisar el fusible, el relé y el sensor de temperatura.",
+        "Revisar que la manguera superior se caliente: si no, puede ser el termostato.",
+        "Ojo: nunca abrir la tapa del radiador con el motor caliente.",
+      ].join("\n"),
+      datos: [{ nombre: "Dato de ejemplo", valor: "Anota aquí la capacidad y el refrigerante que usas" }],
+    },
+    {
+      ...base, id: "demo-g3", titulo: "Cuando no parte en frío (diésel)", categoria: "inyeccion", tipo: "camion",
+      pasos: [
+        "Medir la batería: con menos de 12,4 V, cargarla primero.",
+        "Revisar que funcionen las bujías de precalentamiento.",
+        "Purgar el filtro de combustible y revisar si tiene agua.",
+        "Revisar si entra aire por las mangueras de combustible.",
+      ].join("\n"),
+    },
+  ];
 }

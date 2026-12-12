@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CarFront, CircleHelp, ClipboardList, History, House, Menu, Mic, Settings, Tag, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BookOpenText, CalendarClock, CarFront, CircleHelp, ClipboardList, History, House, Menu, Mic, Settings, Tag, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -37,6 +37,7 @@ const FRECUENTES: Seccion[] = [
   { ruta: "/cobros", nombre: "Cobros y gastos", ayuda: "Lo que entra, lo que sale, lo que te queda y lo que te deben", Icono: Wallet, tono: "verde" },
   { ruta: "/precios", nombre: "Precios", ayuda: "Cuánto has cobrado por cada trabajo", Icono: Tag, tono: "ambar" },
   { ruta: "/clientes", nombre: "Clientes", ayuda: "Nombres, teléfonos y sus vehículos", Icono: Users },
+  { ruta: "/guias", nombre: "Guías", ayuda: "Tus apuntes de cómo hacer cada reparación", Icono: BookOpenText, tono: "violeta" },
 ];
 /** Siempre dentro de «Más». */
 const RESTO: Seccion[] = [
