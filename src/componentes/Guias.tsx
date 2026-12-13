@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenText, ChevronRight, Clock, Copy, MessageCircle, Package, Pencil, Pin, PinOff, Plus, Square, Trash2, TriangleAlert, Volume2, Wrench, X } from "lucide-react";
+import { BookOpenText, Check, ChevronRight, Clock, Copy, MessageCircle, Package, Pencil, Pin, PinOff, Plus, Square, Trash2, TriangleAlert, Volume2, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -227,7 +227,10 @@ export function borradorDe(g: Guia): Borrador {
   };
 }
 
-const textoONull = (t: string, max: number) => t.trim().slice(0, max) || null;
+const SIN_VEHICULO: Partial<Borrador> = { marca: "", modelo: "", anio_desde: "", anio_hasta: "", tipo: "", motor: "" };
+const tieneVehiculo = (b: Borrador) => Boolean(b.marca.trim() || b.modelo.trim() || b.tipo || b.anio_desde.trim() || b.anio_hasta.trim() || b.motor.trim());
+
+const textoONull =(t: string, max: number) => t.trim().slice(0, max) || null;
 
 /** Lo que se guarda. Devuelve un error para mostrar si falta algo. */
 export function guiaDeBorrador(b: Borrador): GuiaNueva | string {
@@ -304,7 +307,20 @@ export function EditorGuia({ guia, inicial, alTerminar }: {
     if (!guardada.current && subidas.current.length) soltarFotosGuia(subidas.current);
   }, []);
 
-  const conVehiculo = Boolean(b.marca.trim() || b.modelo.trim() || b.tipo || b.anio_desde || b.anio_hasta || b.motor.trim());
+  const conVehiculo = tieneVehiculo(b);
+  // Empieza en «Todos los vehículos», salvo que la guía ya tenga uno o se abra desde la ficha de un vehículo.
+  const [paraUno, setParaUno] = useState(() => tieneVehiculo(b));
+  // Si se vuelve a «Todos», lo escrito se recuerda por si se arrepiente.
+  const vehiculoEscrito = useRef<Partial<Borrador>>({});
+  const elegirVehiculo = (uno: boolean) => {
+    if (uno === paraUno) return;
+    if (uno) cambiar(vehiculoEscrito.current);
+    else {
+      vehiculoEscrito.current = { marca: b.marca, modelo: b.modelo, anio_desde: b.anio_desde, anio_hasta: b.anio_hasta, tipo: b.tipo, motor: b.motor };
+      cambiar(SIN_VEHICULO);
+    }
+    setParaUno(uno);
+  };
   const cambiarDato = (i: number, c: Partial<DatoGuia>) => cambiar({ datos: b.datos.map((d, j) => (j === i ? { ...d, ...c } : d)) });
 
   async function guardar() {
@@ -348,8 +364,14 @@ export function EditorGuia({ guia, inicial, alTerminar }: {
       </section>
 
       <section className="panel">
-        <h2>¿Para qué vehículo?</h2>
-        <p className="suave">Todo es opcional. Déjalo vacío si la guía sirve para cualquier vehículo, o pon solo la marca o la carrocería.</p>
+        <h2>¿Para qué vehículo? <span className="suave">(opcional)</span></h2>
+        <div className="elegir-dos" role="group" aria-label="Para qué vehículo">
+          <button type="button" aria-pressed={!paraUno} onClick={() => elegirVehiculo(false)}>{!paraUno && <Check size={20} aria-hidden="true" />} Todos los vehículos</button>
+          <button type="button" aria-pressed={paraUno} onClick={() => elegirVehiculo(true)}>{paraUno && <Check size={20} aria-hidden="true" />} Uno en particular</button>
+        </div>
+        {!paraUno && <p className="suave">No hace falta poner marca ni modelo. Si después quieres, toca «Uno en particular».</p>}
+        {paraUno && <>
+        <p className="suave">Llena solo lo que sepas: puede ser solo la marca, solo la carrocería o el modelo con sus años.</p>
         <div className="rejilla">
           <Combo
             etiqueta="Marca" valor={b.marca} opciones={marcas} placeholder="Todas las marcas" maxLength={60}
@@ -364,7 +386,8 @@ export function EditorGuia({ guia, inicial, alTerminar }: {
           <Combo etiqueta="Carrocería" estricto valor={b.tipo} opciones={OPCIONES_TIPO} alCambiar={(t) => cambiar({ tipo: t as TipoVehiculo | "" })} />
           <label className="campo"><span>Motor</span><input value={b.motor} onChange={(e) => cambiar({ motor: e.target.value })} maxLength={60} placeholder="Ej.: 1.6 diésel" /></label>
         </div>
-        <p className="nota">Servirá para: <strong>{conVehiculo ? paraQuien(guiaDeBorradorParcial(b)) : "Todos los vehículos"}</strong></p>
+        <p className="nota">Servirá para: <strong>{conVehiculo ? paraQuien(guiaDeBorradorParcial(b)) : "Todos los vehículos, hasta que elijas algo"}</strong></p>
+        </>}
       </section>
 
       <section className="panel">

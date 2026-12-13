@@ -157,7 +157,7 @@ export default function Pagina() {
       <section className="panel ayuda">
         <h2>Guías de reparación</h2>
         <ol className="pasos-ayuda">
-          <li><div><strong>Abre «Guías» y toca «Nueva guía».</strong><p>Escribe qué trabajo es. La marca, el modelo, los años y la carrocería son opcionales: si los dejas vacíos, la guía sirve para todos los vehículos.</p></div></li>
+          <li><div><strong>Abre «Guías» y toca «Nueva guía».</strong><p>Escribe qué trabajo es. El vehículo es opcional: viene marcado «Todos los vehículos». Solo si la guía es para una marca, un modelo o una carrocería, toca «Uno en particular».</p></div></li>
           <li><div><strong>Escribe o dicta los pasos.</strong><p>Un paso por línea. Al dictar, cada oración queda como un paso. Si una línea empieza con «Ojo:», se destaca como aviso.</p></div></li>
           <li><div><strong>Agrega datos y fotos.</strong><p>Torques, capacidades, medidas, repuestos, herramientas y el tiempo que toma. Las fotos sirven para recordar cómo va armado.</p></div></li>
         </ol>
