@@ -1,3 +1,4 @@
+import { sitioDe, VALOR_TECNICO } from "./fuentes";
 import { normalizar } from "./texto";
 import { NOMBRE_CATEGORIA_GUIA, NOMBRE_TIPO, type CategoriaGuia, type DatoGuia, type Guia, type Vehiculo } from "./tipos";
 
@@ -180,6 +181,8 @@ const aparece = (raiz: string, palabras: string[]) => palabras.some((p) => p.sta
 export interface RespuestaGuia {
   respuesta: string;
   ruta: string;
+  /** Si el dato se guardó desde internet, su página. */
+  fuente?: string;
 }
 
 const MAX_PASOS_HABLADOS = 12;
@@ -222,8 +225,12 @@ export function responderConGuias(texto: string, guias: Guia[], vehiculo: Pick<V
   if (pideDato) {
     // «Torque» dice qué dato se pide; «pinza» dice de qué. Lo segundo tiene que calzar.
     const sujeto = claves.filter((c) => !TIPO_DATO.test(c));
+    const anio = Number(norma.match(/\b(19[5-9]\d|20\d\d)\b/)?.[1]) || null;
     let mejor: { g: Guia; d: DatoGuia; puntos: number } | null = null;
     for (const g of candidatas) {
+      // El dato de un vehículo sirve solo para ese vehículo: abierto en pantalla o nombrado en la pregunta.
+      if (!esGeneral(g) && !delVehiculo.has(g.id) && !nombraA(claves, g)) continue;
+      if (anio && ((g.anio_desde && anio < g.anio_desde) || (g.anio_hasta && anio > g.anio_hasta))) continue;
       const deGuia = [...palabrasDe(g.titulo), ...palabrasDe(g.marca), ...palabrasDe(g.modelo), ...palabrasDe(g.motor)];
       for (const d of g.datos) {
         const nombre = palabrasDe(d.nombre);
@@ -238,7 +245,9 @@ export function responderConGuias(texto: string, guias: Guia[], vehiculo: Pick<V
     }
     if (mejor) {
       const { g, d } = mejor;
-      return { respuesta: `${d.nombre}: ${d.valor}. Según tu guía «${g.titulo}»${esGeneral(g) ? "" : `, para ${paraQuien(g)}`}.`, ruta: `/guias?id=${g.id}` };
+      const donde = g.categoria === "datos" ? `tu ficha «${g.titulo}»` : `tu guía «${g.titulo}»${esGeneral(g) ? "" : `, para ${paraQuien(g)}`}`;
+      const sitio = d.fuente ? sitioSeguro(d.fuente) : "";
+      return { respuesta: `${d.nombre}: ${d.valor}. Según ${donde}.${sitio ? ` Lo guardaste de ${sitio}.` : ""}`, ruta: `/guias?id=${g.id}`, ...(d.fuente ? { fuente: d.fuente } : {}) };
     }
     if (!explicita && !comoSeHace) return null;
   }
@@ -268,3 +277,103 @@ export function responderConGuias(texto: string, guias: Guia[], vehiculo: Pick<V
   }
   return { respuesta: pasosHablados(primera.g), ruta: `/guias?id=${primera.g.id}` };
 }
+
+export const sitioSeguro = (url: string) => {
+  try {
+    return sitioDe(url);
+  } catch {
+    return "";
+  }
+};
+
+/** Se nombra el modelo de la guía (o la marca, si no tiene modelo). */
+function nombraA(claves: string[], g: Pick<Guia, "marca" | "modelo">): boolean {
+  const nombres = palabrasDe(g.modelo || g.marca).filter((p) => p.length >= 2);
+  return nombres.length > 0 && nombres.every((n) => claves.some((c) => n.startsWith(c) || c.startsWith(n)) || /^\d+$/.test(n));
+}
+
+// --- Datos confirmados desde internet ---
+
+export interface DatoNuevo {
+  marca: string;
+  modelo: string;
+  anio: number | null;
+  nombre: string;
+  valor: string;
+  /** La página de donde salió. */
+  fuente: string;
+}
+
+export const MAX_DATOS_FICHA = 40;
+
+export const tituloFicha = (d: Pick<DatoNuevo, "marca" | "modelo" | "anio">) =>
+  `Datos técnicos: ${[d.marca.trim(), d.modelo.trim(), d.anio].filter(Boolean).join(" ")}`;
+
+/**
+ * Agrega el dato a la ficha de ese vehículo, o crea la ficha. Un dato con el mismo nombre se reemplaza.
+ * Devuelve null si la ficha ya está llena.
+ */
+export function agregarDato(guias: Guia[], d: DatoNuevo): { id?: string; guia: Omit<Guia, "id" | "creado_en" | "editado_en"> } | null {
+  const igual = (a: string | null, b: string) => normalizar(a ?? "").trim() === normalizar(b).trim();
+  const dato: DatoGuia = { nombre: d.nombre.trim().slice(0, 60) || "Dato", valor: d.valor.trim().slice(0, 200), fuente: d.fuente };
+  const ficha = guias.find((g) => g.categoria === "datos" && igual(g.marca, d.marca) && igual(g.modelo, d.modelo) && g.anio_desde === d.anio && g.anio_hasta === d.anio);
+  if (ficha) {
+    const { id, creado_en: _c, editado_en: _e, ...resto } = ficha;
+    const i = ficha.datos.findIndex((x) => igual(x.nombre, dato.nombre));
+    if (i < 0 && ficha.datos.length >= MAX_DATOS_FICHA) return null;
+    const datos = i >= 0 ? ficha.datos.map((x, j) => (j === i ? dato : x)) : [...ficha.datos, dato];
+    return { id, guia: { ...resto, datos } };
+  }
+  return {
+    guia: {
+      titulo: tituloFicha(d).slice(0, 160), categoria: "datos", marca: d.marca.trim().slice(0, 60), modelo: d.modelo.trim().slice(0, 80) || null,
+      anio_desde: d.anio, anio_hasta: d.anio, tipo: null, motor: null, pasos: "", datos: [dato], repuestos: null, herramientas: null,
+      tiempo_min: null, fotos: [], archivos: [], fijada: false,
+    },
+  };
+}
+
+/** Lo que se pidió, como nombre del dato: «¿Cuál es el torque de la culata del Hilux 2021?» → «Torque de la culata». */
+export function nombreDeDato(pregunta: string, vehiculo: { marca?: string | null; modelo?: string | null; anio?: number | null } | null): string {
+  const sacar = new Set([...palabrasDe(vehiculo?.marca), ...palabrasDe(vehiculo?.modelo), String(vehiculo?.anio ?? "")].filter(Boolean));
+  let t = pregunta
+    .replace(/[¿?¡!.,;:"«»]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:oye|mira|dime|sabes|me dices)\s+/i, "")
+    .replace(/^(?:cu[aá]l(?:es)?\s+(?:es|son|era)|cu[aá]nt[oa]s?(?:\s+(?:es|lleva|llevan|va|van|tiene|son))?|a\s+cu[aá]nto\s+(?:va|van|se\s+aprieta|se\s+aprietan)|qu[eé](?:\s+(?:es|son))?)\s+/i, "")
+    .replace(/^(?:el|la|los|las)\s+/i, "")
+    // «aceite lleva la caja» → «aceite de la caja».
+    .replace(/\s+(?:lleva|llevan|usa|usan|ocupa|ocupan|tiene|tienen)\s+(?:(el)|(la|los|las))\s+/i, (_, el, otro) => (el ? " del " : ` de ${otro} `));
+  const palabras = t.split(" ").filter((p) => !sacar.has(normalizar(p)) && !/^(?:19|20)\d\d$/.test(p));
+  // Lo que queda colgando al final: «del», «de la», «para el auto».
+  while (palabras.length > 1 && /^(?:de|del|la|el|los|las|para|en|un|una|auto|camioneta|camion|vehiculo|este|esta)$/.test(normalizar(palabras[palabras.length - 1]))) palabras.pop();
+  t = palabras.join(" ");
+  return (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 60);
+}
+
+/** El valor que dio la respuesta: desde la primera medida hasta el fin de la frase, como «105 Nm» o «85 Nm y luego 90°». */
+export function valorDeRespuesta(respuesta: string): string {
+  const frases = respuesta.split(/(?<=[.!?])\s+/);
+  const frase = frases.find((f) => VALOR_TECNICO.test(normalizar(f)));
+  if (!frase) return "";
+  // normalizar no cambia el largo del texto: las posiciones sirven en la frase original.
+  const global = new RegExp(VALOR_TECNICO.source, "g");
+  const valores = [...normalizar(frase).matchAll(global)];
+  const desde = frase.slice(valores[0].index).replace(/[.!?]+$/, "").trim();
+  if (desde.length <= 80) return desde;
+  return valores.slice(0, 4).map((m) => frase.slice(m.index, m.index + m[0].length)).join(", ").slice(0, 200);
+}
+
+/** Las palabras de un nombre aparecen completas y seguidas en el texto. */
+const nombrado = (texto: string, nombre: string) => {
+  const n = normalizar(nombre).replace(/[^a-z0-9ñ]+/g, " ").trim();
+  return n.length >= 2 && ` ${normalizar(texto).replace(/[^a-z0-9ñ]+/g, " ")} `.includes(` ${n} `);
+};
+
+/** De una lista de marcas o modelos, el nombrado en el texto. Si calzan varios, el más largo: «Grand Vitara» antes que «Vitara». */
+export function nombradoEn(texto: string, nombres: string[]): string | null {
+  return nombres.filter((n) => nombrado(texto, n)).sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+export const anioEn = (texto: string) => Number(normalizar(texto).match(/\b(19[5-9]\d|20\d\d)\b/)?.[1]) || null;

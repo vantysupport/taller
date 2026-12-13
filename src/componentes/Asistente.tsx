@@ -2,7 +2,7 @@
 
 import { Check, LoaderCircle, Mic, Plus, Send, Sparkles, Square, Volume2, VolumeX, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Accion, Contexto, RespuestaAsistente } from "@/lib/acciones";
 import { apoyoListo, consultarApoyo, entenderConIA, mirarFotoConIA, motivoSinApoyo, preguntarConIA, useApoyo } from "@/lib/apoyo";
 import { escuchar, FallaEscucha, puedeEscuchar, SIN_VOZ, type FaseEscucha } from "@/lib/escuchar";
@@ -17,9 +17,10 @@ import { convertir, convieneIA, respuestaSegura } from "@/lib/ia";
 import { esReporte } from "@/lib/avance";
 import { AVISO_INICIAL, leerCita, leerNombre, pideCambiarCita, pideCita, respondeCitas, resumenCita, textoAviso } from "@/lib/citas";
 import { aFecha, leerCuando, textoCuando } from "@/lib/cuando";
-import { leerComparacion, limpiarPregunta, pideInformacion, preguntaDeAfuera, sitioDe, type Fuente } from "@/lib/fuentes";
+import { leerComparacion, limpiarPregunta, pideInformacion, preguntaDeAfuera, sitioDe, VALOR_TECNICO, type Fuente } from "@/lib/fuentes";
 import { detectarGasto, type GastoDudoso } from "@/lib/gastos";
-import { responderConGuias } from "@/lib/guias";
+import { nombreDeDato, responderConGuias, valorDeRespuesta } from "@/lib/guias";
+import { GuardarDato, type PropuestaDato } from "./GuardarDato";
 import { codigosPedidos, explicarCodigo, respuestaCodigo } from "@/lib/codigos";
 import { destinoDe, vehiculoNombrado } from "@/lib/destino";
 import { esPregunta, hablaDeUnVehiculo, interpretar, pideIngreso } from "@/lib/interprete";
@@ -52,6 +53,8 @@ interface Mensaje {
   texto: string;
   ia?: boolean;
   origen?: Origen;
+  /** Un dato técnico de internet que se puede guardar. */
+  dato?: PropuestaDato;
 }
 
 /** De dónde salió la respuesta. Con una lista vacía, la IA respondió sin buscar. */
@@ -187,17 +190,17 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
     lista.current?.scrollTo({ top: lista.current.scrollHeight });
   }, [mensajes, parcial, fase, propuesta, rapidas]);
 
-  const decir = useCallback((t: string, mio: boolean, ia = false, origen?: Origen) => {
+  const decir = useCallback((t: string, mio: boolean, ia = false, origen?: Origen, dato?: PropuestaDato) => {
     const id = ++contador.current;
-    setMensajes((m) => [...m.slice(-40), { id, mio, texto: t, ia, origen }]);
+    setMensajes((m) => [...m.slice(-40), { id, mio, texto: t, ia, origen, dato }]);
   }, []);
 
   /** Escribe la respuesta y la lee. Si se espera, termina cuando deja de sonar. */
   const responder = useCallback(
-    async (t: string, signal: AbortSignal, { ia = false, esperar = false, origen }: { ia?: boolean; esperar?: boolean; origen?: Origen } = {}) => {
+    async (t: string, signal: AbortSignal, { ia = false, esperar = false, origen, dato }: { ia?: boolean; esperar?: boolean; origen?: Origen; dato?: PropuestaDato } = {}) => {
       if (signal.aborted) return;
       adelantada.current = null;
-      decir(t, false, ia, origen);
+      decir(t, false, ia, origen, dato);
       if (!vozActiva.current) return;
       const habla = hablar(t);
       const revisar = habla.fin.then((fin) => {
@@ -858,7 +861,12 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
         const r = await preguntarConIA(pregunta, signal);
         if (signal.aborted) return;
         const texto = respuestaSegura(r.respuesta, dictado, r.fuentes.length > 0);
-        await responder(texto || "No encontré una respuesta clara. Prueba con más detalles.", signal, { ia: true, origen: r.fuentes });
+        // Un torque o una capacidad con su fuente se puede guardar en la ficha del vehículo, después de revisarlo.
+        const tecnico = r.fuentes.length > 0 && !!texto && VALOR_TECNICO.test(normalizar(texto)) && !/\b(?:cuesta|cuestan|precio|precios|cobra|cobran|vale|valen)\b/.test(normalizar(pedida));
+        const dato: PropuestaDato | undefined = tecnico
+          ? { pregunta: pedida, nombre: nombreDeDato(pedida, v ?? null), valor: valorDeRespuesta(texto), marca: v?.marca ?? "", modelo: v?.modelo ?? "", anio: v?.anio ? String(v.anio) : "", fuentes: r.fuentes }
+          : undefined;
+        await responder(texto || "No encontré una respuesta clara. Prueba con más detalles.", signal, { ia: true, origen: r.fuentes, dato });
       } catch (e) {
         if (!signal.aborted) await responder(`${motivoSinApoyo(e)} No pude responder eso. Inténtalo en unos minutos.`, signal);
       }
@@ -892,7 +900,7 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
       const deGuia = responderConGuias(limpio, estado.guias, estado.vehiculos.find((v) => v.id === abierta?.vehiculo_id) ?? null);
       if (deGuia) {
         router.push(deGuia.ruta);
-        return responder(deGuia.respuesta, signal, { origen: "taller" });
+        return responder(deGuia.respuesta, signal, { origen: deGuia.fuente ? [{ titulo: "Dato guardado en tu ficha", url: deGuia.fuente }] : "taller" });
       }
       let contexto = contextoPara(window.location.pathname, ordenId);
       const comparar = leerComparacion(limpio);
@@ -1125,7 +1133,8 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
           </div>
         )}
         {mensajes.map((m, i) => (
-          <p key={m.id} className={`burbuja ${m.mio ? "mia" : i === mensajes.length - 1 ? "ultima" : ""}`}>
+          <Fragment key={m.id}>
+          <p className={`burbuja ${m.mio ? "mia" : i === mensajes.length - 1 ? "ultima" : ""}`}>
             {m.ia && <strong className="sello-ia"><Sparkles size={14} aria-hidden="true" /> IA</strong>}{m.texto}
             {m.origen === "taller" && <span className="origen">Fuente: datos de tu taller</span>}
             {Array.isArray(m.origen) && m.origen.length === 0 && <span className="origen">Sin fuentes: no se buscó en internet</span>}
@@ -1136,6 +1145,8 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
               </span>
             )}
           </p>
+          {m.dato && <GuardarDato propuesta={m.dato} />}
+          </Fragment>
         ))}
         {parcial && <p className="burbuja mia parcial">{parcial}</p>}
         {ocupado && <p className="burbuja parcial">{TEXTO_FASE[fase]}</p>}

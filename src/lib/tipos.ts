@@ -251,7 +251,7 @@ export interface Adjunto {
 }
 
 export const CATEGORIAS_GUIA = [
-  "mantencion", "motor", "inyeccion", "refrigeracion", "transmision", "frenos", "suspension", "direccion", "electricidad", "aire", "carroceria", "otro",
+  "mantencion", "motor", "inyeccion", "refrigeracion", "transmision", "frenos", "suspension", "direccion", "electricidad", "aire", "carroceria", "datos", "otro",
 ] as const;
 export type CategoriaGuia = (typeof CATEGORIAS_GUIA)[number];
 export const NOMBRE_CATEGORIA_GUIA: Record<CategoriaGuia, string> = {
@@ -266,6 +266,7 @@ export const NOMBRE_CATEGORIA_GUIA: Record<CategoriaGuia, string> = {
   electricidad: "Electricidad",
   aire: "Aire acondicionado",
   carroceria: "Carrocería",
+  datos: "Datos técnicos",
   otro: "Otro",
 };
 
@@ -273,6 +274,8 @@ export const NOMBRE_CATEGORIA_GUIA: Record<CategoriaGuia, string> = {
 export interface DatoGuia {
   nombre: string;
   valor: string;
+  /** Dirección de la página de donde salió, si se guardó desde internet. */
+  fuente?: string;
 }
 
 /** Un manual o diagrama en PDF. */

@@ -321,6 +321,21 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .datos-guia > div { padding: 0.6rem 0.9rem; border-radius: 11px; background: var(--azul-claro); }
 .datos-guia dt { color: var(--suave); font-size: 0.92rem; font-weight: 700; }
 .datos-guia dd { margin: 0; font-size: 1.12rem; font-weight: 800; overflow-wrap: anywhere; }
+.datos-guia dd.dato-fuente { font-size: 0.9rem; font-weight: 600; }
+.guardar-dato { justify-self: start; margin: -0.2rem 0 0.4rem; }
+.guardar-dato-form { margin-bottom: 0.5rem; }
+.guardar-dato-form .guardar-titulo { margin: 0; }
+.guardar-vehiculo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 0.5rem; }
+.guardar-fuentes { display: grid; gap: 0.2rem; margin: 0; padding: 0.4rem 0.6rem; border: 1px solid var(--linea); border-radius: 11px; }
+.charla .guardar-dato-form { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.guardar-dato-form label.campo { display: grid; align-items: stretch; gap: 0.2rem; min-height: 0; }
+.guardar-dato-form label.campo input { width: 100%; min-width: 0; }
+.guardar-fuentes { min-width: 0; }
+.guardar-fuentes label { align-items: flex-start; }
+.guardar-fuentes label span { flex: 1; display: block; }
+.guardar-fuentes small { display: block; }
+.guardar-fuentes small { color: var(--suave); }
+.dato-guardado { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: -0.2rem 0 0.4rem; font-weight: 700; }
 .con-icono { display: flex; align-items: flex-start; gap: 0.6rem; margin: 0; }
 .con-icono svg { flex: none; color: var(--azul); }
 .pasos { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }

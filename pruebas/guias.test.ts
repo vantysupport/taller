@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BORRADOR_VACIO, guiaDeBorrador } from "../src/componentes/Guias";
 import {
-  agregarPasos, buscarGuias, esGeneral, guiasPara, lecturaDeGuia, leerAnio, marcasDeGuias, paraQuien, pasosDe, pasosDictados, responderConGuias, textoDeGuia, textoTiempo,
+  agregarDato, agregarPasos, buscarGuias, esGeneral, nombreDeDato, valorDeRespuesta, guiasPara, lecturaDeGuia, leerAnio, marcasDeGuias, paraQuien, pasosDe, pasosDictados, responderConGuias, textoDeGuia, textoTiempo,
 } from "../src/lib/guias";
 import type { Guia } from "../src/lib/tipos";
 
@@ -174,5 +174,75 @@ describe("el asistente responde con las guías", () => {
     for (const frase of ["¿Cómo va el embrague de la Hilux?", "¿Cuánto cobré por cambiar pastillas?", "cambiar pastillas delanteras", "¿Cómo está el Kia de Juan?", "¿Cómo cambio la correa de distribución?", "¿Cuál es el torque de la culata?"]) {
       expect(responderConGuias(frase, guias, null), frase).toBeNull();
     }
+  });
+});
+
+describe("datos de internet guardados con su fuente", () => {
+  const fuente = "https://www.ejemplo.cl/hilux-culata";
+  const nuevo = { marca: "Toyota", modelo: "Hilux", anio: 2021, nombre: "Torque pernos de culata", valor: "85 Nm + 90°", fuente };
+
+  it("crea la ficha del vehículo y después agrega o reemplaza", () => {
+    const r = agregarDato([], nuevo)!;
+    expect(r.id).toBeUndefined();
+    expect(r.guia).toMatchObject({ titulo: "Datos técnicos: Toyota Hilux 2021", categoria: "datos", marca: "Toyota", modelo: "Hilux", anio_desde: 2021, anio_hasta: 2021, datos: [{ nombre: "Torque pernos de culata", valor: "85 Nm + 90°", fuente }] });
+
+    const ficha = guia({ ...r.guia, id: "f1" });
+    const otro = agregarDato([ficha], { ...nuevo, marca: "TOYOTA", nombre: "Aceite de motor", valor: "5,5 L 0W-20" })!;
+    expect(otro.id).toBe("f1");
+    expect(otro.guia.datos.map((d) => d.nombre)).toEqual(["Torque pernos de culata", "Aceite de motor"]);
+
+    const corregido = agregarDato([ficha], { ...nuevo, nombre: "torque pernos de culata", valor: "88 Nm" })!;
+    expect(corregido.guia.datos).toEqual([{ nombre: "torque pernos de culata", valor: "88 Nm", fuente }]);
+
+    // Otro año es otra ficha.
+    expect(agregarDato([ficha], { ...nuevo, anio: 2015 })!.id).toBeUndefined();
+  });
+
+  it("no pasa de 40 datos", () => {
+    const llena = guia({ ...agregarDato([], nuevo)!.guia, id: "f1", datos: Array.from({ length: 40 }, (_, i) => ({ nombre: `Dato ${i}`, valor: "1 Nm" })) });
+    expect(agregarDato([llena], nuevo)).toBeNull();
+    expect(agregarDato([llena], { ...nuevo, nombre: "Dato 3" })?.id).toBe("f1");
+  });
+
+  it("propone el nombre y el valor desde la pregunta y la respuesta", () => {
+    const hilux = { marca: "Toyota", modelo: "Hilux", anio: 2021 };
+    expect(nombreDeDato("¿Cuál es el torque de la culata del Hilux 2021?", hilux)).toBe("Torque de la culata");
+    expect(nombreDeDato("cuánto aceite lleva la caja de la toyota hilux", hilux)).toBe("Aceite de la caja");
+    expect(nombreDeDato("¿a cuánto van los pernos de rueda?", null)).toBe("Pernos de rueda");
+    expect(nombreDeDato("qué aceite usa el motor del hilux", hilux)).toBe("Aceite del motor");
+    expect(valorDeRespuesta("Depende del motor. Los pernos de culata se aprietan a 85 Nm y luego 90°. Revisa el manual.")).toBe("85 Nm y luego 90°");
+    expect(valorDeRespuesta("No encontré el dato.")).toBe("");
+  });
+
+  it("el asistente responde con la ficha solo para ese modelo y año, y dice de dónde salió", () => {
+    const ficha = guia({ ...agregarDato([], nuevo)!.guia, id: "f1" });
+    expect(responderConGuias("¿cuál es el torque de culata del hilux 2021?", [ficha], null)).toEqual({
+      respuesta: "Torque pernos de culata: 85 Nm + 90°. Según tu ficha «Datos técnicos: Toyota Hilux 2021». Lo guardaste de ejemplo.cl.",
+      ruta: "/guias?id=f1",
+      fuente,
+    });
+    expect(responderConGuias("¿cuál es el torque de culata del corolla?", [ficha], null)).toBeNull();
+    expect(responderConGuias("¿cuál es el torque de culata del hilux 2015?", [ficha], null)).toBeNull();
+    expect(responderConGuias("¿cuál es el torque de culata?", [ficha], null)).toBeNull();
+    expect(responderConGuias("¿cuál es el torque de culata?", [ficha], { marca: "Toyota", modelo: "Hilux", anio: 2021, tipo: "pickup" })?.ruta).toBe("/guias?id=f1");
+  });
+
+  it("al editar la guía se conserva la fuente de cada dato", () => {
+    const b = { ...BORRADOR_VACIO, titulo: "Ficha", datos: [{ nombre: "Torque", valor: "85 Nm", fuente }, { nombre: "Aceite", valor: "5 L" }] };
+    const r = guiaDeBorrador(b);
+    expect(typeof r === "string" ? r : r.datos).toEqual([{ nombre: "Torque", valor: "85 Nm", fuente }, { nombre: "Aceite", valor: "5 L" }]);
+  });
+});
+
+describe("vehículo nombrado en la pregunta", () => {
+  it("marca, modelo más largo y año", async () => {
+    const { nombradoEn, anioEn } = await import("../src/lib/guias");
+    const q = "busca el torque de los pernos de rueda de la Toyota Hilux 2021";
+    expect(nombradoEn(q, ["KIA", "TOYOTA", "TOYO"])).toBe("TOYOTA");
+    expect(nombradoEn("aceite del grand vitara", ["VITARA", "GRAND VITARA"])).toBe("GRAND VITARA");
+    expect(nombradoEn("aceite del corolla", ["COROLLA CROSS", "HILUX"])).toBeNull();
+    expect(anioEn(q)).toBe(2021);
+    expect(valorDeRespuesta("El torque recomendado para los pernos de rueda de la Toyota Hilux 2021 es 105 Nm. Esta cifra proviene del manual.")).toBe("105 Nm");
+    expect(valorDeRespuesta("La capacidad es de 4,2 litros con filtro.")).toBe("4,2 litros con filtro");
   });
 });

@@ -166,6 +166,13 @@ export default function Pagina() {
       </section>
 
       <section className="panel ayuda">
+        <h2>Datos técnicos de internet</h2>
+        <p>Pregúntale al asistente un torque, una capacidad o una medida, por ejemplo «busca en internet el torque de los pernos de rueda de la Toyota Hilux 2021». Si la respuesta trae su fuente, aparece el botón «Guardar este dato».</p>
+        <p>Revisa el dato con la página de la fuente, corrige lo que haga falta y toca «Guardar dato». Queda en Guías, en la ficha «Datos técnicos» de ese vehículo, con el enlace a la página. La próxima vez que preguntes, el asistente te responde desde tu ficha, sin buscar en internet.</p>
+        <p className="nota">El dato se usa solo para ese modelo y año. Para cambiarlo o borrarlo, abre la ficha en Guías y toca «Editar».</p>
+      </section>
+
+      <section className="panel ayuda">
         <h2>Códigos de falla</h2>
         <p>Abre «Códigos de falla» y escribe o dicta el código del escáner, por ejemplo P0301. Verás qué significa, las causas más comunes, qué revisar en orden y tus guías relacionadas. También puedes preguntarle al asistente: «¿qué significa P0420?».</p>
         <p className="nota">Los códigos genéricos (P0…, P2…, U0…) significan lo mismo en todas las marcas. Los que empiezan con P1 los define cada fabricante. Es una orientación para empezar a revisar: confirma siempre con el escáner y las mediciones.</p>

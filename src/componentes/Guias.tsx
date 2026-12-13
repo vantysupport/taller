@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   agregarPasos, esGeneral, guiasPara, leerAnio, lecturaDeGuia, MAX_DATOS, MAX_FOTOS_GUIA, MAX_PASOS, paraQuien, pasosDe, pasosDictados, textoDeGuia, textoTiempo,
+  sitioSeguro,
 } from "@/lib/guias";
 import { cargarIndice, cargarMarca } from "@/lib/sii";
 import { actualizar, borrarGuia, guardarGuia, MAX_PDF_MB, soltarFotosGuia, subirFotoGuia, subirPdfGuia, useTaller, type GuiaNueva } from "@/lib/store";
@@ -151,7 +152,7 @@ export function VerGuia({ guia: g, alEditar, alCopiar, alBorrar }: { guia: Guia;
       {g.datos.length > 0 && (
         <section className="panel">
           <h2>Datos</h2>
-          <dl className="datos-guia">{g.datos.map((d, i) => <div key={i}><dt>{d.nombre}</dt><dd>{d.valor}</dd></div>)}</dl>
+          <dl className="datos-guia">{g.datos.map((d, i) => <div key={i}><dt>{d.nombre}</dt><dd>{d.valor}</dd>{d.fuente && <dd className="dato-fuente"><a href={d.fuente} target="_blank" rel="noopener noreferrer nofollow">Fuente: {sitioSeguro(d.fuente) || "página"}</a></dd>}</div>)}</dl>
         </section>
       )}
 
@@ -276,9 +277,9 @@ export function guiaDeBorrador(b: Borrador): GuiaNueva | string {
     motor: textoONull(b.motor, 60),
     pasos: b.pasos.split(/\r?\n/).map((l) => l.trimEnd()).join("\n").trim().slice(0, MAX_PASOS),
     datos: b.datos
-      .map((d) => ({ nombre: d.nombre.trim().slice(0, 60), valor: d.valor.trim().slice(0, 200) }))
+      .map((d) => ({ nombre: d.nombre.trim().slice(0, 60), valor: d.valor.trim().slice(0, 200), fuente: d.fuente }))
       .filter((d) => d.nombre || d.valor)
-      .map((d) => ({ nombre: d.nombre || "Dato", valor: d.valor }))
+      .map((d) => ({ nombre: d.nombre || "Dato", valor: d.valor, ...(d.fuente ? { fuente: d.fuente } : {}) }))
       .slice(0, MAX_DATOS),
     repuestos: textoONull(b.repuestos, 2000),
     herramientas: textoONull(b.herramientas, 2000),

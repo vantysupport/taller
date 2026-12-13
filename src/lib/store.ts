@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { agregarDato, MAX_DATOS_FICHA, type DatoNuevo } from "./guias";
 import type { Accion, Contexto, Correccion } from "./acciones";
 import { buscarModelo } from "./catalogo";
 import { responderConsulta } from "./consultas";
@@ -490,6 +491,16 @@ export async function quitarFotoVehiculo(vehiculoId: string): Promise<void> {
 // --- Guías de reparación ---
 
 export type GuiaNueva = Omit<Guia, "id" | "creado_en" | "editado_en">;
+
+/** Guarda un dato confirmado desde internet en la ficha de su vehículo. Devuelve el id de la ficha. */
+export async function guardarDatoDeInternet(d: DatoNuevo): Promise<string | null> {
+  const r = agregarDato(get().guias, d);
+  if (!r) {
+    avisar(`La ficha ya tiene ${MAX_DATOS_FICHA} datos. Borra alguno en Guías.`, { error: true });
+    return null;
+  }
+  return guardarGuia(r.guia, r.id);
+}
 
 /** Guarda una guía nueva o los cambios de una existente. Devuelve su id. */
 export async function guardarGuia(datos: GuiaNueva, id?: string): Promise<string | null> {
