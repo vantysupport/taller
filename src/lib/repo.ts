@@ -84,7 +84,7 @@ function repoNube(db: SupabaseClient, userId: string): Repo {
       fallar((await db.from(tabla).delete().eq("id", id)).error);
     },
     async subirArchivo(id, ordenId, archivo) {
-      const ruta = `${userId}/${ordenId}/${id}.${VIDEOS[archivo.type] ?? "jpg"}`;
+      const ruta = `${userId}/${ordenId}/${id}.${archivo.type === "application/pdf" ? "pdf" : (VIDEOS[archivo.type] ?? "jpg")}`;
       fallar((await db.storage.from("fotos").upload(ruta, archivo, { contentType: archivo.type })).error);
       return ruta;
     },
@@ -200,7 +200,7 @@ export function completarDatos(d: Datos): Datos {
     pagos: pagos ?? [],
     gastos: gastos ?? [],
     citas: con(citas, { recordados: [], respuesta: null, respondida_en: null }),
-    guias: guias ?? [],
+    guias: con(guias, { archivos: [] }),
   };
 }
 

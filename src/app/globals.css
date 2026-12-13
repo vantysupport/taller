@@ -334,6 +334,16 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .paso-aviso { display: flex; align-items: flex-start; gap: 0.6rem; margin: 0; padding: 0.7rem 0.9rem; border-left: 5px solid var(--ambar); border-radius: 11px; background: var(--ambar-claro); color: var(--ambar); font-size: 1.05rem; font-weight: 700; overflow-wrap: anywhere; }
 .paso-aviso svg { flex: none; }
 .progreso-pasos { color: var(--verde); font-weight: 800; }
+.pdfs-guia { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.pdf-guia { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.6rem; padding: 0.5rem 0.8rem; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--blanco); }
+.pdf-guia > svg { color: var(--rojo); }
+@media (max-width: 560px) { .pdf-guia { grid-template-columns: auto minmax(0, 1fr); } .pdf-guia > .boton { grid-column: 1 / -1; justify-content: center; } }
+.codigo h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; overflow-wrap: anywhere; }
+.codigo h3 { margin: 0 0 0.4rem; }
+.codigo-letras { padding: 0.05rem 0.5rem; border-radius: 8px; background: var(--negro); color: var(--blanco); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-weight: 800; letter-spacing: 0.04em; }
+.lista-codigo { display: grid; gap: 0.3rem; margin: 0; padding-left: 1.3rem; font-size: 1.05rem; list-style: disc; }
+.paso.paso-fijo { cursor: default; }
+.paso.paso-fijo:hover { border-color: var(--linea); }
 .guia-editor h1 { margin: 0; }
 .guia-editor h2 { margin: 0; }
 .pasos-editor { width: 100%; font-size: 1.05rem; line-height: 1.6; }

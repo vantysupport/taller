@@ -275,6 +275,12 @@ export interface DatoGuia {
   valor: string;
 }
 
+/** Un manual o diagrama en PDF. */
+export interface ArchivoGuia {
+  ruta: string;
+  nombre: string;
+}
+
 /** Apunte del taller sobre cómo hacer un trabajo. El vehículo es opcional: sin marca, sirve para todos. */
 export interface Guia {
   id: string;
@@ -294,6 +300,8 @@ export interface Guia {
   tiempo_min: number | null;
   /** Rutas de las fotos. */
   fotos: string[];
+  /** Manuales y diagramas en PDF. */
+  archivos: ArchivoGuia[];
   fijada: boolean;
   creado_en: string;
   editado_en: string | null;

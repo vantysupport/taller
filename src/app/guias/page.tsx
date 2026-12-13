@@ -34,7 +34,7 @@ function Lista() {
   return (
     <>
       <Titulo acciones={guias.length > 0 && nueva}>Guías de reparación</Titulo>
-      <p>Tus apuntes de cómo hacer cada trabajo: pasos, torques, medidas y fotos. La marca y el vehículo son opcionales.</p>
+      <p>Tus apuntes de cómo hacer cada trabajo: pasos, torques, medidas, fotos y manuales en PDF. La marca y el vehículo son opcionales.</p>
       {guias.length === 0 ? (
         <div className="vacio">
           <h2>Todavía no tienes guías</h2>
@@ -79,10 +79,10 @@ function Contenido() {
   if (p.get("nueva") || copiar) {
     let inicial: Partial<Borrador>;
     if (copiar && guia) {
-      // Las fotos no se copian: son de la otra guía y se borran con ella.
-      inicial = { ...borradorDe(guia), titulo: guia.titulo, marca: "", modelo: "", anio_desde: "", anio_hasta: "", motor: "", fotos: [], fijada: false };
+      // Las fotos y los PDF no se copian: son de la otra guía y se borran con ella.
+      inicial = { ...borradorDe(guia), titulo: guia.titulo, marca: "", modelo: "", anio_desde: "", anio_hasta: "", motor: "", fotos: [], archivos: [], fijada: false };
     } else {
-      inicial = { ...BORRADOR_VACIO, marca: p.get("marca") ?? "", modelo: p.get("modelo") ?? "", anio_desde: p.get("anio") ?? "", anio_hasta: p.get("anio") ?? "" };
+      inicial = { ...BORRADOR_VACIO, titulo: (p.get("titulo") ?? "").slice(0, 160), marca: p.get("marca") ?? "", modelo: p.get("modelo") ?? "", anio_desde: p.get("anio") ?? "", anio_hasta: p.get("anio") ?? "" };
     }
     return <>{volver}<EditorGuia key={copiar ?? "nueva"} inicial={inicial} alTerminar={(nuevo) => router.push(nuevo ? enlaceGuia(nuevo) : "/guias")} /></>;
   }

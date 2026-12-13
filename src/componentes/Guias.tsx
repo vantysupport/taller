@@ -1,17 +1,17 @@
 "use client";
 
-import { BookOpenText, Check, ChevronRight, Clock, Copy, MessageCircle, Package, Pencil, Pin, PinOff, Plus, Square, Trash2, TriangleAlert, Volume2, Wrench, X } from "lucide-react";
+import { BookOpenText, Check, ChevronRight, FileText, Clock, Copy, MessageCircle, Package, Pencil, Pin, PinOff, Plus, Square, Trash2, TriangleAlert, Volume2, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   agregarPasos, esGeneral, guiasPara, leerAnio, lecturaDeGuia, MAX_DATOS, MAX_FOTOS_GUIA, MAX_PASOS, paraQuien, pasosDe, pasosDictados, textoDeGuia, textoTiempo,
 } from "@/lib/guias";
 import { cargarIndice, cargarMarca } from "@/lib/sii";
-import { actualizar, borrarGuia, guardarGuia, soltarFotosGuia, subirFotoGuia, useTaller, type GuiaNueva } from "@/lib/store";
+import { actualizar, borrarGuia, guardarGuia, MAX_PDF_MB, soltarFotosGuia, subirFotoGuia, subirPdfGuia, useTaller, type GuiaNueva } from "@/lib/store";
 import { soloDigitos } from "@/lib/texto";
 import {
   CATEGORIAS_GUIA, NOMBRE_CATEGORIA_GUIA, NOMBRE_TIPO, TIPOS_VEHICULO,
-  type CategoriaGuia, type DatoGuia, type Guia, type TipoVehiculo, type Vehiculo,
+  type ArchivoGuia, type CategoriaGuia, type DatoGuia, type Guia, type TipoVehiculo, type Vehiculo,
 } from "@/lib/tipos";
 import { hablar, type Habla } from "@/lib/voz";
 import { Combo } from "./Combo";
@@ -79,6 +79,19 @@ function FotoGuia({ ruta, numero, alQuitar }: { ruta: string; numero: number; al
       </figure>
       {alQuitar && <button type="button" className="boton texto" onClick={alQuitar}><X size={20} /> Quitar foto</button>}
     </div>
+  );
+}
+
+/** Abre el PDF en otra pestaña, donde el navegador lo muestra. */
+function PdfGuia({ archivo, alQuitar }: { archivo: ArchivoGuia; alQuitar?: () => void }) {
+  const { url, fallo } = useArchivo(archivo.ruta);
+  return (
+    <li className="pdf-guia">
+      <FileText size={26} aria-hidden="true" />
+      <span className="fila-texto"><strong>{archivo.nombre}</strong>{fallo && <span className="suave">No disponible</span>}</span>
+      {url && !fallo ? <a className="boton claro" href={url} target="_blank" rel="noopener noreferrer">Abrir</a> : !fallo && <span className="suave">Cargando…</span>}
+      {alQuitar && <button type="button" className="boton texto" aria-label={`Quitar ${archivo.nombre}`} onClick={alQuitar}><X size={20} /> Quitar</button>}
+    </li>
   );
 }
 
@@ -175,6 +188,13 @@ export function VerGuia({ guia: g, alEditar, alCopiar, alBorrar }: { guia: Guia;
         {hechos.size > 0 && <button type="button" className="boton texto" onClick={() => setHechos(new Set())}>Desmarcar todos</button>}
       </section>
 
+      {g.archivos.length > 0 && (
+        <section className="panel">
+          <h2>Manuales y diagramas</h2>
+          <ul className="pdfs-guia">{g.archivos.map((a) => <PdfGuia key={a.ruta} archivo={a} />)}</ul>
+        </section>
+      )}
+
       {g.fotos.length > 0 && (
         <section className="panel">
           <h2>Fotos</h2>
@@ -211,11 +231,12 @@ export interface Borrador {
   herramientas: string;
   tiempo: string;
   fotos: string[];
+  archivos: ArchivoGuia[];
   fijada: boolean;
 }
 
 export const BORRADOR_VACIO: Borrador = {
-  titulo: "", categoria: "", marca: "", modelo: "", anio_desde: "", anio_hasta: "", tipo: "", motor: "", pasos: "", datos: [], repuestos: "", herramientas: "", tiempo: "", fotos: [], fijada: false,
+  titulo: "", categoria: "", marca: "", modelo: "", anio_desde: "", anio_hasta: "", tipo: "", motor: "", pasos: "", datos: [], repuestos: "", herramientas: "", tiempo: "", fotos: [], archivos: [], fijada: false,
 };
 
 export function borradorDe(g: Guia): Borrador {
@@ -223,14 +244,16 @@ export function borradorDe(g: Guia): Borrador {
     titulo: g.titulo, categoria: g.categoria ?? "", marca: g.marca ?? "", modelo: g.modelo ?? "",
     anio_desde: g.anio_desde?.toString() ?? "", anio_hasta: g.anio_hasta?.toString() ?? "", tipo: g.tipo ?? "", motor: g.motor ?? "",
     pasos: g.pasos, datos: g.datos.map((d) => ({ ...d })), repuestos: g.repuestos ?? "", herramientas: g.herramientas ?? "",
-    tiempo: g.tiempo_min?.toString() ?? "", fotos: [...g.fotos], fijada: g.fijada,
+    tiempo: g.tiempo_min?.toString() ?? "", fotos: [...g.fotos], archivos: g.archivos.map((a) => ({ ...a })), fijada: g.fijada,
   };
 }
 
 const SIN_VEHICULO: Partial<Borrador> = { marca: "", modelo: "", anio_desde: "", anio_hasta: "", tipo: "", motor: "" };
 const tieneVehiculo = (b: Borrador) => Boolean(b.marca.trim() || b.modelo.trim() || b.tipo || b.anio_desde.trim() || b.anio_hasta.trim() || b.motor.trim());
 
-const textoONull =(t: string, max: number) => t.trim().slice(0, max) || null;
+const MAX_PDFS = 10;
+
+const textoONull = (t: string, max: number) => t.trim().slice(0, max) || null;
 
 /** Lo que se guarda. Devuelve un error para mostrar si falta algo. */
 export function guiaDeBorrador(b: Borrador): GuiaNueva | string {
@@ -261,6 +284,7 @@ export function guiaDeBorrador(b: Borrador): GuiaNueva | string {
     herramientas: textoONull(b.herramientas, 2000),
     tiempo_min: minutos,
     fotos: b.fotos.slice(0, MAX_FOTOS_GUIA),
+    archivos: b.archivos.slice(0, MAX_PDFS),
     fijada: b.fijada,
   };
 }
@@ -336,8 +360,10 @@ export function EditorGuia({ guia, inicial, alTerminar }: {
     if (!id) return;
     guardada.current = true;
     // Las fotos que se quitaron de la guía ya no se usan.
-    const quitadas = (guia?.fotos ?? []).filter((r) => !lista.fotos.includes(r));
-    const sinUsar = subidas.current.filter((r) => !lista.fotos.includes(r));
+    const quedan = new Set([...lista.fotos, ...lista.archivos.map((a) => a.ruta)]);
+    const antes = [...(guia?.fotos ?? []), ...(guia?.archivos ?? []).map((a) => a.ruta)];
+    const quitadas = antes.filter((r) => !quedan.has(r));
+    const sinUsar = subidas.current.filter((r) => !quedan.has(r));
     if (quitadas.length || sinUsar.length) soltarFotosGuia([...quitadas, ...sinUsar]);
     alTerminar(id);
   }
@@ -450,6 +476,35 @@ export function EditorGuia({ guia, inicial, alTerminar }: {
         )}
       </section>
 
+      <section className="panel">
+        <h2>Manuales y diagramas en PDF ({b.archivos.length})</h2>
+        <p className="suave">Un manual, un diagrama eléctrico o una hoja de datos que tengas. Hasta {MAX_PDFS} archivos de {MAX_PDF_MB} MB cada uno.</p>
+        {b.archivos.length > 0 && <ul className="pdfs-guia">{b.archivos.map((a) => <PdfGuia key={a.ruta} archivo={a} alQuitar={() => cambiar({ archivos: b.archivos.filter((x) => x.ruta !== a.ruta) })} />)}</ul>}
+        {b.archivos.length < MAX_PDFS && (
+          <div className="fila-botones">
+            <label className={`boton claro subir ${subiendo ? "inactivo" : ""}`}>
+              <FileText size={22} aria-hidden="true" /> {subiendo ? "Subiendo…" : "Agregar PDF"}
+              <input
+                type="file" accept="application/pdf,.pdf" multiple disabled={subiendo} aria-label="Agregar PDF"
+                onChange={async (e) => {
+                  const elegidos = [...(e.target.files ?? [])];
+                  e.target.value = "";
+                  setSubiendo(true);
+                  for (const a of elegidos) {
+                    const ruta = await subirPdfGuia(a);
+                    if (!ruta) continue;
+                    subidas.current.push(ruta);
+                    const nombre = a.name.replace(/\.pdf$/i, "").trim().slice(0, 120) || "Documento";
+                    setB((x) => (x.archivos.length < MAX_PDFS ? { ...x, archivos: [...x.archivos, { ruta, nombre }] } : x));
+                  }
+                  setSubiendo(false);
+                }}
+              />
+            </label>
+          </div>
+        )}
+      </section>
+
       {error && <p className="alerta" role="alert">{error}</p>}
       <div className="fila-botones barra-guardar">
         <button type="submit" className="boton grande" disabled={guardando || subiendo}>{guardando ? "Guardando…" : "Guardar guía"}</button>
@@ -469,6 +524,6 @@ function guiaDeBorradorParcial(b: Borrador) {
 
 /** Pregunta antes de borrar. */
 export async function confirmarBorrarGuia(g: Guia): Promise<boolean> {
-  if (!window.confirm(`¿Eliminar la guía «${g.titulo}»${g.fotos.length ? " con sus fotos" : ""}? No se puede recuperar.`)) return false;
+  if (!window.confirm(`¿Eliminar la guía «${g.titulo}»${g.fotos.length || g.archivos.length ? " con sus fotos y archivos" : ""}? No se puede recuperar.`)) return false;
   return borrarGuia(g.id);
 }

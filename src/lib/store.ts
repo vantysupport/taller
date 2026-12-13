@@ -507,7 +507,8 @@ export async function guardarGuia(datos: GuiaNueva, id?: string): Promise<string
 
 /** Se borra con sus fotos. */
 export async function borrarGuia(id: string): Promise<boolean> {
-  const fotos = get().guias.find((g) => g.id === id)?.fotos ?? [];
+  const guia = get().guias.find((g) => g.id === id);
+  const fotos = [...(guia?.fotos ?? []), ...(guia?.archivos ?? []).map((a) => a.ruta)];
   if (!(await borrar("guias", id))) return false;
   await Promise.allSettled(fotos.map((r) => repo.borrarArchivo(r)));
   avisar("Guía eliminada");
@@ -520,6 +521,26 @@ export async function subirFotoGuia(archivo: File): Promise<string | null> {
   if (!jpg) return null;
   try {
     return await repo.subirArchivo(nuevoId(), "guias", jpg);
+  } catch (e) {
+    avisar(mensaje(e), { error: true });
+    return null;
+  }
+}
+
+export const MAX_PDF_MB = 25;
+
+/** Sube un manual o diagrama en PDF y devuelve su ruta. */
+export async function subirPdfGuia(archivo: File): Promise<string | null> {
+  if (archivo.type !== "application/pdf" && !/\.pdf$/i.test(archivo.name)) {
+    avisar("Ese archivo no es un PDF.", { error: true });
+    return null;
+  }
+  if (archivo.size > MAX_PDF_MB * 1024 * 1024) {
+    avisar(`El PDF pesa más de ${MAX_PDF_MB} MB. Guarda solo las páginas que necesitas.`, { error: true });
+    return null;
+  }
+  try {
+    return await repo.subirArchivo(nuevoId(), "guias", archivo.type === "application/pdf" ? archivo : new Blob([archivo], { type: "application/pdf" }));
   } catch (e) {
     avisar(mensaje(e), { error: true });
     return null;

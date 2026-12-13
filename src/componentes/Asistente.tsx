@@ -20,6 +20,7 @@ import { aFecha, leerCuando, textoCuando } from "@/lib/cuando";
 import { leerComparacion, limpiarPregunta, pideInformacion, preguntaDeAfuera, sitioDe, type Fuente } from "@/lib/fuentes";
 import { detectarGasto, type GastoDudoso } from "@/lib/gastos";
 import { responderConGuias } from "@/lib/guias";
+import { codigosPedidos, explicarCodigo, respuestaCodigo } from "@/lib/codigos";
 import { destinoDe, vehiculoNombrado } from "@/lib/destino";
 import { esPregunta, hablaDeUnVehiculo, interpretar, pideIngreso } from "@/lib/interprete";
 import { aplicarSugerencias, describirPropuesta, proponer, type Conocidos, type Propuesta } from "@/lib/lectura";
@@ -879,6 +880,12 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
       }
       if (pideCita(limpio)) return agendar(limpio, signal);
       let ordenId = ordenActual();
+      // «¿Qué significa P0420?»: se responde con la lista de códigos, sin la IA.
+      const codigos = codigosPedidos(limpio);
+      if (codigos.length) {
+        router.push(`/codigos?c=${encodeURIComponent(codigos.join(" "))}`);
+        return responder(codigos.map((c) => respuestaCodigo(explicarCodigo(c))).join(" "), signal);
+      }
       // Las guías del taller van antes que la IA: son lo que el mecánico anotó.
       const estado = useTaller.getState();
       const abierta = estado.ordenes.find((o) => o.id === ordenId);
