@@ -8,23 +8,10 @@ import { Dictar } from "@/componentes/Dictar";
 import { FilaGuia } from "@/componentes/Guias";
 import { Titulo } from "@/componentes/Piezas";
 import { buscarCodigos, cuantosCodigos, leerCodigos, type InfoCodigo } from "@/lib/codigos";
-import { textoDeGuia } from "@/lib/guias";
-import { normalizar } from "@/lib/texto";
+import { guiasDelCodigo } from "@/lib/guias";
 import { useTaller } from "@/lib/store";
-import type { Guia } from "@/lib/tipos";
 
 const MAX_LISTA = 40;
-
-/** Las guías que nombran el código o hablan del mismo sistema. Cada palabra o frase se busca completa. */
-function guiasDelCodigo(info: InfoCodigo, guias: Guia[]): Guia[] {
-  const buscadas = [info.codigo, ...(info.familia?.buscar ?? [])].map((b) => normalizar(b));
-  return guias
-    .filter((g) => {
-      const texto = ` ${normalizar(textoDeGuia(g)).replace(/[^a-z0-9ñ]+/g, " ")} `;
-      return buscadas.some((b) => texto.includes(` ${b} `));
-    })
-    .slice(0, 6);
-}
 
 function TarjetaCodigo({ info }: { info: InfoCodigo }) {
   const guias = useTaller((s) => s.guias);

@@ -17,7 +17,7 @@ import { dinero, fechaCorta, fechaHora, miles, normalizar, placaBonita, placaLim
 import { tiemposAlCambiar } from "./tiempos";
 import {
   FICHA_VACIA, NOMBRE_ESTADO, PERFIL_INICIAL,
-  type Adjunto, type Cita, type Cliente, type Datos, type EstadoOrden, type Evento, type Ficha, type Fila, type Foto, type Gasto, type Guia, type MetodoPago, type Orden, type Pago, type Perfil, type Tabla, type TipoCliente, type TipoEvento, type Trabajo, type TrabajoNuevo, type Vehiculo,
+  type Adjunto, type Cita, type Cliente, type Datos, type Escaneo, type EstadoOrden, type Evento, type Ficha, type Fila, type Foto, type Gasto, type Guia, type MetodoPago, type Orden, type Pago, type Perfil, type Tabla, type TipoCliente, type TipoEvento, type Trabajo, type TrabajoNuevo, type Vehiculo,
 } from "./tipos";
 
 export interface Aviso {
@@ -45,7 +45,7 @@ interface Estado extends Datos {
   avisos: Aviso[];
 }
 
-const VACIO: Datos = { perfil: PERFIL_INICIAL, clientes: [], vehiculos: [], ordenes: [], trabajos: [], eventos: [], fotos: [], pagos: [], gastos: [], citas: [], guias: [] };
+const VACIO: Datos = { perfil: PERFIL_INICIAL, clientes: [], vehiculos: [], ordenes: [], trabajos: [], eventos: [], fotos: [], pagos: [], gastos: [], citas: [], guias: [], escaneos: [] };
 
 export const useTaller = create<Estado>(() => ({
   ...VACIO,
@@ -66,8 +66,8 @@ export const modoDemo = supabase === null;
 export const nuevoId = () => crypto.randomUUID();
 const ahora = () => new Date().toISOString();
 const datosActuales = (): Datos => {
-  const { perfil, clientes, vehiculos, ordenes, trabajos, eventos, fotos, pagos, gastos, citas, guias } = get();
-  return { perfil, clientes, vehiculos, ordenes, trabajos, eventos, fotos, pagos, gastos, citas, guias };
+  const { perfil, clientes, vehiculos, ordenes, trabajos, eventos, fotos, pagos, gastos, citas, guias, escaneos } = get();
+  return { perfil, clientes, vehiculos, ordenes, trabajos, eventos, fotos, pagos, gastos, citas, guias, escaneos };
 };
 
 let siguienteAviso = 1;
@@ -489,6 +489,12 @@ export async function quitarFotoVehiculo(vehiculoId: string): Promise<void> {
 }
 
 // --- Guías de reparación ---
+
+/** Guarda lo leído con el escáner. Devuelve el id, o null si no se pudo. */
+export async function guardarEscaneo(datos: Omit<Escaneo, "id" | "creado_en">): Promise<string | null> {
+  const escaneo: Escaneo = { ...datos, id: nuevoId(), creado_en: ahora() };
+  return (await insertar("escaneos", [escaneo])) ? escaneo.id : null;
+}
 
 export type GuiaNueva = Omit<Guia, "id" | "creado_en" | "editado_en">;
 

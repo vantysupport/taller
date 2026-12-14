@@ -1,0 +1,298 @@
+import { direccionSegura, MAX_FUENTES, type Fuente } from "./fuentes";
+import { normalizar } from "./texto";
+
+/*
+ * Escáner automotriz: lo que se lee del informe del escáner (ThinkDiag u otro) y su análisis.
+ * La IA lee el informe y analiza, pero nada de lo que entrega se usa sin validarlo aquí.
+ */
+
+export const MAX_CODIGOS = 40;
+export const MAX_PARAMETROS = 80;
+/** Texto del PDF que se envía a la IA. */
+export const MAX_TEXTO_INFORME = 30_000;
+export const MAX_CAPTURAS = 8;
+
+export const ESTADOS_CODIGO = ["actual", "historial", "pendiente"] as const;
+export type EstadoCodigo = (typeof ESTADOS_CODIGO)[number];
+export const NOMBRE_ESTADO_CODIGO: Record<EstadoCodigo, string> = { actual: "Actual", historial: "Historial", pendiente: "Pendiente" };
+
+export interface CodigoLeido {
+  /** «P0301», o «B1A2F-13» si el escáner da el subtipo. */
+  codigo: string;
+  /** Lo que dice el escáner, en español. */
+  descripcion: string;
+  /** Motor, ABS, Airbag… */
+  modulo: string;
+  estado: EstadoCodigo | "";
+}
+
+export interface ParametroLeido {
+  nombre: string;
+  valor: string;
+  unidad: string;
+  modulo: string;
+}
+
+export interface VehiculoInforme {
+  marca: string;
+  modelo: string;
+  anio: string;
+  vin: string;
+  km: string;
+}
+
+export interface LecturaEscaner {
+  vehiculo: VehiculoInforme;
+  codigos: CodigoLeido[];
+  parametros: ParametroLeido[];
+}
+
+export const ORIGENES = ["base", "guia", "internet", "general"] as const;
+export type Origen = (typeof ORIGENES)[number];
+export const NOMBRE_ORIGEN: Record<Origen, string> = {
+  base: "Base de códigos",
+  guia: "Tus guías y campañas",
+  internet: "Internet",
+  general: "Conocimiento general",
+};
+
+export interface CausaProbable {
+  causa: string;
+  por_que: string;
+  revisar: string;
+  origen: Origen;
+}
+
+export interface AnalisisEscaner {
+  resumen: string;
+  causas: CausaProbable[];
+  pasos: string[];
+  ojo: string[];
+  /** Solo las páginas que se abrieron. */
+  fuentes: Fuente[];
+}
+
+/** Lo que se envía para analizar. No lleva patente, VIN ni datos del cliente. */
+export interface PeticionAnalisis {
+  vehiculo: { marca: string; modelo: string; anio: string; motor: string; combustible: string; km: string };
+  codigos: (CodigoLeido & { base: string })[];
+  parametros: ParametroLeido[];
+  /** Lo que ya revisó la app en los parámetros. */
+  revisiones: string[];
+  /** Guías y campañas del taller que coinciden. */
+  guias: string[];
+  internet: boolean;
+}
+
+// --- Validar ---
+
+type Objeto = Record<string, unknown>;
+const esObjeto = (x: unknown): x is Objeto => typeof x === "object" && x !== null && !Array.isArray(x);
+const texto = (x: unknown, max: number) =>
+  typeof x === "number" && Number.isFinite(x) ? String(x).slice(0, max) : typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "";
+const VACIO = /^(?:null|none|n\/a|na|-+|desconocid[oa]|no (?:disponible|aplica|se ve))$/i;
+const campo = (x: unknown, max: number) => {
+  const t = texto(x, max);
+  return VACIO.test(t) ? "" : t;
+};
+
+/** «p0301», «P0301-00», «P0301:00» o «P 0301». Devuelve "" si no es un código de falla. */
+export function codigoValido(x: unknown): string {
+  const t = texto(x, 20).toUpperCase().replace(/\s+/g, "");
+  const m = /^([PBCU][0-3][0-9A-F]{3})(?:[-:]?([0-9A-F]{2}))?$/.exec(t);
+  return m ? (m[2] ? `${m[1]}-${m[2]}` : m[1]) : "";
+}
+
+/** El código sin el subtipo: «B1A2F-13» es «B1A2F». */
+export const codigoBase = (codigo: string) => codigo.slice(0, 5);
+
+export function leerLectura(x: unknown): LecturaEscaner | null {
+  if (!esObjeto(x)) return null;
+  const v = esObjeto(x.vehiculo) ? x.vehiculo : {};
+  const anio = campo(v.anio, 10).match(/\b(19[5-9]\d|20\d\d)\b/)?.[1] ?? "";
+  const vin = campo(v.vin, 20).toUpperCase().replace(/\s+/g, "");
+  const codigos: CodigoLeido[] = [];
+  for (const c of (Array.isArray(x.codigos) ? x.codigos : []).filter(esObjeto)) {
+    const codigo = codigoValido(c.codigo);
+    if (!codigo || codigos.some((y) => y.codigo === codigo && normalizar(y.modulo) === normalizar(campo(c.modulo, 60)))) continue;
+    const estado = normalizar(campo(c.estado, 20));
+    codigos.push({
+      codigo,
+      descripcion: campo(c.descripcion, 200),
+      modulo: campo(c.modulo, 60),
+      estado: (ESTADOS_CODIGO as readonly string[]).includes(estado) ? (estado as EstadoCodigo) : "",
+    });
+  }
+  const parametros: ParametroLeido[] = [];
+  for (const p of (Array.isArray(x.parametros) ? x.parametros : []).filter(esObjeto)) {
+    const nombre = campo(p.nombre, 80);
+    const valor = campo(p.valor, 40);
+    if (!nombre || !valor) continue;
+    parametros.push({ nombre, valor, unidad: campo(p.unidad, 15), modulo: campo(p.modulo, 60) });
+  }
+  return {
+    vehiculo: {
+      marca: campo(v.marca, 40),
+      modelo: campo(v.modelo, 60),
+      anio,
+      vin: /^[A-HJ-NPR-Z0-9]{17}$/.test(vin) ? vin : "",
+      km: campo(v.km, 12).replace(/\D/g, "").slice(0, 7),
+    },
+    codigos: codigos.slice(0, MAX_CODIGOS),
+    parametros: parametros.slice(0, MAX_PARAMETROS),
+  };
+}
+
+export const lecturaVacia = (): LecturaEscaner => ({ vehiculo: { marca: "", modelo: "", anio: "", vin: "", km: "" }, codigos: [], parametros: [] });
+
+/** Junta lo leído en varias capturas o páginas. Lo primero que se leyó manda. */
+export function juntarLecturas(a: LecturaEscaner, b: LecturaEscaner): LecturaEscaner {
+  const vehiculo = { ...a.vehiculo };
+  for (const k of Object.keys(vehiculo) as (keyof VehiculoInforme)[]) vehiculo[k] ||= b.vehiculo[k];
+  const codigos = [...a.codigos];
+  for (const c of b.codigos) {
+    const previo = codigos.find((y) => y.codigo === c.codigo && (!y.modulo || !c.modulo || normalizar(y.modulo) === normalizar(c.modulo)));
+    if (!previo) codigos.push(c);
+    else Object.assign(previo, { descripcion: previo.descripcion || c.descripcion, modulo: previo.modulo || c.modulo, estado: previo.estado || c.estado });
+  }
+  const parametros = [...a.parametros];
+  for (const p of b.parametros) if (!parametros.some((y) => normalizar(y.nombre) === normalizar(p.nombre) && normalizar(y.modulo) === normalizar(p.modulo))) parametros.push(p);
+  return { vehiculo, codigos: codigos.slice(0, MAX_CODIGOS), parametros: parametros.slice(0, MAX_PARAMETROS) };
+}
+
+/**
+ * En un PDF con texto se puede comprobar lo que leyó la IA:
+ * se quitan los códigos que no aparecen en el texto y se agregan los que se le pasaron.
+ */
+export function comprobarConTexto(lectura: LecturaEscaner, textoInforme: string): LecturaEscaner {
+  const enTexto = new Set<string>();
+  for (const m of textoInforme.toUpperCase().matchAll(/\b([PBCU][0-3][0-9A-F]{3})(?:[-:]?([0-9A-F]{2}))?\b/g)) enTexto.add(m[1]);
+  const codigos = lectura.codigos.filter((c) => enTexto.has(codigoBase(c.codigo)));
+  for (const c of enTexto) if (!codigos.some((y) => codigoBase(y.codigo) === c)) codigos.push({ codigo: c, descripcion: "", modulo: "", estado: "" });
+  return { ...lectura, codigos: codigos.slice(0, MAX_CODIGOS) };
+}
+
+// --- Revisar los parámetros con reglas conocidas ---
+
+export interface Revision {
+  nombre: string;
+  valor: string;
+  aviso: string;
+}
+
+/** «12,4», «-15.6 %» o «1.234,5». */
+export function numeroDe(valor: string): number | null {
+  const m = valor.replace(/\s+/g, "").match(/^[+-]?\d+(?:[.,]\d+)*/);
+  if (!m) return null;
+  let n = m[0];
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(n)) n = n.replace(/\./g, "").replace(",", ".");
+  else n = n.replace(",", ".");
+  const numero = Number(n);
+  return Number.isFinite(numero) ? numero : null;
+}
+
+const AJUSTE_LARGO = /(?:ajuste|correccion|trim|compensacion)\b.*\b(?:largo|long)|\bltft\b|long term fuel/;
+const TEMP_REFRIGERANTE = /(?:temperatura|temp)\b.*\b(?:refrigerante|motor|agua)|\bect\b|coolant/;
+/** El voltaje de la batería o del sistema. No el de un sensor, que normalmente es bajo. */
+const VOLTAJE = /\b(?:bateria|battery|alimentacion|sistema|system|modulo|module|ecu|ecm|pcm|supply|control)\b/;
+const SENSOR_VOLTAJE = /\b(?:sensor|o2|oxigeno|oxygen|lambda|pedal|acelerador|mariposa|tps|map|maf|referencia)\b/;
+
+/**
+ * Reglas generales que valen para casi todos los motores. Avisan para revisar, no diagnostican.
+ * Solo se usan cuando la unidad coincide, para no confundir un valor.
+ */
+export function revisarParametros(parametros: ParametroLeido[]): Revision[] {
+  const avisos: Revision[] = [];
+  for (const p of parametros) {
+    const nombre = normalizar(p.nombre);
+    const unidad = normalizar(`${p.unidad} ${p.valor}`);
+    const n = numeroDe(p.valor);
+    if (n === null) continue;
+    const valor = `${p.valor}${p.unidad && !p.valor.includes(p.unidad) ? ` ${p.unidad}` : ""}`;
+    if (AJUSTE_LARGO.test(nombre) && unidad.includes("%")) {
+      if (n > 10) avisos.push({ nombre: p.nombre, valor, aviso: "El motor está agregando más de 10 % de combustible: la mezcla está pobre. Revisar tomas de aire, presión de combustible, inyectores y sensor de flujo de aire." });
+      else if (n < -10) avisos.push({ nombre: p.nombre, valor, aviso: "El motor está quitando más de 10 % de combustible: la mezcla está rica. Revisar inyectores que goteen, presión de combustible alta, sensor de oxígeno y aceite con combustible." });
+    } else if (TEMP_REFRIGERANTE.test(nombre) && /°?\s*c\b|℃/.test(unidad)) {
+      if (n > 110) avisos.push({ nombre: p.nombre, valor, aviso: "Temperatura del motor muy alta. Revisar nivel de refrigerante, electroventilador, termostato y bomba de agua antes de seguir usándolo." });
+    } else if (VOLTAJE.test(nombre) && !SENSOR_VOLTAJE.test(nombre) && /\bv\b|volt/.test(unidad)) {
+      if (n > 0 && n < 12) avisos.push({ nombre: p.nombre, valor, aviso: "Voltaje bajo. Un voltaje bajo provoca códigos falsos en varios módulos: revisar batería, alternador y masas antes que lo demás." });
+      else if (n > 15) avisos.push({ nombre: p.nombre, valor, aviso: "Voltaje alto. Revisar el regulador del alternador: puede dañar módulos y la batería." });
+    }
+  }
+  return avisos;
+}
+
+// --- Análisis de la IA ---
+
+const lista = (x: unknown, max: number, largo: number) => (Array.isArray(x) ? x.map((t) => texto(t, largo)).filter((t) => t.length > 2).slice(0, max) : []);
+
+export function leerAnalisis(x: unknown): AnalisisEscaner | null {
+  if (!esObjeto(x)) return null;
+  const causas = (Array.isArray(x.causas) ? x.causas : []).filter(esObjeto).map((c) => ({
+    causa: texto(c.causa, 160),
+    por_que: texto(c.por_que, 300),
+    revisar: texto(c.revisar, 500),
+    origen: (ORIGENES as readonly string[]).includes(c.origen as string) ? (c.origen as Origen) : "general",
+  })).filter((c) => c.causa).slice(0, 6);
+  const fuentes = (Array.isArray(x.fuentes) ? x.fuentes : []).filter(esObjeto).flatMap((f) => {
+    const url = direccionSegura(f.url);
+    return url ? [{ titulo: texto(f.titulo, 120) || url, url }] : [];
+  });
+  const analisis = { resumen: texto(x.resumen, 900), causas, pasos: lista(x.pasos, 10, 400), ojo: lista(x.ojo, 3, 300), fuentes: fuentes.slice(0, MAX_FUENTES) };
+  return analisis.resumen || analisis.causas.length ? analisis : null;
+}
+
+/** Medidas que la IA no debe inventar: torques, presiones, voltajes, resistencias, tiempos… */
+const MEDIDA = /\d+(?:[.,]\d+)?\s*(?:-|a|–)?\s*(?:\d+(?:[.,]\d+)?\s*)?(?:n\s*·?\s*m|nm|psi|bar|kpa|mbar|v\b|volt\w*|ohm\w*|Ω|ma\b|amp\w*|mm\b|°\s*c|grados|ms\b|hz\b|g\/s|rpm|%|seg\w*|min\w*|horas?\b|km\b|kil[oó]metros)/gi;
+const cifras = (t: string) => (t.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(",", "."));
+
+/**
+ * Quita las frases con medidas que no vienen en lo que se envió (los datos del escáner o las páginas).
+ * Así una cifra inventada por la IA nunca llega a la pantalla.
+ */
+export function sinCifrasInventadas(analisis: AnalisisEscaner, respaldo: string): AnalisisEscaner {
+  const vistas = new Set(cifras(respaldo));
+  const limpiar = (t: string) =>
+    t.split(/(?<=[.!?])\s+/).filter((f) => [...f.matchAll(MEDIDA)].every((m) => cifras(m[0]).every((n) => vistas.has(n)))).join(" ").trim();
+  return {
+    ...analisis,
+    resumen: limpiar(analisis.resumen),
+    causas: analisis.causas.map((c) => ({ ...c, causa: limpiar(c.causa), por_que: limpiar(c.por_que), revisar: limpiar(c.revisar) })).filter((c) => c.causa),
+    pasos: analisis.pasos.map(limpiar).filter(Boolean),
+    ojo: analisis.ojo.map(limpiar).filter(Boolean),
+  };
+}
+
+export function leerPeticionAnalisis(x: unknown): PeticionAnalisis | null {
+  if (!esObjeto(x) || !esObjeto(x.vehiculo) || !Array.isArray(x.codigos) || !Array.isArray(x.parametros) || typeof x.internet !== "boolean") return null;
+  if (x.codigos.length > MAX_CODIGOS || x.parametros.length > MAX_PARAMETROS) return null;
+  const lectura = leerLectura({ codigos: x.codigos, parametros: x.parametros });
+  if (!lectura || (!lectura.codigos.length && !lectura.parametros.length)) return null;
+  const v = x.vehiculo;
+  const bases = new Map((x.codigos as unknown[]).filter(esObjeto).map((c) => [codigoValido(c.codigo), texto(c.base, 600)]));
+  return {
+    vehiculo: { marca: campo(v.marca, 40), modelo: campo(v.modelo, 60), anio: campo(v.anio, 4), motor: campo(v.motor, 60), combustible: campo(v.combustible, 20), km: campo(v.km, 8) },
+    codigos: lectura.codigos.map((c) => ({ ...c, base: bases.get(c.codigo) ?? "" })),
+    parametros: lectura.parametros,
+    revisiones: lista(x.revisiones, 20, 300),
+    guias: lista(x.guias, 10, 200),
+    internet: x.internet,
+  };
+}
+
+/** Qué buscar en internet: los códigos de la marca y los que no están en la base van primero. */
+export function preguntaInternet(p: PeticionAnalisis): string | null {
+  if (!p.codigos.length || !p.vehiculo.marca) return null;
+  const codigos = [...p.codigos].sort((a, b) => Number(Boolean(a.base)) - Number(Boolean(b.base))).slice(0, 4).map((c) => codigoBase(c.codigo));
+  const vehiculo = [p.vehiculo.marca, p.vehiculo.modelo, p.vehiculo.anio].filter(Boolean).join(" ");
+  return `${vehiculo}: qué significan los códigos de falla ${[...new Set(codigos)].join(", ")} y cuáles son sus causas más comunes`.slice(0, 380);
+}
+
+/** Lo que se anota en la orden. */
+export function textoParaNota(lectura: Pick<LecturaEscaner, "codigos">, analisis: AnalisisEscaner | null): string {
+  const codigos = lectura.codigos.map((c) => `${c.codigo}${c.descripcion ? ` (${c.descripcion})` : ""}`).join(", ");
+  const partes = [`Escáner: ${codigos || "sin códigos de falla"}.`];
+  if (analisis?.resumen) partes.push(analisis.resumen);
+  if (analisis?.causas.length) partes.push(`Revisar: ${analisis.causas.slice(0, 3).map((c) => c.causa).join("; ")}.`);
+  return partes.join(" ");
+}

@@ -187,7 +187,7 @@ const enPesos = (p: Partial<Perfil> | null | undefined): Perfil => ({ ...PERFIL_
 /** Agrega lo que no existía cuando se guardaron los datos y simplifica las etapas, sin tocar lo demás. */
 export function completarDatos(d: Datos): Datos {
   const con = <F extends object>(filas: F[] | undefined, inicial: Partial<F>): F[] => (filas ?? []).map((f) => ({ ...inicial, ...f }));
-  const { perfil, vehiculos, clientes, ordenes, trabajos, eventos, fotos, pagos, gastos, citas, guias } = d;
+  const { perfil, vehiculos, clientes, ordenes, trabajos, eventos, fotos, pagos, gastos, citas, guias, escaneos } = d;
   return {
     perfil: enPesos(perfil),
     clientes: con(clientes, { tipo: null, calificacion: null }),
@@ -201,6 +201,7 @@ export function completarDatos(d: Datos): Datos {
     gastos: gastos ?? [],
     citas: con(citas, { recordados: [], respuesta: null, respondida_en: null }),
     guias: con(guias, { archivos: [] }),
+    escaneos: escaneos ?? [],
   };
 }
 
@@ -227,6 +228,13 @@ export function quitarEnCascada(d: Datos, tabla: Tabla, id: string): Datos {
   // Una cita tiene datos del cliente: se borra con él. Si solo se borra el vehículo, se conserva.
   if (tabla === "clientes") nuevo.citas = nuevo.citas.filter((c) => c.cliente_id !== id);
   nuevo.citas = nuevo.citas.map((c) => (c.vehiculo_id && !vehiculos.has(c.vehiculo_id) ? { ...c, vehiculo_id: null } : c));
+  // Un escaneo se conserva aunque se borre el vehículo o la visita: tiene su marca, modelo y año.
+  // Los datos guardados antes del escáner no traen la lista.
+  if (nuevo.escaneos) nuevo.escaneos = nuevo.escaneos.map((e) => ({
+    ...e,
+    vehiculo_id: e.vehiculo_id && vehiculos.has(e.vehiculo_id) ? e.vehiculo_id : null,
+    orden_id: e.orden_id && ordenes.has(e.orden_id) ? e.orden_id : null,
+  }));
   return nuevo;
 }
 

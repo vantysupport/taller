@@ -1017,3 +1017,23 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .elegir-calificacion button:hover { border-color: var(--tono); }
 .elegir-calificacion button[aria-pressed="true"] { border-color: var(--tono); background: var(--tono); color: var(--blanco); }
 .elegir-calificacion button[aria-pressed="true"] svg { color: var(--blanco); }
+
+/* Escáner */
+.escaner-codigos { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.escaner-codigos li { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.6rem 0.7rem; border: 2px solid var(--linea); border-radius: 12px; background: var(--blanco); }
+.escaner-codigos .fila-texto { flex: 1; display: grid; gap: 0.3rem; min-width: 0; overflow-wrap: anywhere; }
+.escaner-codigos .insignias { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.enlace-suave { color: var(--azul-oscuro); font-size: 0.95rem; text-decoration: underline; text-underline-offset: 3px; }
+.escaner-datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.4rem; margin: 0.6rem 0 0; }
+.escaner-datos div { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--linea); }
+.escaner-datos dt { color: var(--suave); }
+.escaner-datos dd { margin: 0; font-weight: 700; text-align: right; }
+.escaner-analisis h2 { display: flex; align-items: center; gap: 0.5rem; }
+.escaner-resumen { font-size: 1.15rem; font-weight: 600; }
+.escaner-causas { display: grid; gap: 0.7rem; margin: 0; padding-left: 1.4rem; font-size: 1.05rem; }
+.escaner-causas p { margin: 0.2rem 0 0; }
+.escaner-ocupado { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0; }
+.escaner-escribir { flex: 1 1 100%; }
+.escaner-vehiculo { font-size: 1.15rem; }
+.escaner-anterior { display: flex; align-items: center; gap: 0.5rem; }
+.escaner-anterior > .fila-texto { flex: 1; display: grid; gap: 0.2rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Contexto } from "./acciones";
 import { contextoParaIA, leerFoto, leerRespuestaPregunta, leerSalida, leerTextoResumen, MAX_AUDIO, MAX_FOTO, MAX_TEXTO, type ErrorIA, type LecturaFoto, type PeticionResumen, type RespuestaPregunta, type SalidaIA, type TextoResumen } from "./protocolo";
+import { leerAnalisis, leerLectura, MAX_TEXTO_INFORME, type AnalisisEscaner, type LecturaEscaner, type PeticionAnalisis } from "./escaner";
 import { supabase } from "./repo";
 
 /* IA de apoyo, del lado del navegador. Aquí nunca hay claves: todo pasa por el servidor de la app. */
@@ -56,8 +57,8 @@ export function permitirInternet(internet: boolean) {
 }
 
 // Cada uso tiene su propio límite en Groq, así que cada uno se pausa por su cuenta.
-type Servicio = "ia" | "voz" | "foto" | "resumen" | "pregunta";
-const pausas: Record<Servicio, number> = { ia: 0, voz: 0, foto: 0, resumen: 0, pregunta: 0 };
+type Servicio = "ia" | "voz" | "foto" | "resumen" | "pregunta" | "escaner";
+const pausas: Record<Servicio, number> = { ia: 0, voz: 0, foto: 0, resumen: 0, pregunta: 0, escaner: 0 };
 
 export function apoyoListo(servicio: Servicio): boolean {
   const { disponible, activa } = useApoyo.getState();
@@ -82,7 +83,7 @@ export const motivoSinApoyo = (e: unknown) => (e instanceof SinApoyo && MOTIVOS[
 
 async function pedir(servicio: Servicio, tipo: string, body: BodyInit, signal: AbortSignal): Promise<unknown> {
   const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined;
-  const limite = AbortSignal.any([signal, AbortSignal.timeout(servicio === "pregunta" ? 38_000 : 25_000)]);
+  const limite = AbortSignal.any([signal, AbortSignal.timeout(servicio === "escaner" ? 65_000 : servicio === "pregunta" ? 38_000 : 25_000)]);
   const cancelado = () => new SinApoyo(signal.aborted ? "cancelado" : limite.aborted ? "tiempo" : "red");
   let r: Response;
   try {
@@ -136,6 +137,28 @@ export async function mirarFotoConIA(jpg: Blob, signal: AbortSignal): Promise<Le
   const lectura = leerFoto(await pedir("foto", "image/jpeg", jpg, signal));
   if (!lectura) throw new SinApoyo("servicio");
   return lectura;
+}
+
+/** Una captura o foto de la pantalla del escáner, ya reducida. */
+export async function leerCapturaConIA(jpg: Blob, signal: AbortSignal): Promise<LecturaEscaner> {
+  if (jpg.size > MAX_FOTO) throw new SinApoyo("tamano");
+  const lectura = leerLectura(await pedir("escaner", "image/jpeg", jpg, signal));
+  if (!lectura) throw new SinApoyo("servicio");
+  return lectura;
+}
+
+/** El texto de un informe en PDF. */
+export async function leerInformeConIA(texto: string, signal: AbortSignal): Promise<LecturaEscaner> {
+  if (texto.length > MAX_TEXTO_INFORME) throw new SinApoyo("tamano");
+  const lectura = leerLectura(await pedir("escaner", "application/json", JSON.stringify({ texto }), signal));
+  if (!lectura) throw new SinApoyo("servicio");
+  return lectura;
+}
+
+export async function analizarConIA(peticion: Omit<PeticionAnalisis, "internet">, signal: AbortSignal): Promise<AnalisisEscaner> {
+  const analisis = leerAnalisis(await pedir("escaner", "application/json", JSON.stringify({ analizar: { ...peticion, internet: useApoyo.getState().internet } }), signal));
+  if (!analisis) throw new SinApoyo("servicio");
+  return analisis;
 }
 
 export async function resumirConIA(peticion: PeticionResumen, signal: AbortSignal): Promise<TextoResumen> {

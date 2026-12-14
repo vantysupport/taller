@@ -35,9 +35,9 @@ export async function revisarVideo(archivo: Blob, maximoMB: number): Promise<voi
  * Reduce la foto y la convierte a JPG. Al redibujarla se pierden los datos ocultos del archivo, como la ubicación.
  * Falla con DOMException si el archivo no es una imagen.
  */
-export async function prepararFoto(archivo: Blob): Promise<Blob> {
+export async function prepararFoto(archivo: Blob, maxLado = MAX_LADO): Promise<Blob> {
   const imagen = await createImageBitmap(archivo);
-  const escala = Math.min(1, MAX_LADO / Math.max(imagen.width, imagen.height));
+  const escala = Math.min(1, maxLado / Math.max(imagen.width, imagen.height));
   const lienzo = document.createElement("canvas");
   lienzo.width = Math.round(imagen.width * escala);
   lienzo.height = Math.round(imagen.height * escala);

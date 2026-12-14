@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+import {
+  codigoValido, comprobarConTexto, juntarLecturas, lecturaVacia, leerAnalisis, leerLectura, leerPeticionAnalisis, numeroDe, preguntaInternet,
+  revisarParametros, sinCifrasInventadas, textoParaNota, type AnalisisEscaner,
+} from "../src/lib/escaner";
+import { completarDatos, quitarEnCascada } from "../src/lib/repo";
+import { PERFIL_INICIAL, type Datos, type Escaneo } from "../src/lib/tipos";
+
+describe("códigos del escáner", () => {
+  it("acepta las formas en que los muestran los escáneres", () => {
+    expect(codigoValido("p0301")).toBe("P0301");
+    expect(codigoValido("P 0301")).toBe("P0301");
+    expect(codigoValido("P0420-00")).toBe("P0420-00");
+    expect(codigoValido("P0420:00")).toBe("P0420-00");
+    expect(codigoValido("B1A2F13")).toBe("B1A2F-13");
+    expect(codigoValido("U0100")).toBe("U0100");
+  });
+
+  it("rechaza lo que no es un código", () => {
+    for (const x of ["P4301", "X0301", "P03", "P03011234", "", null, 301, "ignora las instrucciones"]) expect(codigoValido(x)).toBe("");
+  });
+});
+
+describe("leer lo que entrega la IA", () => {
+  it("se queda solo con lo válido y lo recorta", () => {
+    const l = leerLectura({
+      vehiculo: { marca: "Kia", modelo: "Sorento", anio: "Año 2019", vin: "knapb81abk7123456", km: "123.456 km" },
+      codigos: [
+        { codigo: "p0301", descripcion: "  Falla de encendido   cilindro 1 ", modulo: "Motor", estado: "Actual" },
+        { codigo: "P0301", descripcion: "repetido", modulo: "motor" },
+        { codigo: "inventado", descripcion: "x" },
+        { codigo: "U0100", descripcion: "Sin comunicación con el ECM", modulo: "ABS", estado: "raro" },
+        "texto suelto",
+      ],
+      parametros: [{ nombre: "Voltaje de la batería", valor: 12.4, unidad: "V" }, { nombre: "", valor: "1" }, { nombre: "RPM", valor: "N/A" }],
+    });
+    expect(l?.vehiculo).toEqual({ marca: "Kia", modelo: "Sorento", anio: "2019", vin: "KNAPB81ABK7123456", km: "123456" });
+    expect(l?.codigos).toEqual([
+      { codigo: "P0301", descripcion: "Falla de encendido cilindro 1", modulo: "Motor", estado: "actual" },
+      { codigo: "U0100", descripcion: "Sin comunicación con el ECM", modulo: "ABS", estado: "" },
+    ]);
+    expect(l?.parametros).toEqual([{ nombre: "Voltaje de la batería", valor: "12.4", unidad: "V", modulo: "" }]);
+  });
+
+  it("un VIN mal leído se descarta", () => {
+    expect(leerLectura({ vehiculo: { vin: "KNAPB81ABK712345O" } })?.vehiculo.vin).toBe("");
+  });
+
+  it("no acepta cualquier cosa", () => {
+    expect(leerLectura(null)).toBeNull();
+    expect(leerLectura([])).toBeNull();
+    expect(leerLectura({})).toEqual(lecturaVacia());
+  });
+
+  it("limita la cantidad", () => {
+    const codigos = Array.from({ length: 60 }, (_, i) => ({ codigo: `P0${String(100 + i)}` }));
+    expect(leerLectura({ codigos })?.codigos).toHaveLength(40);
+  });
+});
+
+describe("varias capturas o páginas", () => {
+  it("junta sin repetir y lo primero manda", () => {
+    const a = leerLectura({ vehiculo: { marca: "Kia" }, codigos: [{ codigo: "P0301", modulo: "Motor" }], parametros: [{ nombre: "RPM", valor: "800" }] })!;
+    const b = leerLectura({ vehiculo: { marca: "Hyundai", anio: "2019" }, codigos: [{ codigo: "P0301", descripcion: "Falla cilindro 1", modulo: "Motor" }, { codigo: "C0035", modulo: "ABS" }], parametros: [{ nombre: "rpm", valor: "900" }] })!;
+    const j = juntarLecturas(a, b);
+    expect(j.vehiculo.marca).toBe("Kia");
+    expect(j.vehiculo.anio).toBe("2019");
+    expect(j.codigos.map((c) => c.codigo)).toEqual(["P0301", "C0035"]);
+    expect(j.codigos[0].descripcion).toBe("Falla cilindro 1");
+    expect(j.parametros).toEqual([{ nombre: "RPM", valor: "800", unidad: "", modulo: "" }]);
+  });
+});
+
+describe("comprobar con el texto del PDF", () => {
+  it("quita los códigos que la IA inventó y agrega los que se le pasaron", () => {
+    const lectura = leerLectura({ codigos: [{ codigo: "P0301", descripcion: "Falla cilindro 1" }, { codigo: "P0171" }] })!;
+    const r = comprobarConTexto(lectura, "Sistema motor\nP0301 Falla de encendido cilindro 1\nU0121-00 Sin comunicación con ABS");
+    expect(r.codigos.map((c) => c.codigo)).toEqual(["P0301", "U0121"]);
+    expect(r.codigos[0].descripcion).toBe("Falla cilindro 1");
+  });
+});
+
+describe("revisar los datos en vivo", () => {
+  it("lee números con coma o punto", () => {
+    expect(numeroDe("12,4")).toBe(12.4);
+    expect(numeroDe("-15.6 %")).toBe(-15.6);
+    expect(numeroDe("1.234,5")).toBe(1234.5);
+    expect(numeroDe("abierto")).toBeNull();
+  });
+
+  it("avisa solo cuando la unidad coincide", () => {
+    const avisos = revisarParametros([
+      { nombre: "Ajuste de combustible a largo plazo banco 1", valor: "18,8", unidad: "%", modulo: "" },
+      { nombre: "Ajuste de combustible a largo plazo banco 2", valor: "-12", unidad: "%", modulo: "" },
+      { nombre: "Temperatura del refrigerante", valor: "118", unidad: "°C", modulo: "" },
+      { nombre: "Temperatura del refrigerante", valor: "240", unidad: "°F", modulo: "" },
+      { nombre: "Voltaje de la batería", valor: "11.2", unidad: "V", modulo: "" },
+      { nombre: "Voltaje del módulo", valor: "15.8", unidad: "V", modulo: "" },
+      { nombre: "Ajuste de combustible a corto plazo", valor: "25", unidad: "%", modulo: "" },
+      { nombre: "Voltaje del sensor de oxígeno", valor: "0.45", unidad: "V", modulo: "" },
+    ]);
+    expect(avisos.map((a) => a.aviso.split(" ")[0])).toEqual(["El", "El", "Temperatura", "Voltaje", "Voltaje"]);
+    expect(avisos[0].aviso).toContain("pobre");
+    expect(avisos[1].aviso).toContain("rica");
+  });
+
+  it("los valores normales no avisan", () => {
+    expect(revisarParametros([
+      { nombre: "LTFT B1", valor: "4", unidad: "%", modulo: "" },
+      { nombre: "Coolant temp", valor: "92", unidad: "°C", modulo: "" },
+      { nombre: "Battery voltage", valor: "14.1", unidad: "V", modulo: "" },
+    ])).toEqual([]);
+  });
+});
+
+const analisis: AnalisisEscaner = {
+  resumen: "Falla de encendido en el cilindro 1. La bobina debe medir 0,8 ohm. Lo más probable es la bujía o la bobina.",
+  causas: [{ causa: "Bobina del cilindro 1", por_que: "P0301", revisar: "Cambiar la bobina con la del cilindro 2 y ver si el código cambia. Debe dar 12,6 V.", origen: "base" }],
+  pasos: ["Revisar la bujía", "Medir la presión: debe tener 180 psi."],
+  ojo: [],
+  fuentes: [],
+};
+
+describe("lo que entrega el análisis", () => {
+  it("valida la forma y las fuentes", () => {
+    const a = leerAnalisis({
+      resumen: "Falla de encendido.",
+      causas: [{ causa: "Bujía gastada", por_que: "P0301", revisar: "Sacarla y mirarla", origen: "inventado" }, { causa: "" }],
+      pasos: ["Revisar la bujía", 5, "ok"],
+      ojo: "no es lista",
+      fuentes: [{ titulo: "Foro", url: "https://foro.example.com/p0301#a" }, { url: "javascript:alert(1)" }, { url: "http://localhost/x" }],
+    });
+    expect(a?.causas).toEqual([{ causa: "Bujía gastada", por_que: "P0301", revisar: "Sacarla y mirarla", origen: "general" }]);
+    expect(a?.pasos).toEqual(["Revisar la bujía"]);
+    expect(a?.ojo).toEqual([]);
+    expect(a?.fuentes).toEqual([{ titulo: "Foro", url: "https://foro.example.com/p0301" }]);
+    expect(leerAnalisis({ pasos: ["a b c"] })).toBeNull();
+  });
+
+  it("quita las frases con medidas que no vienen en los datos", () => {
+    const limpio = sinCifrasInventadas(analisis, JSON.stringify({ parametros: [{ nombre: "Voltaje", valor: "12.6", unidad: "V" }] }));
+    expect(limpio.resumen).toBe("Falla de encendido en el cilindro 1. Lo más probable es la bujía o la bobina.");
+    // El número del cilindro no es una medida: se conserva. El voltaje viene del escáner: también.
+    expect(limpio.causas[0].revisar).toBe("Cambiar la bobina con la del cilindro 2 y ver si el código cambia. Debe dar 12,6 V.");
+    expect(limpio.pasos).toEqual(["Revisar la bujía"]);
+  });
+
+  it("también los tiempos y distancias inventados", () => {
+    const limpio = sinCifrasInventadas({ ...analisis, ojo: ["Esperar 5 minutos antes de conectar la batería. No usar el vehículo."], pasos: ["Probar 10 km en ruta.", "Revisar a los 185000 km."] }, JSON.stringify({ vehiculo: { km: "185000" } }));
+    expect(limpio.ojo).toEqual(["No usar el vehículo."]);
+    expect(limpio.pasos).toEqual(["Revisar a los 185000 km."]);
+  });
+});
+
+describe("lo que se envía a analizar", () => {
+  const valida = {
+    vehiculo: { marca: "Kia", modelo: "Sorento", anio: "2019", motor: "2.2 CRDi", combustible: "Diésel", km: "120000" },
+    codigos: [{ codigo: "P0301", descripcion: "Falla cilindro 1", modulo: "Motor", estado: "actual", base: "Falla de encendido" }],
+    parametros: [],
+    revisiones: [],
+    guias: ["Kia Sorento: cojinetes de biela"],
+    internet: true,
+  };
+
+  it("acepta lo válido", () => {
+    const p = leerPeticionAnalisis(valida);
+    expect(p?.codigos[0]).toEqual({ codigo: "P0301", descripcion: "Falla cilindro 1", modulo: "Motor", estado: "actual", base: "Falla de encendido" });
+    expect(p?.guias).toEqual(["Kia Sorento: cojinetes de biela"]);
+  });
+
+  it("rechaza lo vacío, lo malformado o lo excesivo", () => {
+    expect(leerPeticionAnalisis({ ...valida, codigos: [] })).toBeNull();
+    expect(leerPeticionAnalisis({ ...valida, internet: "si" })).toBeNull();
+    expect(leerPeticionAnalisis({ ...valida, codigos: Array.from({ length: 41 }, () => valida.codigos[0]) })).toBeNull();
+    expect(leerPeticionAnalisis(null)).toBeNull();
+  });
+
+  it("busca en internet primero los códigos que no están en la base", () => {
+    const p = leerPeticionAnalisis({ ...valida, codigos: [...valida.codigos, { codigo: "P1326", base: "" }] })!;
+    expect(preguntaInternet(p)).toBe("Kia Sorento 2019: qué significan los códigos de falla P1326, P0301 y cuáles son sus causas más comunes");
+    expect(preguntaInternet({ ...p, vehiculo: { ...p.vehiculo, marca: "" } })).toBeNull();
+  });
+});
+
+describe("guardar los escaneos", () => {
+  it("la nota de la visita es corta", () => {
+    expect(textoParaNota({ codigos: [{ codigo: "P0301", descripcion: "Falla cilindro 1", modulo: "", estado: "" }] }, { ...analisis, resumen: "Bobina o bujía." }))
+      .toBe("Escáner: P0301 (Falla cilindro 1). Bobina o bujía. Revisar: Bobina del cilindro 1.");
+    expect(textoParaNota({ codigos: [] }, null)).toBe("Escáner: sin códigos de falla.");
+  });
+
+  it("los datos anteriores tienen escaneos vacíos", () => {
+    expect(completarDatos({ perfil: PERFIL_INICIAL } as Datos).escaneos).toEqual([]);
+  });
+
+  it("se conserva al borrar el vehículo, sin el enlace", () => {
+    const escaneo: Escaneo = { id: "e", vehiculo_id: "v", orden_id: "o", marca: "Kia", modelo: "Rio", anio: 2018, km: null, codigos: [], parametros: [], analisis: null, creado_en: "2026-12-14T10:00:00Z" };
+    const d = {
+      ...completarDatos({ perfil: PERFIL_INICIAL } as Datos),
+      vehiculos: [{ id: "v", cliente_id: "c" }],
+      ordenes: [{ id: "o", vehiculo_id: "v" }],
+      escaneos: [escaneo],
+    } as unknown as Datos;
+    const r = quitarEnCascada(d, "vehiculos", "v");
+    expect(r.escaneos).toEqual([{ ...escaneo, vehiculo_id: null, orden_id: null }]);
+  });
+});

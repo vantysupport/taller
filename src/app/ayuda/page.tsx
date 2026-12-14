@@ -44,7 +44,7 @@ export default function Pagina() {
           <li><strong>Vehículos:</strong> los recibidos, los terminados y todos los que han venido.</li>
           <li><strong>Hablar:</strong> el micrófono principal. En el celular está abajo, al centro. En el computador, arriba del menú.</li>
           <li><strong>Historial:</strong> todo lo registrado, por día. Es solo para ver: lo nuevo se agrega en Trabajo.</li>
-          <li><strong>Citas, Cobros y gastos, Precios, Clientes, Guías y Códigos de falla:</strong> en el computador están en el menú. En el celular, en «Más».</li>
+          <li><strong>Citas, Cobros y gastos, Precios, Clientes, Guías, Escáner y Códigos de falla:</strong> en el computador están en el menú. En el celular, en «Más».</li>
           <li><strong>Más:</strong> también tiene todas las órdenes, esta ayuda y los ajustes.</li>
         </ul>
         <p>Al tocar un vehículo verás cuatro partes: <strong>Trabajo</strong>, <strong>Historial</strong>, <strong>Cobros</strong> y <strong>Datos</strong>. Todo lo que haces se agrega en <strong>Trabajo</strong>; en <strong>Historial</strong> solo se ve.</p>
@@ -170,6 +170,14 @@ export default function Pagina() {
         <p>Pregúntale al asistente un torque, una capacidad o una medida, por ejemplo «busca en internet el torque de los pernos de rueda de la Toyota Hilux 2021». Si la respuesta trae su fuente, aparece el botón «Guardar este dato».</p>
         <p>Revisa el dato con la página de la fuente, corrige lo que haga falta y toca «Guardar dato». Queda en Guías, en la ficha «Datos técnicos» de ese vehículo, con el enlace a la página. La próxima vez que preguntes, el asistente te responde desde tu ficha, sin buscar en internet.</p>
         <p className="nota">El dato se usa solo para ese modelo y año. Para cambiarlo o borrarlo, abre la ficha en Guías y toca «Editar».</p>
+      </section>
+
+      <section className="panel ayuda">
+        <h2>Escáner automotriz (ThinkDiag)</h2>
+        <p>Conecta el ThinkDiag y haz el diagnóstico en su app. Al terminar, abre el informe y guárdalo o compártelo en PDF. Después abre «Escáner» aquí, busca el vehículo y toca «Informe en PDF». Si no tienes el PDF, toma fotos o capturas de la lista de códigos y de los datos en vivo.</p>
+        <p>La IA lee los códigos y los datos. Revisa la lista: puedes quitar un código o escribir uno que falte. Después toca «Analizar con IA»: te dice las causas probables, qué revisar en orden y de dónde sale cada cosa (la base de códigos, tus guías y campañas, o páginas de internet con su enlace).</p>
+        <p>El escaneo queda guardado en la ficha del vehículo. Si el vehículo tiene una visita abierta, puedes anotarlo en ella.</p>
+        <p className="nota">El análisis son posibilidades para revisar, no un diagnóstico seguro. La app no muestra medidas que no vengan del escáner o de una página: compara con el manual del fabricante antes de cambiar piezas.</p>
       </section>
 
       <section className="panel ayuda">

@@ -1,3 +1,4 @@
+import type { AnalisisEscaner, CodigoLeido, ParametroLeido } from "./escaner";
 export const TIPOS_VEHICULO = [
   "sedan", "hatchback", "station", "coupe", "convertible", "suv", "todoterreno", "pickup", "minivan", "furgon", "van", "camion", "tracto", "bus",
 ] as const;
@@ -310,6 +311,22 @@ export interface Guia {
   editado_en: string | null;
 }
 
+/** Lo que se leyó con el escáner y su análisis. */
+export interface Escaneo {
+  id: string;
+  /** null si el vehículo no está registrado o se borró. */
+  vehiculo_id: string | null;
+  orden_id: string | null;
+  marca: string | null;
+  modelo: string | null;
+  anio: number | null;
+  km: number | null;
+  codigos: CodigoLeido[];
+  parametros: ParametroLeido[];
+  analisis: AnalisisEscaner | null;
+  creado_en: string;
+}
+
 export interface Datos {
   perfil: Perfil;
   clientes: Cliente[];
@@ -322,9 +339,10 @@ export interface Datos {
   gastos: Gasto[];
   citas: Cita[];
   guias: Guia[];
+  escaneos: Escaneo[];
 }
 
-export const TABLAS = ["clientes", "vehiculos", "ordenes", "trabajos", "eventos", "fotos", "pagos", "gastos", "citas", "guias"] as const;
+export const TABLAS = ["clientes", "vehiculos", "ordenes", "trabajos", "eventos", "fotos", "pagos", "gastos", "citas", "guias", "escaneos"] as const;
 export type Tabla = (typeof TABLAS)[number];
 export type Fila<T extends Tabla> = Datos[T][number];
 

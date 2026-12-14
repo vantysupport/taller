@@ -7,7 +7,7 @@ import {
 export function datosDemo(): Datos {
   const datos: Datos = {
     perfil: { ...PERFIL_INICIAL },
-    clientes: [], vehiculos: [], ordenes: [], trabajos: [], eventos: [], fotos: [], pagos: [], gastos: [], citas: [], guias: guiasDemo(),
+    clientes: [], vehiculos: [], ordenes: [], trabajos: [], eventos: [], fotos: [], pagos: [], gastos: [], citas: [], guias: guiasDemo(), escaneos: [],
   };
   const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000).toISOString();
 

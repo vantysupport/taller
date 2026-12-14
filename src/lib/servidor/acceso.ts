@@ -79,7 +79,7 @@ function contar(clave: string, maximo = POR_MINUTO) {
   usos.set(clave, [...recientes, ahora]);
 }
 
-export async function autorizar(req: Request, servicio: "ia" | "voz" | "foto" | "resumen" | "pregunta") {
+export async function autorizar(req: Request, servicio: "ia" | "voz" | "foto" | "resumen" | "pregunta" | "escaner") {
   if (!mismoOrigen(req)) throw new FallaIA("origen", 403);
   if (!claveGroq()) throw new FallaIA("sin_clave", 503);
   if (!iaDisponible(req)) throw new FallaIA("no_disponible", 403);

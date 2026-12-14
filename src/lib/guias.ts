@@ -1,3 +1,4 @@
+import type { InfoCodigo } from "./codigos";
 import { sitioDe, VALOR_TECNICO } from "./fuentes";
 import { normalizar } from "./texto";
 import { NOMBRE_CATEGORIA_GUIA, NOMBRE_TIPO, type CategoriaGuia, type DatoGuia, type Guia, type Vehiculo } from "./tipos";
@@ -377,3 +378,14 @@ export function nombradoEn(texto: string, nombres: string[]): string | null {
 }
 
 export const anioEn = (texto: string) => Number(normalizar(texto).match(/\b(19[5-9]\d|20\d\d)\b/)?.[1]) || null;
+
+/** Las guías que nombran el código o hablan del mismo sistema. Cada palabra o frase se busca completa. */
+export function guiasDelCodigo(info: InfoCodigo, guias: Guia[]): Guia[] {
+  const buscadas = [info.codigo, ...(info.familia?.buscar ?? [])].map((b) => normalizar(b));
+  return guias
+    .filter((g) => {
+      const texto = ` ${normalizar(textoDeGuia(g)).replace(/[^a-z0-9ñ]+/g, " ")} `;
+      return buscadas.some((b) => texto.includes(` ${b} `));
+    })
+    .slice(0, 6);
+}
