@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  antecedentes, codigoValido, comprobarConTexto, juntarLecturas, lecturaVacia, leerAnalisis, leerLectura, leerPeticionAnalisis, numeroDe, preguntaInternet,
+  antecedentes, codigoValido, compararParametros, comprobarConTexto, juntarLecturas, lecturaVacia, leerAnalisis, leerLectura, leerPeticionAnalisis, numeroDe, preguntaInternet,
   revisarParametros, sinCifrasInventadas, textoParaNota, vehiculoDelInforme, type AnalisisEscaner,
 } from "../src/lib/escaner";
 import { completarDatos, quitarEnCascada } from "../src/lib/repo";
@@ -261,5 +261,65 @@ describe("los antecedentes para la IA", () => {
     });
     expect(p?.historial).toHaveLength(5);
     expect(p?.trabajos).toEqual(["Cambio de bobina"]);
+  });
+});
+
+describe("los datos en vivo comparados con lo normal", () => {
+  const p = (nombre: string, valor: string, unidad: string) => ({ modulo: "Motor", nombre, valor, unidad });
+
+  it("compara con la referencia y marca lo que está fuera", () => {
+    const filas = compararParametros([
+      p("Engine Speed", "760", "rpm"),
+      p("Coolant Temperature", "118", "°C"),
+      p("Long Term Fuel Trim B1", "14.8", "%"),
+      p("O2 Sensor Voltage B1S2", "0.05", "V"),
+      p("Control Module Voltage", "14.1", "V"),
+      p("Intake Air Temperature", "30", "°C"),
+    ]);
+    const estado = Object.fromEntries(filas.map((f) => [f.nombre, f.estado]));
+    expect(estado).toEqual({
+      "Engine Speed": "bien",
+      "Coolant Temperature": "revisar",
+      "Long Term Fuel Trim B1": "revisar",
+      "O2 Sensor Voltage B1S2": "revisar",
+      "Control Module Voltage": "bien",
+    });
+  });
+
+  it("no juzga la sonda delantera con un solo valor, ni las sondas en un diésel", () => {
+    expect(compararParametros([p("O2 Sensor B1S1", "0.45", "V")])[0].estado).toBe("dato");
+    expect(compararParametros([p("O2 Sensor B1S2", "0.05", "V")], "Diésel")).toEqual([]);
+  });
+
+  it("el voltaje depende de si el motor está encendido", () => {
+    expect(compararParametros([p("Control Module Voltage", "12.6", "V"), p("RPM", "780", "rpm")])[0].estado).toBe("revisar");
+    expect(compararParametros([p("Control Module Voltage", "12.6", "V"), p("RPM", "0", "rpm")])[0].estado).toBe("bien");
+  });
+
+  it("a más de 1500 rpm no compara con el ralentí", () => {
+    expect(compararParametros([p("Engine Speed", "2500", "rpm")])).toEqual([]);
+  });
+
+  it("la ubicación y el ejemplo pasan por el filtro de cifras", () => {
+    const a = leerAnalisis({ resumen: "x", causas: [{ causa: "Sonda", por_que: "", revisar: "", ubicacion: "Bajo el auto, después del catalizador. Está a 30 cm del motor.", ejemplo: "Si sigue en 0,05 V al acelerar, la sonda falla.", origen: "general" }], pasos: [], ojo: [] })!;
+    const limpio = sinCifrasInventadas(a, "B1S2 0.05 V");
+    expect(limpio.causas[0].ubicacion).toBe("Bajo el auto, después del catalizador.");
+    expect(limpio.causas[0].ejemplo).toBe("Si sigue en 0,05 V al acelerar, la sonda falla.");
+  });
+});
+
+describe("detalles del análisis", () => {
+  it("acepta la misma cifra escrita de otra forma", () => {
+    const a = leerAnalisis({ resumen: "El ajuste largo está en 18 %.", causas: [], pasos: ["1. Medir.", "2) Revisar la sonda."], ojo: [] })!;
+    expect(sinCifrasInventadas(a, "Long Term Fuel Trim 18.0 %").resumen).toBe("El ajuste largo está en 18 %.");
+    expect(a.pasos).toEqual(["Medir.", "Revisar la sonda."]);
+    expect(leerAnalisis({ resumen: "x", causas: [], pasos: ["1. Leer los códigos; 2. Prueba de humo; 3. Medir la sonda a 2500 rpm"], ojo: [] })!.pasos).toEqual(["Leer los códigos", "Prueba de humo", "Medir la sonda a 2500 rpm"]);
+  });
+});
+
+describe("frases con «ej.»", () => {
+  it("quita la frase entera, sin dejar un «(ej.» suelto", () => {
+    const a = leerAnalisis({ resumen: "x", causas: [{ causa: "Bomba", por_que: "", revisar: "Medir la presión en el riel (ej. 3,5 bar). Comparar con el manual.", origen: "general" }], pasos: [], ojo: [] })!;
+    expect(sinCifrasInventadas(a, "").causas[0].revisar).toBe("Comparar con el manual.");
   });
 });

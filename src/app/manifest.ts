@@ -17,7 +17,7 @@ export default function manifest(): MetadataRoute.Manifest {
       action: "/escaner/compartir",
       method: "POST",
       enctype: "multipart/form-data",
-      params: { files: [{ name: "archivos", accept: ["application/pdf", ".pdf", "image/*", ".jpg", ".jpeg", ".png", ".webp"] }] },
+      params: { files: [{ name: "archivos", accept: ["application/pdf", "image/*", "application/octet-stream", ".pdf"] }] },
     },
     icons: [
       { src: "/icono-192.png", sizes: "192x192", type: "image/png" },

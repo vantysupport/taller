@@ -61,6 +61,10 @@ export interface CausaProbable {
   causa: string;
   por_que: string;
   revisar: string;
+  /** Dónde está la pieza en el vehículo. Los análisis antiguos no la traen. */
+  ubicacion?: string;
+  /** Un ejemplo de lo que se verá al comprobarlo. */
+  ejemplo?: string;
   origen: Origen;
 }
 
@@ -227,29 +231,106 @@ export function revisarParametros(parametros: ParametroLeido[]): Revision[] {
   return avisos;
 }
 
+// --- Comparar los datos en vivo con valores de referencia ---
+
+export type EstadoDato = "bien" | "revisar" | "dato";
+
+export interface Comparacion {
+  nombre: string;
+  valor: string;
+  /** El valor de referencia, en palabras. */
+  normal: string;
+  /** "dato": hay referencia, pero un solo valor no basta para juzgarlo. */
+  estado: EstadoDato;
+}
+
+/** Pruebas y valores de referencia generales que la IA puede usar en sus ejemplos. */
+export const REFERENCIAS_GENERALES = [
+  "Batería en reposo: 12,4 a 12,8 V. Con el motor encendido: 13,2 a 14,8 V.",
+  "Motor caliente: refrigerante entre 85 y 105 °C.",
+  "Ajustes de combustible, corto y largo: entre -10 y 10 %.",
+  "Ralentí con motor caliente: 600 a 1000 rpm. Prueba de sondas: mantener 2500 rpm.",
+  "Sonda antes del catalizador (sensor 1, bencina): oscila entre 0,1 y 0,9 V.",
+  "Sonda después del catalizador (sensor 2, bencina): más estable, entre 0,5 y 0,8 V.",
+  "Presión del múltiple (MAP) en ralentí, bencina: 25 a 45 kPa.",
+];
+
+const RPM = /\b(?:rpm|revoluciones|regimen|velocidad del motor|engine speed)\b/;
+const AJUSTE_CORTO = /(?:ajuste|correccion|trim|compensacion)\b.*\b(?:corto|short)|\bstft\b|short term fuel/;
+const MAP = /\bmap\b|presion absoluta|manifold absolute|presion del (?:colector|multiple)|presion de admision/;
+const SONDA = /\b(?:o2|oxigeno|oxygen|lambda|ho2s|sonda)\b/;
+const SONDA_DESPUES = /\bs2\b|sensor 2|b\d\s*s2|\bdownstream\b|despues/;
+const SONDA_ANTES = /\bs1\b|sensor 1|b\d\s*s1|\bupstream\b|antes/;
+
+const enRango = (n: number, min: number, max: number): EstadoDato => (n >= min && n <= max ? "bien" : "revisar");
+
+/**
+ * Compara cada dato en vivo con valores de referencia generales.
+ * Son referencias para orientar, no las del fabricante. Solo se compara si la unidad coincide.
+ */
+export function compararParametros(parametros: ParametroLeido[], combustible = ""): Comparacion[] {
+  const diesel = /diesel|petroleo/.test(normalizar(combustible));
+  const rpmLeidas = parametros.map((p) => (RPM.test(normalizar(p.nombre)) ? numeroDe(p.valor) : null)).find((n) => n !== null) ?? null;
+  const filas: Comparacion[] = [];
+  for (const p of parametros) {
+    const nombre = normalizar(p.nombre);
+    const unidad = normalizar(`${p.unidad} ${p.valor}`);
+    const n = numeroDe(p.valor);
+    if (n === null) continue;
+    const valor = `${p.valor}${p.unidad && !p.valor.includes(p.unidad) ? ` ${p.unidad}` : ""}`;
+    const fila = (normal: string, estado: EstadoDato) => filas.push({ nombre: p.nombre, valor, normal, estado });
+    if (AJUSTE_LARGO.test(nombre) && unidad.includes("%")) fila("Entre -10 y 10 %", enRango(n, -10, 10));
+    else if (AJUSTE_CORTO.test(nombre) && unidad.includes("%")) fila("Entre -10 y 10 %, cambiando", enRango(n, -10, 10));
+    else if (TEMP_REFRIGERANTE.test(nombre) && /°?\s*c\b|℃/.test(unidad)) fila("85 a 105 °C con el motor caliente", enRango(n, 85, 105));
+    else if (VOLTAJE.test(nombre) && !SENSOR_VOLTAJE.test(nombre) && /\bv\b|volt/.test(unidad)) {
+      if (rpmLeidas !== null && rpmLeidas > 400) fila("13,2 a 14,8 V con el motor encendido", enRango(n, 13.2, 14.8));
+      else if (rpmLeidas !== null && rpmLeidas < 100) fila("12,4 a 12,8 V con el motor apagado", enRango(n, 12.4, 12.9));
+      else fila("12,4 a 12,8 V apagado; 13,2 a 14,8 V encendido", enRango(n, 12.4, 14.8));
+    } else if (RPM.test(nombre) && unidad.includes("rpm")) {
+      // Solo se juzga si parece ralentí: a más vueltas estaban acelerando.
+      if (n > 0 && n <= 1500) fila("600 a 1000 rpm en ralentí, con el motor caliente", enRango(n, 600, 1000));
+    } else if (!diesel && SONDA.test(nombre) && /\bv\b|volt/.test(unidad)) {
+      if (SONDA_DESPUES.test(nombre)) fila("Más estable, entre 0,5 y 0,8 V", n < 0.3 || n > 0.95 ? "revisar" : "bien");
+      else if (SONDA_ANTES.test(nombre)) fila("Debe oscilar entre 0,1 y 0,9 V: mirarla en vivo", n < 0 || n > 1.1 ? "revisar" : "dato");
+    } else if (!diesel && MAP.test(nombre) && unidad.includes("kpa") && rpmLeidas !== null && rpmLeidas > 0 && rpmLeidas <= 1000) {
+      fila("25 a 45 kPa en ralentí", enRango(n, 25, 45));
+    }
+  }
+  return filas;
+}
+
 // --- Análisis de la IA ---
 
 const lista = (x: unknown, max: number, largo: number) => (Array.isArray(x) ? x.map((t) => texto(t, largo)).filter((t) => t.length > 2).slice(0, max) : []);
 
+/** La ubicación y el ejemplo solo se guardan si traen algo. */
+const conExtras = (c: CausaProbable, ubicacion: string, ejemplo: string): CausaProbable => ({ ...c, ...(ubicacion && { ubicacion }), ...(ejemplo && { ejemplo }) });
+
 export function leerAnalisis(x: unknown): AnalisisEscaner | null {
   if (!esObjeto(x)) return null;
-  const causas = (Array.isArray(x.causas) ? x.causas : []).filter(esObjeto).map((c) => ({
+  const causas = (Array.isArray(x.causas) ? x.causas : []).filter(esObjeto).map((c) => conExtras({
     causa: texto(c.causa, 160),
     por_que: texto(c.por_que, 300),
-    revisar: texto(c.revisar, 500),
+    revisar: texto(c.revisar, 600),
     origen: (ORIGENES as readonly string[]).includes(c.origen as string) ? (c.origen as Origen) : "general",
-  })).filter((c) => c.causa).slice(0, 6);
+  }, texto(c.ubicacion, 300), texto(c.ejemplo, 450))).filter((c) => c.causa).slice(0, 6);
   const fuentes = (Array.isArray(x.fuentes) ? x.fuentes : []).filter(esObjeto).flatMap((f) => {
     const url = direccionSegura(f.url);
     return url ? [{ titulo: texto(f.titulo, 120) || url, url }] : [];
   });
-  const analisis = { resumen: texto(x.resumen, 900), causas, pasos: lista(x.pasos, 10, 400), ojo: lista(x.ojo, 3, 300), fuentes: fuentes.slice(0, MAX_FUENTES) };
+  const analisis = { resumen: texto(x.resumen, 900), causas, pasos: (Array.isArray(x.pasos) ? x.pasos : [])
+      // A veces llegan todos los pasos en uno: «1. …; 2. …».
+      .flatMap((p) => (typeof p === "string" ? p.split(/[;.]?\s+(?=\d{1,2}\s*[.)]\s)/) : []))
+      .map((p) => texto(p.replace(/^\s*(?:paso\s*)?\d+\s*[.):-]\s*/i, ""), 500))
+      .filter((p) => p.length > 2)
+      .slice(0, 10), ojo: lista(x.ojo, 3, 300), fuentes: fuentes.slice(0, MAX_FUENTES) };
   return analisis.resumen || analisis.causas.length ? analisis : null;
 }
 
 /** Medidas que la IA no debe inventar: torques, presiones, voltajes, resistencias, tiempos… */
-const MEDIDA = /\d+(?:[.,]\d+)?\s*(?:-|a|–)?\s*(?:\d+(?:[.,]\d+)?\s*)?(?:n\s*·?\s*m|nm|psi|bar|kpa|mbar|v\b|volt\w*|ohm\w*|Ω|ma\b|amp\w*|mm\b|°\s*c|grados|ms\b|hz\b|g\/s|rpm|%|seg\w*|min\w*|horas?\b|km\b|kil[oó]metros)/gi;
-const cifras = (t: string) => (t.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(",", "."));
+const MEDIDA = /\d+(?:[.,]\d+)?\s*(?:-|a|–)?\s*(?:\d+(?:[.,]\d+)?\s*)?(?:n\s*·?\s*m|nm|psi|bar|kpa|mbar|v\b|volt\w*|ohm\w*|Ω|ma\b|amp\w*|mm\b|cm\b|pulgadas?\b|°\s*c|grados|ms\b|hz\b|g\/s|rpm|%|seg\w*|min\w*|horas?\b|km\b|kil[oó]metros)/gi;
+/** «18», «18.0» y «18,0» son la misma cifra. */
+const cifras = (t: string) => (t.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => String(Number(n.replace(",", "."))));
 
 /**
  * Quita las frases con medidas que no vienen en lo que se envió (los datos del escáner o las páginas).
@@ -258,11 +339,14 @@ const cifras = (t: string) => (t.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.r
 export function sinCifrasInventadas(analisis: AnalisisEscaner, respaldo: string): AnalisisEscaner {
   const vistas = new Set(cifras(respaldo));
   const limpiar = (t: string) =>
-    t.split(/(?<=[.!?])\s+/).filter((f) => [...f.matchAll(MEDIDA)].every((m) => cifras(m[0]).every((n) => vistas.has(n)))).join(" ").trim();
+    // «ej.» no termina la frase: así no queda un «(ej.» suelto.
+    t.split(/(?<=[.!?])(?<!\b(?:ej|aprox|p\. ej)\.)\s+/i).filter((f) => [...f.matchAll(MEDIDA)].every((m) => cifras(m[0]).every((n) => vistas.has(n)))).join(" ").trim();
   return {
     ...analisis,
     resumen: limpiar(analisis.resumen),
-    causas: analisis.causas.map((c) => ({ ...c, causa: limpiar(c.causa), por_que: limpiar(c.por_que), revisar: limpiar(c.revisar) })).filter((c) => c.causa),
+    causas: analisis.causas
+      .map(({ ubicacion, ejemplo, ...c }) => conExtras({ ...c, causa: limpiar(c.causa), por_que: limpiar(c.por_que), revisar: limpiar(c.revisar) }, limpiar(ubicacion ?? ""), limpiar(ejemplo ?? "")))
+      .filter((c) => c.causa),
     pasos: analisis.pasos.map(limpiar).filter(Boolean),
     ojo: analisis.ojo.map(limpiar).filter(Boolean),
   };

@@ -1040,3 +1040,16 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .escaner-prueba { display: grid; gap: 0.7rem; margin-top: 0.7rem; }
 .escaner-respuesta { display: grid; gap: 0.25rem; padding: 0.6rem 0.7rem; border: 2px solid var(--linea); border-radius: 12px; background: var(--blanco); }
 .escaner-respuesta code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.95rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.escaner-comparacion { width: 100%; border-collapse: collapse; margin-top: 0.4rem; }
+.escaner-comparacion th, .escaner-comparacion td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--linea); text-align: left; vertical-align: top; }
+.escaner-comparacion th { color: var(--suave); font-weight: 600; }
+.escaner-comparacion tr.dato-revisar td { background: #fff4e0; }
+.escaner-comparacion tr.dato-revisar td:last-child { color: #8a4b00; font-weight: 700; }
+.escaner-comparacion tr.dato-bien td:last-child { color: #1d6b3a; font-weight: 700; }
+.escaner-fuera { color: #8a4b00; }
+.escaner-donde, .escaner-ejemplo { display: flex; gap: 0.45rem; align-items: flex-start; }
+.escaner-donde svg, .escaner-ejemplo svg { flex: none; margin-top: 0.15rem; color: var(--azul, #1d4fb8); }
+.escaner-ejemplo { background: #f2f6ff; border-radius: 10px; padding: 0.5rem 0.65rem; }
+
+.tabla-ancha { overflow-x: auto; }

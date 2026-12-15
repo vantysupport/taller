@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, LoaderCircle, Search, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { FileText, Lightbulb, LoaderCircle, MapPin, Search, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { buscar, ordenActiva } from "@/lib/busqueda";
 import { textoVehiculo } from "@/lib/citas";
 import { explicarCodigo, leerCodigos } from "@/lib/codigos";
 import {
-  antecedentes, codigoBase, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
+  antecedentes, codigoBase, compararParametros, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
   type AnalisisEscaner, type LecturaEscaner,
 } from "@/lib/escaner";
 import { sitioDe } from "@/lib/fuentes";
@@ -57,8 +57,10 @@ function ElegirVehiculo({ alElegir }: { alElegir: (v: Vehiculo) => void }) {
   );
 }
 
-function Lectura({ lectura, alQuitar }: { lectura: LecturaEscaner; alQuitar?: (codigo: string) => void }) {
+function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; combustible: string; alQuitar?: (codigo: string) => void }) {
   const revisiones = useMemo(() => revisarParametros(lectura.parametros), [lectura.parametros]);
+  const comparacion = useMemo(() => compararParametros(lectura.parametros, combustible), [lectura.parametros, combustible]);
+  const fuera = comparacion.filter((c) => c.estado === "revisar").length;
   return (
     <>
       <section>
@@ -97,9 +99,29 @@ function Lectura({ lectura, alQuitar }: { lectura: LecturaEscaner; alQuitar?: (c
         </section>
       )}
 
+      {comparacion.length > 0 && (
+        <section>
+          <h3>Datos en vivo comparados con lo normal{fuera > 0 && <> · <span className="escaner-fuera">{fuera} para revisar</span></>}</h3>
+          <div className="tabla-ancha">
+            <table className="escaner-comparacion">
+              <thead><tr><th>Dato</th><th>Leído</th><th>Normal</th><th>Estado</th></tr></thead>
+              <tbody>
+                {comparacion.map((c) => (
+                  <tr key={`${c.nombre}-${c.valor}`} className={`dato-${c.estado}`}>
+                    <td>{c.nombre}</td><td><strong>{c.valor}</strong></td><td>{c.normal}</td>
+                    <td>{c.estado === "bien" ? "Bien" : c.estado === "revisar" ? "Revisar" : "Mirar en vivo"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="suave">Son valores de referencia generales. Confirma con los del fabricante de este motor.</p>
+        </section>
+      )}
+
       {lectura.parametros.length > 0 && (
         <details>
-          <summary>Datos en vivo ({lectura.parametros.length})</summary>
+          <summary>Todos los datos en vivo ({lectura.parametros.length})</summary>
           <dl className="escaner-datos">
             {lectura.parametros.map((p) => (
               <div key={`${p.modulo}-${p.nombre}`}><dt>{p.nombre}</dt><dd>{p.valor}{p.unidad && !p.valor.includes(p.unidad) ? ` ${p.unidad}` : ""}</dd></div>
@@ -126,7 +148,9 @@ function Analisis({ analisis, codigos, guias }: { analisis: AnalisisEscaner; cod
               <li key={c.causa}>
                 <strong>{c.causa}</strong> <span className="insignia">{NOMBRE_ORIGEN[c.origen]}</span>
                 {c.por_que && <p><span className="suave">Por qué:</span> {c.por_que}</p>}
+                {c.ubicacion && <p className="escaner-donde"><MapPin size={20} aria-hidden="true" /> <span><span className="suave">Dónde está:</span> {c.ubicacion}</span></p>}
                 {c.revisar && <p><span className="suave">Cómo comprobarlo:</span> {c.revisar}</p>}
+                {c.ejemplo && <p className="escaner-ejemplo"><Lightbulb size={20} aria-hidden="true" /> <span>{/^ejemplo/i.test(c.ejemplo) ? c.ejemplo : <><strong>Ejemplo:</strong> {c.ejemplo}</>}</span></p>}
               </li>
             ))}
           </ol>
@@ -540,14 +564,14 @@ function Contenido() {
           <Dictar compacto etiqueta="Dictar los códigos" alTexto={(t) => agregarEscritos(t)} />
           <button type="button" className="boton claro" disabled={!escrito.trim()} onClick={() => agregarEscritos(escrito)}>Agregar</button>
         </div>
-        <p className="suave">Lo más rápido, en Android: en la app del escáner abre el informe, toca <strong>Compartir</strong> y elige <strong>repar.mecanic</strong>. Se lee, se analiza y se guarda solo. Para que aparezca en la lista, repar.mecanic tiene que estar instalada en la pantalla de inicio.</p>
+        <p className="suave">Lo más rápido, en Android: en la app del escáner abre el informe, toca <strong>Compartir</strong> y elige <strong>repar.mecanic</strong>. Se lee, se analiza y se guarda solo. Para que aparezca en la lista, instala la app de Android: <a href="/descargas/repar-mecanic.apk" download>descargar repar.mecanic para Android</a>.</p>
       </section>
 
       {lectura && (
         <section className="panel">
           <h2>3. Lo que se leyó</h2>
           {!vehiculo && (datos.marca || datos.modelo) && <p className="suave">Vehículo según el informe: {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}{datos.km && ` · ${datos.km} km`}</p>}
-          <Lectura lectura={lectura} alQuitar={analisis ? undefined : quitar} />
+          <Lectura lectura={lectura} combustible={vehiculo?.combustible ?? ""} alQuitar={analisis ? undefined : quitar} />
           {hayAlgo && (
             <div className="fila-botones">
               {!analisis && (

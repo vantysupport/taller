@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "cl.reparmecanic.taller",
+      "sha256_cert_fingerprints": ["33:B7:7A:D1:34:15:DC:75:6A:35:97:7D:28:8C:68:B1:18:BF:3D:43:D5:49:5D:E8:64:90:6D:7B:41:7B:9A:BC"]
+    }
+  }
+]

@@ -24,6 +24,18 @@ const config: NextConfig = {
         ],
       },
       {
+        // La app de Android se descarga como archivo, no se abre en el navegador.
+        source: "/descargas/:archivo*",
+        headers: [
+          { key: "Content-Type", value: "application/vnd.android.package-archive" },
+          { key: "Content-Disposition", value: "attachment" },
+        ],
+      },
+      {
+        source: "/.well-known/assetlinks.json",
+        headers: [{ key: "Content-Type", value: "application/json" }],
+      },
+      {
         // El service worker se actualiza apenas cambia.
         source: "/avisos.js",
         headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
