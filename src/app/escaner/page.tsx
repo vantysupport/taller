@@ -7,6 +7,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Dictar } from "@/componentes/Dictar";
 import { FilaGuia } from "@/componentes/Guias";
 import { Titulo } from "@/componentes/Piezas";
+import { ProbarThinkDiag } from "@/componentes/ProbarThinkDiag";
 import { BotonesFoto } from "@/componentes/TomarFoto";
 import { analizarConIA, leerCapturaConIA, leerInformeConIA, motivoSinApoyo, SinApoyo, useApoyo } from "@/lib/apoyo";
 import { buscar, ordenActiva } from "@/lib/busqueda";
@@ -454,6 +455,8 @@ function Contenido() {
       )}
 
       <Historial escaneos={escaneos} alAbrir={abrir} />
+
+      <ProbarThinkDiag />
     </>
   );
 }

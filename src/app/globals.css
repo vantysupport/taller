@@ -1037,3 +1037,6 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .escaner-vehiculo { font-size: 1.15rem; }
 .escaner-anterior { display: flex; align-items: center; gap: 0.5rem; }
 .escaner-anterior > .fila-texto { flex: 1; display: grid; gap: 0.2rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.escaner-prueba { display: grid; gap: 0.7rem; margin-top: 0.7rem; }
+.escaner-respuesta { display: grid; gap: 0.25rem; padding: 0.6rem 0.7rem; border: 2px solid var(--linea); border-radius: 12px; background: var(--blanco); }
+.escaner-respuesta code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.95rem; overflow-wrap: anywhere; white-space: pre-wrap; }
