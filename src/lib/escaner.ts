@@ -83,6 +83,33 @@ export interface CausaProbable {
   origen: Origen;
 }
 
+/** Dónde está la pieza en la que se trabaja: en una causa o en un paso. */
+export interface UbicacionIA {
+  ubicacion?: string;
+  zona?: Zona;
+  componente?: IdPieza;
+  pieza?: string;
+  certeza?: CertezaUbicacion;
+  /** Solo en la respuesta de la IA: el número de la ubicación del taller. */
+  taller?: number;
+  /** La ubicación de pieza (guía) del taller. */
+  ubicacion_guia?: string;
+}
+
+/** Un paso del diagnóstico, explicado para hacerlo en el taller. */
+export interface PasoDetalle extends UbicacionIA {
+  /** Qué hacer: «Medir alimentación y masa en el conector del BCM». */
+  accion: string;
+  /** Con qué: multímetro, escáner, lámpara de prueba… */
+  herramienta?: string;
+  /** Qué dato del informe mirar y su referencia. */
+  dato?: string;
+  /** Cómo hacerlo, en pasos cortos. */
+  como: string[];
+  si_bien?: string;
+  si_mal?: string;
+}
+
 export const CERTEZAS = ["confirmada", "habitual", "no_segura"] as const;
 export type CertezaUbicacion = (typeof CERTEZAS)[number];
 export const NOMBRE_CERTEZA_IA: Record<CertezaUbicacion, string> = {
@@ -117,6 +144,8 @@ export interface AnalisisEscaner {
   fuentes: Fuente[];
   /** La primera prueba que conviene hacer, en una frase. */
   empezar?: string;
+  /** Los pasos con todo su detalle. `pasos` lleva solo lo que hay que hacer (los análisis antiguos traen solo eso). */
+  detalle?: PasoDetalle[];
   /** Cómo va el motor: cambia el dibujo del vano. */
   disposicion?: Disposicion;
 }
@@ -355,15 +384,47 @@ const sinNoAplica = (t: string) => (/^(?:n\/?a\b|no (?:corresponde|aplica)|ningu
 /** La ubicación y el ejemplo solo se guardan si traen algo. */
 const conExtras = (c: CausaProbable, ubicacion: string, ejemplo: string): CausaProbable => ({ ...c, ...(ubicacion && { ubicacion }), ...(ejemplo && { ejemplo }) });
 
+/** La ubicación que manda la IA, validada. Solo trae los campos que tienen algo. */
+function leerUbicacionIA(c: Objeto): Omit<UbicacionIA, "ubicacion"> {
+  const zona = leerZona(c.zona);
+  const taller = typeof c.taller === "number" && Number.isInteger(c.taller) && c.taller >= 0 && c.taller < MAX_UBICACIONES ? c.taller : null;
+  const guia = typeof c.ubicacion_guia === "string" && c.ubicacion_guia.length <= 64 ? c.ubicacion_guia : null;
+  const componente = leerPieza(c.componente);
+  const pieza = sinNoAplica(campo(c.pieza, 60));
+  const certeza = leerCerteza(c.certeza);
+  return {
+    ...(zona && { zona }),
+    ...(taller !== null && { taller }),
+    ...(guia && { ubicacion_guia: guia }),
+    ...(componente && { componente }),
+    ...(pieza && { pieza }),
+    ...(certeza && { certeza }),
+  };
+}
+
+const MAX_PASOS = 10;
+/** «Paso 3: …» o «3) …»: el número lo pone la pantalla. */
+const sinNumero = (t: string) => t.replace(/^\s*(?:paso\s*)?\d+\s*[.):-]\s*/i, "");
+
+function leerPasoDetalle(p: Objeto): PasoDetalle | null {
+  const accion = texto(sinNumero(typeof p.accion === "string" ? p.accion : ""), 300);
+  if (accion.length < 3) return null;
+  const opcional = (clave: string, valor: string) => (valor ? { [clave]: valor } : {});
+  return {
+    accion,
+    como: lista(p.como, 6, 300).map(sinNumero),
+    ...opcional("herramienta", campo(p.herramienta, 120)),
+    ...opcional("dato", sinNoAplica(campo(p.dato, 300))),
+    ...opcional("si_bien", campo(p.si_bien, 300)),
+    ...opcional("si_mal", campo(p.si_mal, 300)),
+    ...opcional("ubicacion", sinNoAplica(campo(p.ubicacion, 300))),
+    ...leerUbicacionIA(p),
+  };
+}
+
 export function leerAnalisis(x: unknown): AnalisisEscaner | null {
   if (!esObjeto(x)) return null;
   const causas = (Array.isArray(x.causas) ? x.causas : []).filter(esObjeto).map((c) => {
-    const zona = leerZona(c.zona);
-    const taller = typeof c.taller === "number" && Number.isInteger(c.taller) && c.taller >= 0 && c.taller < MAX_UBICACIONES ? c.taller : null;
-    const guia = typeof c.ubicacion_guia === "string" && c.ubicacion_guia.length <= 64 ? c.ubicacion_guia : null;
-    const componente = leerPieza(c.componente);
-    const pieza = sinNoAplica(campo(c.pieza, 60));
-    const certeza = leerCerteza(c.certeza);
     const probabilidad = leerProbabilidad(c.probabilidad);
     return {
       ...conExtras({
@@ -372,12 +433,7 @@ export function leerAnalisis(x: unknown): AnalisisEscaner | null {
         revisar: texto(c.revisar, 600),
         origen: (ORIGENES as readonly string[]).includes(c.origen as string) ? (c.origen as Origen) : "general",
       }, sinNoAplica(texto(c.ubicacion, 300)), texto(c.ejemplo, 450)),
-      ...(zona && { zona }),
-      ...(taller !== null && { taller }),
-      ...(guia && { ubicacion_guia: guia }),
-      ...(componente && { componente }),
-      ...(pieza && { pieza }),
-      ...(certeza && { certeza }),
+      ...leerUbicacionIA(c),
       ...(probabilidad && { probabilidad }),
     };
   }).filter((c) => c.causa).slice(0, 6);
@@ -385,12 +441,19 @@ export function leerAnalisis(x: unknown): AnalisisEscaner | null {
     const url = direccionSegura(f.url);
     return url ? [{ titulo: texto(f.titulo, 120) || url, url }] : [];
   });
-  const analisis = { resumen: texto(x.resumen, 900), causas, pasos: (Array.isArray(x.pasos) ? x.pasos : [])
+  const crudos = Array.isArray(x.pasos) ? x.pasos : [];
+  // La IA manda los pasos con detalle; ya guardados, el detalle va aparte. Los antiguos traen solo el texto.
+  const detalle = (Array.isArray(x.detalle) ? x.detalle : crudos).filter(esObjeto).map(leerPasoDetalle).filter((p): p is PasoDetalle => !!p).slice(0, MAX_PASOS);
+  const pasos = detalle.length
+    ? detalle.map((p) => p.accion)
+    : crudos
       // A veces llegan todos los pasos en uno: «1. …; 2. …».
       .flatMap((p) => (typeof p === "string" ? p.split(/[;.]?\s+(?=\d{1,2}\s*[.)]\s)/) : []))
-      .map((p) => texto(p.replace(/^\s*(?:paso\s*)?\d+\s*[.):-]\s*/i, ""), 500))
+      .map((p) => texto(sinNumero(p), 500))
       .filter((p) => p.length > 2)
-      .slice(0, 10), ojo: lista(x.ojo, 3, 300), fuentes: fuentes.slice(0, MAX_FUENTES) };
+      .slice(0, MAX_PASOS);
+  const analisis = { resumen: texto(x.resumen, 900), causas, pasos, ojo: lista(x.ojo, 3, 300), fuentes: fuentes.slice(0, MAX_FUENTES) };
+  if (detalle.length) Object.assign(analisis, { detalle });
   const empezar = campo(x.empezar, 400);
   const disposicion = leerDisposicion(x.disposicion);
   if (empezar) Object.assign(analisis, { empezar });
@@ -399,7 +462,7 @@ export function leerAnalisis(x: unknown): AnalisisEscaner | null {
 }
 
 /** Medidas que la IA no debe inventar: torques, presiones, voltajes, resistencias, tiempos… */
-const MEDIDA = /\d+(?:[.,]\d+)?\s*(?:-|a|–)?\s*(?:\d+(?:[.,]\d+)?\s*)?(?:n\s*·?\s*m|nm|psi|bar|kpa|mbar|v\b|volt\w*|ohm\w*|Ω|ma\b|amp\w*|mm\b|cm\b|pulgadas?\b|°\s*c|grados|ms\b|hz\b|g\/s|rpm|%|seg\w*|min\w*|horas?\b|km\b|kil[oó]metros)/gi;
+const MEDIDA = /\d+(?:[.,]\d+)?\s*(?:-|‑|a|–|—)?\s*(?:\d+(?:[.,]\d+)?\s*)?(?:n\s*·?\s*m|nm|psi|bar|kpa|mbar|v\b|volt\w*|(?:k|m|kilo|mega)?\s*(?:ohm\w*|Ω)|ma\b|amp\w*|mm\b|cm\b|pulgadas?\b|°\s*c|grados|ms\b|hz\b|g\/s|rpm|%|seg\w*|min\w*|horas?\b|km\b|kil[oó]metros)/gi;
 /** «18», «18.0» y «18,0» son la misma cifra. */
 const cifras = (t: string) => (t.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => String(Number(n.replace(",", "."))));
 
@@ -420,6 +483,19 @@ export function sinCifrasInventadas(analisis: AnalisisEscaner, respaldo: string)
       .map(({ ubicacion, ejemplo, ...c }) => conExtras({ ...c, causa: limpiar(c.causa), por_que: limpiar(c.por_que), revisar: limpiar(c.revisar) }, limpiar(ubicacion ?? ""), limpiar(ejemplo ?? "")))
       .filter((c) => c.causa),
     pasos: analisis.pasos.map(limpiar).filter(Boolean),
+    ...(analisis.detalle && {
+      detalle: analisis.detalle
+        .map((p) => {
+          const limpio: PasoDetalle = { ...p, accion: limpiar(p.accion), como: p.como.map(limpiar).filter(Boolean) };
+          for (const k of ["herramienta", "dato", "si_bien", "si_mal", "ubicacion"] as const) {
+            const t = p[k] === undefined ? undefined : limpiar(p[k]);
+            if (t) limpio[k] = t;
+            else delete limpio[k];
+          }
+          return limpio;
+        })
+        .filter((p) => p.accion),
+    }),
     ojo: analisis.ojo.map(limpiar).filter(Boolean),
   };
 }
@@ -510,4 +586,11 @@ export function textoParaNota(lectura: Pick<LecturaEscaner, "codigos">, analisis
   if (analisis?.resumen) partes.push(analisis.resumen);
   if (analisis?.causas.length) partes.push(`Revisar: ${analisis.causas.slice(0, 3).map((c) => c.causa).join("; ")}.`);
   return partes.join(" ");
+}
+
+/** Los datos en vivo que nombra un paso, con su valor y si están bien. */
+export function datosDelPaso(dato: string | undefined, comparacion: Comparacion[]): Comparacion[] {
+  if (!dato) return [];
+  const t = normalizar(dato);
+  return comparacion.filter((c) => normalizar(c.nombre).length > 2 && t.includes(normalizar(c.nombre))).slice(0, 3);
 }

@@ -1132,3 +1132,30 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .probabilidad-baja { background: #eceff3; color: #4d5562; }
 .escaner-causas > li > .insignia { margin-left: 0.35rem; }
 .dp-atras { opacity: 0.35; }
+
+/* Qué hacer, en orden: cada paso explicado */
+.pasos-diag { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.8rem; }
+.paso-diag { border: 1px solid var(--linea); border-radius: 14px; padding: 0.8rem 0.9rem; background: #fff; display: grid; gap: 0.5rem; }
+.paso-diag-cabeza { display: flex; gap: 0.6rem; align-items: center; font-size: 1.08rem; }
+.paso-diag-cabeza .paso-numero { flex: none; }
+.paso-diag p { margin: 0; }
+.paso-diag-linea { display: flex; gap: 0.45rem; align-items: flex-start; }
+.paso-diag-linea svg { flex: none; margin-top: 0.15rem; color: var(--azul, #1d4fb8); }
+.paso-diag-dato { padding: 0.5rem 0.65rem; border-radius: 10px; background: #fff7ee; border-left: 4px solid #e07a14; }
+.paso-diag-dato ul { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+.paso-diag-dato li { display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; align-items: baseline; }
+.estado-dato-bien { background: #e3f4e8; color: #1f6b3a; }
+.estado-dato-revisar { background: #fde3d0; color: #8a3a00; }
+.paso-diag-sub { margin-bottom: 0.2rem !important; }
+.paso-diag-como { margin: 0; padding-left: 1.6rem; display: grid; gap: 0.25rem; list-style: decimal; }
+.paso-diag-como > li { display: list-item; }
+.paso-diag-donde > summary { cursor: pointer; font-weight: 700; display: flex; gap: 0.4rem; align-items: center; padding: 0.35rem 0; color: var(--azul, #1d4fb8); }
+.paso-diag-donde .ubicacion-pieza { margin-top: 0.2rem; }
+.paso-diag-donde .ubicacion-titulo { display: none; }
+.paso-diag-resultado { display: grid; gap: 0.35rem; }
+.paso-diag-resultado p { display: flex; gap: 0.45rem; align-items: flex-start; padding: 0.45rem 0.6rem; border-radius: 10px; }
+.paso-diag-resultado svg { flex: none; margin-top: 0.15rem; }
+.paso-diag-resultado .bien { background: #eef8f1; }
+.paso-diag-resultado .bien svg { color: #2e8b57; }
+.paso-diag-resultado .mal { background: #fdf0ec; }
+.paso-diag-resultado .mal svg { color: #c0392b; }

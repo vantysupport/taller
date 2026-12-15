@@ -66,6 +66,19 @@ internet: cualquier otra pregunta o pedido de información concreta, sobre cualq
 respuesta: para conversar como una persona amable del taller. Úsala en saludos, agradecimientos, comentarios, bromas, cómo te sientes, preguntas sobre cómo usar la app y cualquier frase que no sea un dato, una consulta ni una pregunta de internet. Pedir ayuda sin decir con qué («¿me ayudas?», «no sé qué hacer») también va aquí: pregunta qué necesita. Si no queda claro qué quiere, dilo con naturalidad y pregunta qué necesita, con un ejemplo corto. Saluda solo si te saludan. Si cuenta cómo se siente, responde primero con empatía en pocas palabras. Si es un dato suelto que no se puede guardar así, explica en una frase cómo decirlo. Deja "" si ya llenaste ficha, trabajos, consulta o internet. Contesta directo, en máximo 3 frases simples en español de Chile, como en una conversación. No digas que eres una IA ni agregues advertencias. A los saludos responde en una frase corta. Si preguntan si escuchas, di que sí. Si preguntan qué puedes hacer: anotar ingresos, trabajos, notas, cobros, gastos y citas, y responder sobre los datos del taller y otros temas. Cómo usar la app: un ingreso se crea en Inicio o hablando; los trabajos, notas, fotos y videos se agregan al abrir un vehículo, en Trabajo; el Historial es solo para ver; las citas, cobros, gastos, precios y clientes están en el menú o en Más; los detalles están en «Cómo se usa».
 Si el dictado es solo una pregunta, llena únicamente uno de estos campos: respuesta, consulta o internet.`;
 
+/** La respuesta que no calzó con el esquema, como si hubiera llegado bien. null si es otro error. */
+async function respuestaRechazada(r: Response): Promise<Response | null> {
+  try {
+    const cuerpo = (await r.json()) as { error?: { code?: unknown; failed_generation?: unknown } } | null;
+    const generada = cuerpo?.error?.code === "json_validate_failed" ? cuerpo.error.failed_generation : null;
+    if (typeof generada !== "string" || generada.length > 200_000) return null;
+    JSON.parse(generada);
+    return new Response(JSON.stringify({ choices: [{ message: { content: generada } }] }), { headers: { "Content-Type": "application/json" } });
+  } catch {
+    return null;
+  }
+}
+
 async function pedir(ruta: string, opciones: RequestInit, signal: AbortSignal): Promise<Response> {
   const clave = claveGroq();
   if (!clave) throw new FallaIA("sin_clave", 503);
@@ -79,7 +92,12 @@ async function pedir(ruta: string, opciones: RequestInit, signal: AbortSignal): 
     throw signal.aborted ? new FallaIA("tiempo", 504) : new FallaIA("servicio", 502);
   }
   if (r.ok) return r;
-  await r.body?.cancel().catch(() => {});
+  if (r.status === 400) {
+    // Si a la respuesta le faltó un campo del esquema, Groq la rechaza pero la devuelve en «failed_generation».
+    // Se aprovecha: cada lector revisa campo por campo y descarta lo que no sirve.
+    const casi = await respuestaRechazada(r);
+    if (casi) return casi;
+  } else await r.body?.cancel().catch(() => {});
   if (r.status === 429) {
     const espera = Number(r.headers.get("retry-after"));
     throw new FallaIA("limite", 429, Number.isFinite(espera) && espera > 0 ? Math.min(Math.ceil(espera), 3600) : 60);
@@ -404,17 +422,21 @@ export async function leerTextoEscaner(texto: string): Promise<LecturaEscaner> {
 }
 
 const LISTA = (items: Record<string, unknown>) => ({ type: "array", items: objeto(items) });
+/** Dónde está la pieza: igual en las causas y en los pasos. */
+const UBICACION_IA = {
+  pieza: TEXTO, componente: { type: "string", enum: ["Otra o ninguna", ...NOMBRES_PIEZA_IA] }, zona: { type: "string", enum: ["Ninguna", ...NOMBRES_ZONA_IA] },
+  certeza: { type: "string", enum: CERTEZAS.map((c) => NOMBRE_CERTEZA_IA[c]) }, ubicacion: TEXTO, taller: { type: "integer" },
+};
+
 const ESQUEMA_ANALISIS = objeto({
   resumen: TEXTO,
   disposicion: { type: "string", enum: [...Object.values(NOMBRE_DISPOSICION), "No sé"] },
   empezar: TEXTO,
   causas: LISTA({
-    causa: TEXTO, probabilidad: { type: "string", enum: ["alta", "media", "baja"] }, por_que: TEXTO, taller: { type: "integer" },
-    pieza: TEXTO, componente: { type: "string", enum: ["Otra o ninguna", ...NOMBRES_PIEZA_IA] }, zona: { type: "string", enum: ["Ninguna", ...NOMBRES_ZONA_IA] },
-    certeza: { type: "string", enum: CERTEZAS.map((c) => NOMBRE_CERTEZA_IA[c]) },
-    ubicacion: TEXTO, revisar: TEXTO, ejemplo: TEXTO, origen: { type: "string", enum: ["base", "guia", "internet", "general"] },
+    causa: TEXTO, probabilidad: { type: "string", enum: ["alta", "media", "baja"] }, por_que: TEXTO, ...UBICACION_IA,
+    revisar: TEXTO, ejemplo: TEXTO, origen: { type: "string", enum: ["base", "guia", "internet", "general"] },
   }),
-  pasos: { type: "array", items: TEXTO },
+  pasos: LISTA({ accion: TEXTO, herramienta: TEXTO, dato: TEXTO, como: { type: "array", items: TEXTO }, ...UBICACION_IA, si_bien: TEXTO, si_mal: TEXTO }),
   ojo: { type: "array", items: TEXTO },
 });
 
@@ -426,18 +448,27 @@ resumen: 2 a 4 frases simples. Qué sistema está fallando y qué es lo más pro
 disposicion: cómo va el motor en este vehículo, si lo sabes por su marca, modelo y año; si no, "No sé".
 empezar: una sola frase con la primera prueba concreta que conviene hacer y por qué: la más rápida y barata que separa entre las causas más probables (por ejemplo, medir alimentación y masa en el conector de un módulo antes de pensar en cambiarlo).
 causas: de 1 a 5 causas probables, de la más a la menos probable. probabilidad: "alta", "media" o "baja", según cuánto la apoyan los códigos y los datos de este vehículo; no pongas varias en "alta" si los datos no las apoyan claramente. pieza: el nombre corto de la pieza o punto a buscar, de 1 a 4 palabras, para escribirlo en el dibujo (por ejemplo "Sonda B1S2", "Conector del PCM", "Fusible del PCM"); vacío si no hay una pieza concreta. componente: de la lista, la pieza que corresponde para marcarla en el dibujo, o "Otra o ninguna". certeza: qué tan seguro estás de la ubicación; "Confirmada…" solo si viene de las ubicaciones del taller o de internet para este mismo modelo; "Ubicación habitual…" si es la típica de este tipo de vehículo; "No estoy seguro…" si cambia mucho entre modelos y no la sabes para este (pasa a menudo con módulos como PCM, BCM, GEM o caja de fusibles). causa: corta y con el nombre completo de la pieza (si usas una sigla, explícala la primera vez, por ejemplo "PCM (computador del motor)"). por_que: qué código o dato lo indica, citando el valor leído y su referencia si hay (por ejemplo "la sonda B1S2 marca 0,05 V y debería estar entre 0,5 y 0,8 V"). ubicacion: dónde está la pieza o su conector en este vehículo, en este orden: la zona (vano del motor, bajo el tablero, bajo el vehículo, en el tanque…), el lado y junto a qué pieza conocida está, y cómo se llega a ella. Describe solo lo que sepas de esta pieza; no agregues detalles como colores de conectores si no los sabes. Si no estás seguro para este modelo exacto, no inventes un lugar: di dónde mirar primero, qué seguir para encontrarla (por ejemplo el mazo de cables desde el conector OBD o desde el borne positivo de la batería) y cómo reconocerla (forma, tamaño, cuántos cables tiene su conector), y marca certeza "No estoy seguro…". taller: si la causa trata de la misma pieza que una de las ubicaciones del taller, su número en esa lista (la primera es 0); entonces usa su zona y su detalle en ubicacion, sin "(ubicación habitual…)", porque ya está confirmada. Si ninguna es la misma pieza, -1. zona: la zona del vehículo donde está esa pieza, de la lista; debe coincidir con lo que escribiste en ubicacion (el escape, el catalizador y sus sondas van «Bajo el vehículo, en la línea de escape»; el estanque y la bomba de combustible, en el estanque o bajo el asiento trasero). Si la causa no es una pieza concreta (por ejemplo, una mezcla pobre sin pieza definida) o no sabes la zona, elige "Ninguna" y deja ubicacion vacía. revisar: cómo comprobarlo en el taller, en concreto: con qué herramienta (escáner, multímetro, prueba de humo, lámpara de prueba), dónde medir y qué significa cada resultado. ejemplo: un caso concreto de lo que verá el mecánico al hacer esa comprobación, con los valores leídos de este vehículo: qué resultado confirma la falla y qué resultado la descarta. Escríbelo como "Si …, entonces …; si …, entonces …". origen: "base" si sale de la base de códigos, "guia" si sale de una guía o campaña, "internet" si sale de internet, "general" si es conocimiento general de mecánica.
-pasos: de 3 a 8 pasos en orden para diagnosticar, cada paso como un elemento separado de la lista y sin numerarlo, de lo más simple y barato a lo más caro. Si hay varios códigos, di cuál atender primero y por qué: los de voltaje, masa y comunicación (U) suelen ir antes que los demás.
+pasos: de 3 a 8 pasos en orden para diagnosticar, de lo más simple y barato a lo más caro, explicados para que un mecánico los haga sin dudar. Si hay varios códigos, el primer paso dice cuál atender primero y por qué: los de voltaje, masa y comunicación (U) suelen ir antes que los demás. Cada paso tiene:
+- accion: qué hacer, en una frase corta que empiece con un verbo y nombre la pieza (por ejemplo "Medir alimentación y masa en el conector del BCM"), sin numerarla.
+- herramienta: con qué se hace (multímetro, escáner en datos en vivo, lámpara de prueba, prueba de humo, a la vista); vacío si no hace falta ninguna.
+- dato: qué dato de este informe hay que mirar en este paso: escribe primero el nombre del parámetro tal como viene en parametros, después el valor leído y su referencia si la hay (por ejemplo "O2 Sensor Voltage B1S2: 0,04 V; normal entre 0,5 y 0,8 V"), o el código que se revisa. Vacío si el paso no usa un dato del informe.
+- como: de 2 a 5 acciones concretas para hacerlo, en orden y sin numerar: qué soltar o desconectar, con el contacto puesto o el motor andando, dónde poner las puntas del multímetro (por ejemplo "punta negra a masa del chasis y punta roja en el cable de alimentación del conector"), qué mirar en el escáner. No inventes números de pin ni colores de cable que no sepas: describe el cable por lo que hace (alimentación, masa, señal).
+- pieza, componente, zona, certeza, ubicacion y taller: igual que en las causas, para la pieza donde se hace este paso (si el paso es medir en el BCM, dónde está el BCM). La misma pieza debe tener la misma ubicación que en las causas. Si el paso no se hace en una pieza (por ejemplo, borrar códigos y probar el vehículo), pieza vacía, componente "Otra o ninguna", zona "Ninguna" y ubicacion vacía.
+- si_bien: qué significa si el resultado es normal y qué paso sigue.
+- si_mal: qué significa si sale mal y qué hacer (reparar el cable, cambiar el fusible, pasar a revisar tal pieza).
 ojo: hasta 2 avisos, solo si estos códigos o datos indican un riesgo concreto (por ejemplo, no seguir usando el vehículo por fallas de encendido o temperatura alta). Nada de consejos generales como usar guantes o desconectar la batería. Si no hay riesgo concreto, deja la lista vacía.
 Reglas: una misma pieza o módulo tiene una sola ubicación: si aparece en varias causas, escribe siempre la misma ubicación y la misma zona; no te contradigas. Nombra bien los módulos y no los confundas; si no sabes qué hace un módulo en esta marca, dilo (por ejemplo, en Ford el GEM es el módulo electrónico general de carrocería, no el tablero de instrumentos). Si un código trae subtipo (por ejemplo -63), viene explicado en "base": úsalo para decir qué tipo de falla vio el módulo (circuito abierto, sin señal, mensaje que falta, tiempo agotado…) y para elegir la primera prueba. En los códigos U (comunicación) di qué módulo no responde o qué mensaje falta según la descripción del escáner; lo primero es alimentación, masa y conector de ese módulo y el cableado de la red; nunca propongas reprogramar o cambiar un módulo sin haber medido antes alimentación y masa. Los códigos propios de la marca (P1, B1, C1, U1, U2, U3…) significan lo que dice la descripción del escáner o internet: no los cambies por otro significado. Conecta los códigos con los datos en vivo y entre sí: eso es lo que el escáner no hace. No inventes cifras. Solo usa los números que vienen en los datos, en comparacion o en referencias, y cada referencia solo para la pieza que nombra (la de la sonda no sirve para el MAF ni para otro sensor); para cualquier otro torque, presión, resistencia, voltaje, tiempo o rango, di que se compare con el manual del fabricante. Adapta todo a este vehículo: su motor, si es bencina o diésel (en un diésel no hables de bujías ni de sondas de bencina), su año y su kilometraje. Sé preciso y claro: nombra la pieza exacta, el cilindro, el banco o el sensor cuando el código o el dato lo indiquen. Si un código es propio de la marca y no viene su descripción ni información de internet, dilo y no adivines su significado. Si una guía o campaña coincide con los códigos, nómbrala primero. Considera los parámetros junto con los códigos. Usa el historial y los trabajos: si un código ya apareció antes, dilo en el resumen, con la fecha, porque es una falla que vuelve o que no se resolvió; si hace poco se cambió o reparó una pieza relacionada, considérala (pudo quedar mal instalada o defectuosa) sin darla por culpable. No repitas lo que ya se descartó con una reparación reciente sin explicar por qué. Escribe en español de Chile, simple y directo.`;
 
 /** Analiza los códigos y los datos en vivo. Busca en internet una vez si se puede. */
 export async function analizarEscaneo(p: PeticionAnalisis): Promise<AnalisisEscaner> {
+  const inicio = Date.now();
   const pregunta = p.internet ? preguntaInternet(p) : null;
   const web = pregunta ? await intentarBusqueda(pregunta, 18) : null;
   // La comparación se calcula aquí, con reglas fijas: no depende de lo que mande el navegador.
   const comparacion = compararParametros(p.parametros, p.vehiculo.combustible);
   const datos = JSON.stringify({ ...p, comparacion, referencias: REFERENCIAS_GENERALES, internet: web?.fuentes.length ? web.respuesta : "" });
-  const signal = AbortSignal.timeout(30_000);
+  // La ruta tiene 60 s en total: lo que tomó internet se descuenta.
+  const signal = AbortSignal.timeout(Math.max(30_000, 56_000 - (Date.now() - inicio)));
   let primera: unknown;
   for (const model of MODELOS) {
     try {
@@ -447,7 +478,7 @@ export async function analizarEscaneo(p: PeticionAnalisis): Promise<AnalisisEsca
         body: JSON.stringify({
           model,
           temperature: 0.1,
-          max_completion_tokens: 4500,
+          max_completion_tokens: 9000,
           reasoning_effort: "medium",
           include_reasoning: false,
           response_format: { type: "json_schema", json_schema: { name: "analisis_escaner", strict: true, schema: ESQUEMA_ANALISIS } },

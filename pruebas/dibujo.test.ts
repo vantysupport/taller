@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dondeMarcar, leerDisposicion, leerPieza, NOMBRE_DISPOSICION, PIEZAS } from "../src/lib/dibujo";
 import { explicarSubtipo, subtipoDe, textoSubtipo } from "../src/lib/subtipos";
-import { leerAnalisis, sinCifrasInventadas } from "../src/lib/escaner";
+import { datosDelPaso, leerAnalisis, sinCifrasInventadas } from "../src/lib/escaner";
 
 describe("subtipo del código", () => {
   it("lee el subtipo con guion, dos puntos o pegado", () => {
@@ -62,5 +62,54 @@ describe("análisis más preciso", () => {
   it("la primera prueba también pasa por el filtro de cifras", () => {
     const a = leerAnalisis({ ...base, empezar: "Mide la masa del PCM: debe marcar menos de 0,2 V.", causas: [] })!;
     expect(sinCifrasInventadas(a, "").empezar).toBe("");
+  });
+});
+
+describe("pasos explicados", () => {
+  const base = { resumen: "x", causas: [], ojo: [] };
+  it("lee cada paso con su detalle y deja la acción en pasos", () => {
+    const a = leerAnalisis({ ...base, pasos: [
+      { accion: "1. Medir alimentación y masa en el conector del BCM", herramienta: "Multímetro", dato: "", como: ["Poner el contacto", "2) Punta negra a masa del chasis"], pieza: "Conector del BCM", componente: PIEZAS.modulo_carroceria.nombre, zona: "Bajo el tablero, lado del conductor", certeza: "Ubicación habitual en este tipo de vehículo", ubicacion: "Bajo el tablero, a la izquierda de la columna", taller: -1, si_bien: "Seguir con el paso 2.", si_mal: "Reparar la masa." },
+      { accion: "Borrar códigos y probar", herramienta: "", dato: "N/A", como: [], pieza: "", componente: "Otra o ninguna", zona: "Ninguna", certeza: "Ubicación habitual en este tipo de vehículo", ubicacion: "", taller: -1, si_bien: "", si_mal: "" },
+    ] })!;
+    expect(a.pasos).toEqual(["Medir alimentación y masa en el conector del BCM", "Borrar códigos y probar"]);
+    expect(a.detalle![0]).toMatchObject({ herramienta: "Multímetro", como: ["Poner el contacto", "Punta negra a masa del chasis"], componente: "modulo_carroceria", zona: "tablero_conductor", pieza: "Conector del BCM", si_mal: "Reparar la masa." });
+    expect(a.detalle![0].dato).toBeUndefined();
+    expect(a.detalle![1]).toEqual({ accion: "Borrar códigos y probar", como: [], certeza: "habitual" });
+  });
+  it("los análisis antiguos, con pasos en texto, siguen igual", () => {
+    const a = leerAnalisis({ ...base, pasos: ["1. Revisar la batería; 2. Medir la masa"] })!;
+    expect(a.pasos).toEqual(["Revisar la batería", "Medir la masa"]);
+    expect(a.detalle).toBeUndefined();
+  });
+  it("las cifras inventadas se quitan también de los pasos", () => {
+    const a = leerAnalisis({ ...base, pasos: [{ accion: "Medir la masa", como: ["Debe marcar 0,1 V o menos.", "Con el contacto puesto."], dato: "O2 B1S2: 0,04 V", si_mal: "Si marca más de 0,3 V, reparar la masa." }] })!;
+    const limpio = sinCifrasInventadas(a, "0.04");
+    expect(limpio.detalle![0]).toMatchObject({ como: ["Con el contacto puesto."], dato: "O2 B1S2: 0,04 V" });
+    expect(limpio.detalle![0].si_mal).toBeUndefined();
+  });
+  it("encuentra los datos en vivo que nombra el paso", () => {
+    const comparacion = [
+      { nombre: "O2 Sensor Voltage B1S2", valor: "0.04 V", normal: "Entre 0,5 y 0,8 V", estado: "revisar" as const },
+      { nombre: "Engine Speed", valor: "780 rpm", normal: "600 a 1000 rpm", estado: "bien" as const },
+    ];
+    expect(datosDelPaso("O2 Sensor Voltage B1S2: 0,04 V; normal entre 0,5 y 0,8 V", comparacion).map((c) => c.nombre)).toEqual(["O2 Sensor Voltage B1S2"]);
+    expect(datosDelPaso(undefined, comparacion)).toEqual([]);
+  });
+});
+
+describe("pasos explicados, ida y vuelta", () => {
+  it("un análisis ya leído se vuelve a leer igual (servidor → navegador → guardado)", () => {
+    const a = leerAnalisis({ resumen: "x", causas: [], ojo: [], pasos: [{ accion: "Medir la masa del BCM", como: ["Contacto puesto"], herramienta: "Multímetro", zona: "Bajo el tablero, lado del conductor" }] })!;
+    const otra = leerAnalisis(JSON.parse(JSON.stringify(a)))!;
+    expect(otra).toEqual(a);
+    expect(otra.detalle![0]).toMatchObject({ herramienta: "Multímetro", zona: "tablero_conductor" });
+  });
+});
+
+describe("cifras inventadas en kilo ohmios", () => {
+  it("quita «0.5‑2 kΩ» si no viene en los datos", () => {
+    const a = leerAnalisis({ resumen: "x", causas: [], ojo: [], pasos: [{ accion: "Medir la sonda", como: ["Comparar con especificación (≈0.5‑2 kΩ)", "Desconectar el conector"] }] })!;
+    expect(sinCifrasInventadas(a, "").detalle![0].como).toEqual(["Desconectar el conector"]);
   });
 });

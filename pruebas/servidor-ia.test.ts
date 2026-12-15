@@ -332,3 +332,25 @@ describe("preguntas generales", () => {
     expect(red).not.toHaveBeenCalled();
   });
 });
+
+describe("análisis del escáner con respuesta incompleta", () => {
+  const PETICION_ESCANER = { analizar: { vehiculo: { marca: "Toyota", modelo: "Yaris", anio: "2012", motor: "", combustible: "", km: "" }, codigos: [{ codigo: "P0137", descripcion: "O2 bajo", modulo: "", estado: "", base: "" }], parametros: [], revisiones: [], historial: [], trabajos: [], ubicaciones: [], guias: [], internet: false } };
+  const escaner = async () => {
+    const r = await (await import("../src/app/api/escaner/route")).POST(pedido("escaner", JSON.stringify(PETICION_ESCANER)));
+    return { estado: r.status, datos: await r.json() };
+  };
+
+  it("si a la respuesta le falta un campo, se aprovecha lo que trae", async () => {
+    const generada = { resumen: "Sonda B1S2 con voltaje bajo.", causas: [{ causa: "Sonda B1S2 defectuosa", revisar: "Medir", origen: "base" }], pasos: [{ accion: "Medir la sonda B1S2", como: ["Motor andando"] }], ojo: [] };
+    red.mockImplementation(async () => Response.json({ error: { code: "json_validate_failed", message: "missing properties", failed_generation: JSON.stringify(generada) } }, { status: 400 }));
+    const { estado, datos } = await escaner();
+    expect(estado).toBe(200);
+    expect(datos.causas[0].causa).toBe("Sonda B1S2 defectuosa");
+    expect(datos.detalle[0]).toMatchObject({ accion: "Medir la sonda B1S2", como: ["Motor andando"] });
+  });
+
+  it("otro error 400 sigue siendo una falla", async () => {
+    red.mockImplementation(async () => Response.json({ error: { code: "invalid_request_error", message: "x" } }, { status: 400 }));
+    expect((await escaner()).estado).toBe(502);
+  });
+});

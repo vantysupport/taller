@@ -8,6 +8,7 @@ import { BuscarCodigo } from "@/componentes/BuscarCodigo";
 import { Dictar } from "@/componentes/Dictar";
 import { FilaGuia } from "@/componentes/Guias";
 import { Pestanas, Titulo } from "@/componentes/Piezas";
+import { PasosDiagnostico } from "@/componentes/PasosDiagnostico";
 import { ProbarThinkDiag } from "@/componentes/ProbarThinkDiag";
 import { BotonesFoto } from "@/componentes/TomarFoto";
 import { UbicacionPieza, type ParaVehiculo } from "@/componentes/UbicacionPieza";
@@ -19,7 +20,7 @@ import { explicarCodigo, leerCodigos } from "@/lib/codigos";
 import { explicarSubtipo, textoSubtipo } from "@/lib/subtipos";
 import {
   antecedentes, codigoBase, compararParametros, MAX_UBICACIONES, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
-  type AnalisisEscaner, type LecturaEscaner,
+  type AnalisisEscaner, type Comparacion, type LecturaEscaner,
 } from "@/lib/escaner";
 import { sitioDe } from "@/lib/fuentes";
 import { guiasDelCodigo, guiasPara } from "@/lib/guias";
@@ -147,8 +148,9 @@ function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; 
 
 const NOMBRE_PROBABILIDAD = { alta: "Muy probable", media: "Probable", baja: "Menos probable" } as const;
 
-function Analisis({ analisis, codigos, guias, para, vehiculo, alUbicacion }: {
-  analisis: AnalisisEscaner; codigos: string[]; guias: Guia[]; para: ParaVehiculo | null; vehiculo: string; alUbicacion: (causa: number, guia: string) => void;
+function Analisis({ analisis, codigos, guias, para, vehiculo, comparacion, alUbicacion }: {
+  analisis: AnalisisEscaner; codigos: string[]; guias: Guia[]; para: ParaVehiculo | null; vehiculo: string; comparacion: Comparacion[];
+  alUbicacion: (donde: "causa" | "paso", i: number, guia: string) => void;
 }) {
   return (
     <article className="panel escaner-analisis">
@@ -172,7 +174,7 @@ function Analisis({ analisis, codigos, guias, para, vehiculo, alUbicacion }: {
                 {c.probabilidad && <span className={`insignia probabilidad-${c.probabilidad}`}>{NOMBRE_PROBABILIDAD[c.probabilidad]}</span>}
                 <span className="insignia">{NOMBRE_ORIGEN[c.origen]}</span>
                 {c.por_que && <p><span className="suave">Por qué:</span> {c.por_que}</p>}
-                <UbicacionPieza causa={c} para={para} vehiculo={vehiculo} disposicion={analisis.disposicion} alGuardada={(id) => alUbicacion(i, id)} />
+                <UbicacionPieza causa={c} para={para} vehiculo={vehiculo} disposicion={analisis.disposicion} alGuardada={(id) => alUbicacion("causa", i, id)} />
                 {c.revisar && <p><span className="suave">Cómo comprobarlo:</span> {c.revisar}</p>}
                 {c.ejemplo && <p className="escaner-ejemplo"><Lightbulb size={20} aria-hidden="true" /> <span>{/^ejemplo/i.test(c.ejemplo) ? c.ejemplo : <><strong>Ejemplo:</strong> {c.ejemplo}</>}</span></p>}
               </li>
@@ -181,7 +183,12 @@ function Analisis({ analisis, codigos, guias, para, vehiculo, alUbicacion }: {
         </section>
       )}
 
-      {analisis.pasos.length > 0 && (
+      {analisis.detalle?.length ? (
+        <section>
+          <h3>Qué hacer, en orden</h3>
+          <PasosDiagnostico pasos={analisis.detalle} comparacion={comparacion} para={para} vehiculo={vehiculo} disposicion={analisis.disposicion} alUbicacion={(i, id) => alUbicacion("paso", i, id)} />
+        </section>
+      ) : analisis.pasos.length > 0 && (
         <section>
           <h3>Qué hacer, en orden</h3>
           <ol className="pasos">
@@ -468,7 +475,8 @@ function Contenido() {
       ubicaciones: ubicaciones.map((g) => ({ pieza: g.titulo.replace(/^ubicaci[oó]n:\s*/i, ""), zona: g.zona ?? "", detalle: g.pasos.slice(0, 400) })),
     }, signal);
     // La IA dice el número de la ubicación del taller; se guarda cuál guía es.
-    const a = { ...respuesta, causas: respuesta.causas.map(({ taller, ...c }) => (taller !== undefined && ubicaciones[taller] ? { ...c, ubicacion_guia: ubicaciones[taller].id } : c)) };
+    const conGuia = <T extends { taller?: number }>({ taller, ...c }: T) => (taller !== undefined && ubicaciones[taller] ? { ...c, ubicacion_guia: ubicaciones[taller].id } : c);
+    const a = { ...respuesta, causas: respuesta.causas.map(conGuia), ...(respuesta.detalle && { detalle: respuesta.detalle.map(conGuia) }) };
     setAnalisis(a);
     setAnalizadoCon(v?.id ?? null);
     await guardar(l, a, v, guardadoActual.current);
@@ -555,9 +563,11 @@ function Contenido() {
 
   // Para guardar la ubicación real de una pieza hace falta saber de qué modelo es.
   const para: ParaVehiculo | null = datos.marca && datos.modelo ? { marca: datos.marca, modelo: datos.modelo, motor: vehiculo?.motor ?? "" } : null;
-  const ubicacionGuardada = (i: number, id: string) => {
+  const ubicacionGuardada = (donde: "causa" | "paso", i: number, id: string) => {
     if (!analisis) return;
-    const nuevo = { ...analisis, causas: analisis.causas.map((c, j) => (j === i ? { ...c, ubicacion_guia: id } : c)) };
+    const nuevo = donde === "causa"
+      ? { ...analisis, causas: analisis.causas.map((c, j) => (j === i ? { ...c, ubicacion_guia: id } : c)) }
+      : { ...analisis, detalle: analisis.detalle?.map((p, j) => (j === i ? { ...p, ubicacion_guia: id } : p)) };
     setAnalisis(nuevo);
     if (guardado) void actualizar("escaneos", guardado, { analisis: nuevo });
   };
@@ -676,7 +686,7 @@ function Contenido() {
         </div>
       )}
 
-      {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} para={para} vehiculo={[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")} alUbicacion={ubicacionGuardada} />}
+      {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} para={para} vehiculo={[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")} comparacion={compararParametros(lectura.parametros, vehiculo?.combustible ?? "")} alUbicacion={ubicacionGuardada} />}
 
       {lectura && guardado && orden && (
         <div className="fila-botones">
