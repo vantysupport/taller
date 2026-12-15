@@ -323,3 +323,30 @@ describe("frases con «ej.»", () => {
     expect(sinCifrasInventadas(a, "").causas[0].revisar).toBe("Comparar con el manual.");
   });
 });
+
+describe("dónde está la pieza", () => {
+  it("acepta solo zonas conocidas y números de ubicación válidos", () => {
+    const a = leerAnalisis({ resumen: "x", pasos: [], ojo: [], causas: [
+      { causa: "Sonda", por_que: "", revisar: "", origen: "general", zona: "bajo_escape", taller: 0 },
+      { causa: "MAF", por_que: "", revisar: "", origen: "general", zona: "en el techo", taller: -1, ubicacion: "N/A (no corresponde a una pieza)" },
+      { causa: "Escape", por_que: "", revisar: "", origen: "general", zona: "Bajo el vehículo, en la línea de escape" },
+      { causa: "Bomba", por_que: "", revisar: "", origen: "general", zona: "", taller: 99 },
+    ] })!;
+    expect(a.causas.map((c) => [c.zona, c.taller])).toEqual([["bajo_escape", 0], [undefined, undefined], ["bajo_escape", undefined], [undefined, undefined]]);
+    expect(a.causas[1].ubicacion).toBeUndefined();
+  });
+
+  it("la zona y la ubicación del taller sobreviven al filtro de cifras", () => {
+    const a = leerAnalisis({ resumen: "x", pasos: [], ojo: [], causas: [{ causa: "Sonda", por_que: "", revisar: "", origen: "general", zona: "bajo_escape", ubicacion_guia: "g1" }] })!;
+    const limpio = sinCifrasInventadas(a, "");
+    expect(limpio.causas[0]).toMatchObject({ zona: "bajo_escape", ubicacion_guia: "g1" });
+  });
+
+  it("la petición lleva las ubicaciones del taller, limpias", () => {
+    const p = leerPeticionAnalisis({
+      vehiculo: { marca: "Ford" }, codigos: [{ codigo: "P0137" }], parametros: [], revisiones: [], guias: [], historial: [], trabajos: [], internet: false,
+      ubicaciones: [{ pieza: "Sonda B1S2", zona: "bajo_escape", detalle: "Después del catalizador" }, { pieza: "PCM", zona: "otra", detalle: "" }, { zona: "consola" }],
+    });
+    expect(p?.ubicaciones).toEqual([{ pieza: "Sonda B1S2", zona: "bajo_escape", detalle: "Después del catalizador" }, { pieza: "PCM", zona: "", detalle: "" }]);
+  });
+});

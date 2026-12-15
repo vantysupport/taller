@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Lightbulb, LoaderCircle, MapPin, Search, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { FileText, Lightbulb, LoaderCircle, Search, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -9,12 +9,13 @@ import { FilaGuia } from "@/componentes/Guias";
 import { Titulo } from "@/componentes/Piezas";
 import { ProbarThinkDiag } from "@/componentes/ProbarThinkDiag";
 import { BotonesFoto } from "@/componentes/TomarFoto";
+import { UbicacionPieza, type ParaVehiculo } from "@/componentes/UbicacionPieza";
 import { analizarConIA, leerCapturaConIA, leerInformeConIA, motivoSinApoyo, SinApoyo, useApoyo } from "@/lib/apoyo";
 import { buscar, ordenActiva } from "@/lib/busqueda";
 import { textoVehiculo } from "@/lib/citas";
 import { explicarCodigo, leerCodigos } from "@/lib/codigos";
 import {
-  antecedentes, codigoBase, compararParametros, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
+  antecedentes, codigoBase, compararParametros, MAX_UBICACIONES, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
   type AnalisisEscaner, type LecturaEscaner,
 } from "@/lib/escaner";
 import { sitioDe } from "@/lib/fuentes";
@@ -133,7 +134,9 @@ function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; 
   );
 }
 
-function Analisis({ analisis, codigos, guias }: { analisis: AnalisisEscaner; codigos: string[]; guias: Guia[] }) {
+function Analisis({ analisis, codigos, guias, para, alUbicacion }: {
+  analisis: AnalisisEscaner; codigos: string[]; guias: Guia[]; para: ParaVehiculo | null; alUbicacion: (causa: number, guia: string) => void;
+}) {
   return (
     <article className="panel escaner-analisis">
       <h2><Sparkles size={24} aria-hidden="true" /> Análisis</h2>
@@ -144,11 +147,11 @@ function Analisis({ analisis, codigos, guias }: { analisis: AnalisisEscaner; cod
         <section>
           <h3>Causas probables, de más a menos</h3>
           <ol className="escaner-causas">
-            {analisis.causas.map((c) => (
+            {analisis.causas.map((c, i) => (
               <li key={c.causa}>
                 <strong>{c.causa}</strong> <span className="insignia">{NOMBRE_ORIGEN[c.origen]}</span>
                 {c.por_que && <p><span className="suave">Por qué:</span> {c.por_que}</p>}
-                {c.ubicacion && <p className="escaner-donde"><MapPin size={20} aria-hidden="true" /> <span><span className="suave">Dónde está:</span> {c.ubicacion}</span></p>}
+                <UbicacionPieza causa={c} para={para} alGuardada={(id) => alUbicacion(i, id)} />
                 {c.revisar && <p><span className="suave">Cómo comprobarlo:</span> {c.revisar}</p>}
                 {c.ejemplo && <p className="escaner-ejemplo"><Lightbulb size={20} aria-hidden="true" /> <span>{/^ejemplo/i.test(c.ejemplo) ? c.ejemplo : <><strong>Ejemplo:</strong> {c.ejemplo}</>}</span></p>}
               </li>
@@ -214,11 +217,20 @@ function datosDe(v: Vehiculo | null, l: LecturaEscaner | null) {
 
 /** Primero las guías que coinciden con los códigos; después las campañas y guías del vehículo. */
 function guiasDelEscaneo(v: Vehiculo | null, datos: { marca: string; modelo: string; anio: string }, codigos: string[], todas: Guia[]): Guia[] {
+  // Las ubicaciones de piezas van aparte.
+  todas = todas.filter((g) => g.categoria !== "ubicacion");
   // Si no está registrado, se usan la marca, el modelo y el año del informe.
   const delVehiculo = v ? guiasPara(v, todas) : datos.marca ? guiasPara({ marca: datos.marca, modelo: datos.modelo, anio: Number(datos.anio) || null, tipo: null as never }, todas) : [];
   // Del vehículo, las que hablan del mismo sistema. De las demás, solo las que nombran el código.
   const delCodigo = codigos.flatMap((c) => [...guiasDelCodigo(explicarCodigo(c), delVehiculo), ...guiasDelCodigo({ ...explicarCodigo(c), familia: null }, todas)]);
   return [...new Set([...delCodigo, ...delVehiculo])].slice(0, 8);
+}
+
+/** Las ubicaciones de piezas que el taller confirmó para este modelo. */
+function ubicacionesPara(v: Vehiculo | null, datos: { marca: string; modelo: string; anio: string }, todas: Guia[]): Guia[] {
+  const lista = todas.filter((g) => g.categoria === "ubicacion" && g.marca);
+  const elegidas = v ? guiasPara(v, lista) : datos.marca ? guiasPara({ marca: datos.marca, modelo: datos.modelo, anio: Number(datos.anio) || null, tipo: null as never }, lista) : [];
+  return elegidas.slice(0, MAX_UBICACIONES);
 }
 
 const codigosDe = (l: LecturaEscaner | null) => [...new Set((l?.codigos ?? []).map((c) => codigoBase(c.codigo)))];
@@ -406,14 +418,18 @@ function Contenido() {
     const d = datosDe(v, l);
     const s = useTaller.getState();
     const revisiones = revisarParametros(l.parametros).map((r) => `${r.nombre}: ${r.valor}. ${r.aviso}`);
-    const a = await analizarConIA({
+    const ubicaciones = ubicacionesPara(v, d, s.guias);
+    const respuesta = await analizarConIA({
       vehiculo: { ...d, motor: v?.motor ?? "", combustible: v?.combustible ?? "" },
       codigos: l.codigos.map((c) => ({ ...c, base: baseDe(c.codigo) })),
       parametros: l.parametros,
       revisiones,
       ...antecedentes(v?.id ?? null, s, guardadoActual.current),
       guias: guiasDelEscaneo(v, d, codigosDe(l), s.guias).map((g) => g.titulo),
+      ubicaciones: ubicaciones.map((g) => ({ pieza: g.titulo.replace(/^ubicaci[oó]n:\s*/i, ""), zona: g.zona ?? "", detalle: g.pasos.slice(0, 400) })),
     }, signal);
+    // La IA dice el número de la ubicación del taller; se guarda cuál guía es.
+    const a = { ...respuesta, causas: respuesta.causas.map(({ taller, ...c }) => (taller !== undefined && ubicaciones[taller] ? { ...c, ubicacion_guia: ubicaciones[taller].id } : c)) };
     setAnalisis(a);
     setAnalizadoCon(v?.id ?? null);
     await guardar(l, a, v, guardadoActual.current);
@@ -497,6 +513,15 @@ function Contenido() {
     const a = antecedentes(vehiculo.id, { escaneos: todos, ordenes, trabajos }, guardado);
     return a.historial.length > 0 || a.trabajos.length > 0;
   }, [vehiculo, analisis, analizadoCon, todos, ordenes, trabajos, guardado]);
+
+  // Para guardar la ubicación real de una pieza hace falta saber de qué modelo es.
+  const para: ParaVehiculo | null = datos.marca && datos.modelo ? { marca: datos.marca, modelo: datos.modelo, motor: vehiculo?.motor ?? "" } : null;
+  const ubicacionGuardada = (i: number, id: string) => {
+    if (!analisis) return;
+    const nuevo = { ...analisis, causas: analisis.causas.map((c, j) => (j === i ? { ...c, ubicacion_guia: id } : c)) };
+    setAnalisis(nuevo);
+    if (guardado) void actualizar("escaneos", guardado, { analisis: nuevo });
+  };
 
   const hayAlgo = !!lectura && (lectura.codigos.length > 0 || lectura.parametros.length > 0);
 
@@ -593,7 +618,7 @@ function Contenido() {
         </div>
       )}
 
-      {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} />}
+      {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} para={para} alUbicacion={ubicacionGuardada} />}
 
       {lectura && guardado && orden && (
         <div className="fila-botones">

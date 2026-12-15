@@ -329,7 +329,7 @@ export function agregarDato(guias: Guia[], d: DatoNuevo): { id?: string; guia: O
     guia: {
       titulo: tituloFicha(d).slice(0, 160), categoria: "datos", marca: d.marca.trim().slice(0, 60), modelo: d.modelo.trim().slice(0, 80) || null,
       anio_desde: d.anio, anio_hasta: d.anio, tipo: null, motor: null, pasos: "", datos: [dato], repuestos: null, herramientas: null,
-      tiempo_min: null, fotos: [], archivos: [], fijada: false,
+      tiempo_min: null, fotos: [], archivos: [], zona: null, fijada: false,
     },
   };
 }

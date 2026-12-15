@@ -19,6 +19,10 @@ import { Combo } from "./Combo";
 import { Dictar } from "./Dictar";
 import { useArchivo } from "./Medios";
 import { BotonesFoto } from "./TomarFoto";
+import { DiagramaZona } from "./DiagramaZona";
+import { NOMBRE_ZONA, ZONAS, type Zona } from "@/lib/zonas";
+
+const OPCIONES_ZONA = [{ valor: "", texto: "Sin zona" }, ...ZONAS.map((z) => ({ valor: z, texto: NOMBRE_ZONA[z] }))];
 
 export const OPCIONES_CATEGORIA = CATEGORIAS_GUIA.map((c) => ({ valor: c, texto: NOMBRE_CATEGORIA_GUIA[c] }));
 const OPCIONES_TIPO = [{ valor: "", texto: "Cualquiera" }, ...TIPOS_VEHICULO.map((t) => ({ valor: t, texto: NOMBRE_TIPO[t] }))];
@@ -66,7 +70,7 @@ export function GuiasDelVehiculo({ vehiculo }: { vehiculo: Vehiculo }) {
 
 // --- Ver una guía ---
 
-function FotoGuia({ ruta, numero, alQuitar }: { ruta: string; numero: number; alQuitar?: () => void }) {
+export function FotoGuia({ ruta, numero, alQuitar }: { ruta: string; numero: number; alQuitar?: () => void }) {
   const { url, fallo, alFallar } = useArchivo(ruta);
   return (
     <div className="foto-ficha">
@@ -148,6 +152,13 @@ export function VerGuia({ guia: g, alEditar, alCopiar, alBorrar }: { guia: Guia;
           {g.fijada ? <><PinOff size={20} /> Desfijar</> : <><Pin size={20} /> Fijar arriba</>}
         </button>
       </div>
+
+      {g.zona && (
+        <section className="panel">
+          <h2>Dónde está</h2>
+          <DiagramaZona zona={g.zona} />
+        </section>
+      )}
 
       {g.datos.length > 0 && (
         <section className="panel">
@@ -233,11 +244,12 @@ export interface Borrador {
   tiempo: string;
   fotos: string[];
   archivos: ArchivoGuia[];
+  zona: Zona | "";
   fijada: boolean;
 }
 
 export const BORRADOR_VACIO: Borrador = {
-  titulo: "", categoria: "", marca: "", modelo: "", anio_desde: "", anio_hasta: "", tipo: "", motor: "", pasos: "", datos: [], repuestos: "", herramientas: "", tiempo: "", fotos: [], archivos: [], fijada: false,
+  titulo: "", categoria: "", marca: "", modelo: "", anio_desde: "", anio_hasta: "", tipo: "", motor: "", pasos: "", datos: [], repuestos: "", herramientas: "", tiempo: "", fotos: [], archivos: [], zona: "", fijada: false,
 };
 
 export function borradorDe(g: Guia): Borrador {
@@ -245,7 +257,7 @@ export function borradorDe(g: Guia): Borrador {
     titulo: g.titulo, categoria: g.categoria ?? "", marca: g.marca ?? "", modelo: g.modelo ?? "",
     anio_desde: g.anio_desde?.toString() ?? "", anio_hasta: g.anio_hasta?.toString() ?? "", tipo: g.tipo ?? "", motor: g.motor ?? "",
     pasos: g.pasos, datos: g.datos.map((d) => ({ ...d })), repuestos: g.repuestos ?? "", herramientas: g.herramientas ?? "",
-    tiempo: g.tiempo_min?.toString() ?? "", fotos: [...g.fotos], archivos: g.archivos.map((a) => ({ ...a })), fijada: g.fijada,
+    tiempo: g.tiempo_min?.toString() ?? "", fotos: [...g.fotos], archivos: g.archivos.map((a) => ({ ...a })), zona: g.zona ?? "", fijada: g.fijada,
   };
 }
 
@@ -286,6 +298,8 @@ export function guiaDeBorrador(b: Borrador): GuiaNueva | string {
     tiempo_min: minutos,
     fotos: b.fotos.slice(0, MAX_FOTOS_GUIA),
     archivos: b.archivos.slice(0, MAX_PDFS),
+    // La zona solo tiene sentido en una ubicación de pieza.
+    zona: b.categoria === "ubicacion" ? b.zona || null : null,
     fijada: b.fijada,
   };
 }
@@ -383,11 +397,15 @@ export function EditorGuia({ guia, inicial, alTerminar }: {
         </div>
         <div className="rejilla">
           <Combo etiqueta="Categoría (opcional)" estricto valor={b.categoria} opciones={[{ valor: "", texto: "Sin categoría" }, ...OPCIONES_CATEGORIA]} alCambiar={(c) => cambiar({ categoria: c as CategoriaGuia | "" })} />
+          {b.categoria === "ubicacion" && (
+            <Combo etiqueta="Zona del vehículo" estricto valor={b.zona} opciones={OPCIONES_ZONA} alCambiar={(z) => cambiar({ zona: z as Zona | "" })} />
+          )}
           <label className="campo">
             <span>Tiempo aproximado, en minutos (opcional)</span>
             <input value={b.tiempo} onChange={(e) => cambiar({ tiempo: e.target.value })} inputMode="numeric" maxLength={5} placeholder="Ej.: 90" />
           </label>
         </div>
+        {b.categoria === "ubicacion" && b.zona && <DiagramaZona zona={b.zona} compacto />}
       </section>
 
       <section className="panel">

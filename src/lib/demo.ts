@@ -90,7 +90,7 @@ export function datosDemo(): Datos {
 /** Guías de ejemplo: una general, una de un modelo y una de una carrocería. */
 function guiasDemo(): Guia[] {
   const creado_en = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const base = { categoria: null, marca: null, modelo: null, anio_desde: null, anio_hasta: null, tipo: null, motor: null, datos: [], repuestos: null, herramientas: null, tiempo_min: null, fotos: [], archivos: [], fijada: false, creado_en, editado_en: null };
+  const base = { categoria: null, marca: null, modelo: null, anio_desde: null, anio_hasta: null, tipo: null, motor: null, datos: [], repuestos: null, herramientas: null, tiempo_min: null, fotos: [], archivos: [], zona: null, fijada: false, creado_en, editado_en: null };
   return [
     {
       ...base, id: "demo-g1", titulo: "Purga de frenos", categoria: "frenos", fijada: true, tiempo_min: 40,
@@ -125,6 +125,10 @@ function guiasDemo(): Guia[] {
         "Purgar el filtro de combustible y revisar si tiene agua.",
         "Revisar si entra aire por las mangueras de combustible.",
       ].join("\n"),
+    },
+    {
+      ...base, id: "demo-g4", titulo: "Ubicación: Sensor de oxígeno después del catalizador", categoria: "ubicacion", marca: "Suzuki", modelo: "Vitara", zona: "bajo_escape",
+      pasos: "Ejemplo: bajo el auto, en el tubo de escape justo después del catalizador. El conector está sujeto al piso del auto.",
     },
   ];
 }

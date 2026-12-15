@@ -1053,3 +1053,25 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .escaner-ejemplo { background: #f2f6ff; border-radius: 10px; padding: 0.5rem 0.65rem; }
 
 .tabla-ancha { overflow-x: auto; }
+
+/* Dónde está la pieza */
+.ubicacion-pieza { margin: 0.5rem 0; padding: 0.6rem 0.7rem; border: 1px solid var(--linea); border-radius: 12px; }
+.ubicacion-pieza.confirmada { border-color: #2e8b57; background: #f1faf4; }
+.ubicacion-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0 0 0.4rem; }
+.ubicacion-titulo svg { color: var(--azul, #1d4fb8); }
+.ubicacion-cuerpo { display: flex; gap: 0.8rem; align-items: flex-start; flex-wrap: wrap; }
+.ubicacion-texto { flex: 1 1 14rem; min-width: 0; }
+.ubicacion-texto p { margin: 0 0 0.5rem; }
+.ubicacion-form { display: grid; gap: 0.6rem; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px dashed var(--linea); }
+.diagrama-zona { margin: 0; width: 9.5rem; max-width: 100%; text-align: center; }
+.diagrama-zona.compacto { width: 8.5rem; }
+.diagrama-zona svg { width: 100%; height: auto; display: block; }
+.diagrama-zona figcaption { font-size: 0.85rem; margin-top: 0.25rem; font-weight: 600; }
+.dz-cuerpo { fill: #f3f5f9; stroke: #6d7480; stroke-width: 3; }
+.dz-rueda { fill: #3a3f4a; }
+.dz-vidrio { fill: #cfe0f5; stroke: #6d7480; stroke-width: 1.5; }
+.dz-zona { fill: none; stroke: #b8c3da; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.dz-marcada { fill: rgba(230, 120, 20, 0.55); stroke: #c25a00; stroke-width: 3; }
+.dz-marcada.dz-bajo { fill: rgba(230, 120, 20, 0.3); stroke-dasharray: 8 5; }
+.dz-texto { font-size: 12px; fill: #6d7480; text-anchor: middle; }
+.dz-lado { font-size: 11px; }

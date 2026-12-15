@@ -7,7 +7,7 @@ import type { Guia } from "../src/lib/tipos";
 
 const guia = (c: Partial<Guia>): Guia => ({
   id: "g", titulo: "Guía", categoria: null, marca: null, modelo: null, anio_desde: null, anio_hasta: null, tipo: null, motor: null, pasos: "", datos: [],
-  repuestos: null, herramientas: null, tiempo_min: null, fotos: [], archivos: [], fijada: false, creado_en: "2026-12-01T12:00:00.000Z", editado_en: null, ...c,
+  repuestos: null, herramientas: null, tiempo_min: null, fotos: [], archivos: [], zona: null, fijada: false, creado_en: "2026-12-01T12:00:00.000Z", editado_en: null, ...c,
 });
 
 describe("pasos", () => {

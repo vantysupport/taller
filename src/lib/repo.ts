@@ -200,7 +200,7 @@ export function completarDatos(d: Datos): Datos {
     pagos: pagos ?? [],
     gastos: gastos ?? [],
     citas: con(citas, { recordados: [], respuesta: null, respondida_en: null }),
-    guias: con(guias, { archivos: [] }),
+    guias: con(guias, { archivos: [], zona: null }),
     escaneos: escaneos ?? [],
   };
 }

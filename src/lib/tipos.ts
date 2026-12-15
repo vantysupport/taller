@@ -1,4 +1,5 @@
 import type { AnalisisEscaner, CodigoLeido, ParametroLeido } from "./escaner";
+import type { Zona } from "./zonas";
 export const TIPOS_VEHICULO = [
   "sedan", "hatchback", "station", "coupe", "convertible", "suv", "todoterreno", "pickup", "minivan", "furgon", "van", "camion", "tracto", "bus",
 ] as const;
@@ -252,7 +253,7 @@ export interface Adjunto {
 }
 
 export const CATEGORIAS_GUIA = [
-  "mantencion", "motor", "inyeccion", "refrigeracion", "transmision", "frenos", "suspension", "direccion", "electricidad", "aire", "carroceria", "datos", "otro",
+  "mantencion", "motor", "inyeccion", "refrigeracion", "transmision", "frenos", "suspension", "direccion", "electricidad", "aire", "carroceria", "datos", "ubicacion", "otro",
 ] as const;
 export type CategoriaGuia = (typeof CATEGORIAS_GUIA)[number];
 export const NOMBRE_CATEGORIA_GUIA: Record<CategoriaGuia, string> = {
@@ -268,6 +269,7 @@ export const NOMBRE_CATEGORIA_GUIA: Record<CategoriaGuia, string> = {
   aire: "Aire acondicionado",
   carroceria: "Carrocería",
   datos: "Datos técnicos",
+  ubicacion: "Ubicación de piezas",
   otro: "Otro",
 };
 
@@ -306,6 +308,8 @@ export interface Guia {
   fotos: string[];
   /** Manuales y diagramas en PDF. */
   archivos: ArchivoGuia[];
+  /** En las ubicaciones de piezas: la zona del vehículo. */
+  zona: Zona | null;
   fijada: boolean;
   creado_en: string;
   editado_en: string | null;

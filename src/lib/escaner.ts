@@ -1,6 +1,7 @@
 import { direccionSegura, MAX_FUENTES, type Fuente } from "./fuentes";
 import { fechaCorta, normalizar } from "./texto";
 import type { Escaneo, Orden, Trabajo, Vehiculo } from "./tipos";
+import { leerZona, type Zona } from "./zonas";
 
 /*
  * Escáner automotriz: lo que se lee del informe del escáner (ThinkDiag u otro) y su análisis.
@@ -65,8 +66,23 @@ export interface CausaProbable {
   ubicacion?: string;
   /** Un ejemplo de lo que se verá al comprobarlo. */
   ejemplo?: string;
+  /** La zona del vehículo donde está la pieza. */
+  zona?: Zona;
+  /** Solo en la respuesta de la IA: el número de la ubicación del taller que corresponde a esta causa. */
+  taller?: number;
+  /** La ubicación de pieza (guía) del taller para esta causa. */
+  ubicacion_guia?: string;
   origen: Origen;
 }
+
+/** Una ubicación de pieza confirmada por el taller, para la IA. */
+export interface UbicacionTaller {
+  pieza: string;
+  zona: string;
+  detalle: string;
+}
+
+export const MAX_UBICACIONES = 15;
 
 export interface AnalisisEscaner {
   resumen: string;
@@ -88,6 +104,8 @@ export interface PeticionAnalisis {
   historial: string[];
   /** Trabajos recientes en el vehículo. */
   trabajos: string[];
+  /** Ubicaciones de piezas que el taller ya confirmó en este modelo. */
+  ubicaciones: UbicacionTaller[];
   /** Guías y campañas del taller que coinciden. */
   guias: string[];
   internet: boolean;
@@ -303,17 +321,30 @@ export function compararParametros(parametros: ParametroLeido[], combustible = "
 
 const lista = (x: unknown, max: number, largo: number) => (Array.isArray(x) ? x.map((t) => texto(t, largo)).filter((t) => t.length > 2).slice(0, max) : []);
 
+/** «N/A», «No corresponde a una pieza»: es lo mismo que no decir nada. */
+const sinNoAplica = (t: string) => (/^(?:n\/?a\b|no (?:corresponde|aplica)|ninguna?\b)/i.test(t) ? "" : t);
+
 /** La ubicación y el ejemplo solo se guardan si traen algo. */
 const conExtras = (c: CausaProbable, ubicacion: string, ejemplo: string): CausaProbable => ({ ...c, ...(ubicacion && { ubicacion }), ...(ejemplo && { ejemplo }) });
 
 export function leerAnalisis(x: unknown): AnalisisEscaner | null {
   if (!esObjeto(x)) return null;
-  const causas = (Array.isArray(x.causas) ? x.causas : []).filter(esObjeto).map((c) => conExtras({
-    causa: texto(c.causa, 160),
-    por_que: texto(c.por_que, 300),
-    revisar: texto(c.revisar, 600),
-    origen: (ORIGENES as readonly string[]).includes(c.origen as string) ? (c.origen as Origen) : "general",
-  }, texto(c.ubicacion, 300), texto(c.ejemplo, 450))).filter((c) => c.causa).slice(0, 6);
+  const causas = (Array.isArray(x.causas) ? x.causas : []).filter(esObjeto).map((c) => {
+    const zona = leerZona(c.zona);
+    const taller = typeof c.taller === "number" && Number.isInteger(c.taller) && c.taller >= 0 && c.taller < MAX_UBICACIONES ? c.taller : null;
+    const guia = typeof c.ubicacion_guia === "string" && c.ubicacion_guia.length <= 64 ? c.ubicacion_guia : null;
+    return {
+      ...conExtras({
+        causa: texto(c.causa, 160),
+        por_que: texto(c.por_que, 300),
+        revisar: texto(c.revisar, 600),
+        origen: (ORIGENES as readonly string[]).includes(c.origen as string) ? (c.origen as Origen) : "general",
+      }, sinNoAplica(texto(c.ubicacion, 300)), texto(c.ejemplo, 450)),
+      ...(zona && { zona }),
+      ...(taller !== null && { taller }),
+      ...(guia && { ubicacion_guia: guia }),
+    };
+  }).filter((c) => c.causa).slice(0, 6);
   const fuentes = (Array.isArray(x.fuentes) ? x.fuentes : []).filter(esObjeto).flatMap((f) => {
     const url = direccionSegura(f.url);
     return url ? [{ titulo: texto(f.titulo, 120) || url, url }] : [];
@@ -366,6 +397,9 @@ export function leerPeticionAnalisis(x: unknown): PeticionAnalisis | null {
     revisiones: lista(x.revisiones, 20, 300),
     historial: lista(x.historial, 5, 400),
     trabajos: lista(x.trabajos, 12, 200),
+    ubicaciones: (Array.isArray(x.ubicaciones) ? x.ubicaciones : []).filter(esObjeto).slice(0, MAX_UBICACIONES)
+      .map((u) => ({ pieza: texto(u.pieza, 160), zona: leerZona(u.zona) ?? "", detalle: texto(u.detalle, 400) }))
+      .filter((u) => u.pieza),
     guias: lista(x.guias, 10, 200),
     internet: x.internet,
   };
