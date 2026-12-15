@@ -8,9 +8,12 @@ const config: NextConfig = {
   outputFileTracingIncludes: { "/api/hablar": ["./modelos/voz/**/*", "./node_modules/sherpa-onnx-*/**/*"] },
   // Su botón flotante tapaba el menú en el celular. Los errores se siguen mostrando.
   devIndicators: false,
-  // Los gastos ahora se ven junto a los cobros.
+  // Los gastos ahora se ven junto a los cobros, y los códigos de falla en el Escáner (?c=P0420 se mantiene).
   async redirects() {
-    return [{ source: "/gastos", destination: "/cobros?ver=gastos", permanent: false }];
+    return [
+      { source: "/gastos", destination: "/cobros?ver=gastos", permanent: false },
+      { source: "/codigos", destination: "/escaner?ver=codigos", permanent: false },
+    ];
   },
   async headers() {
     return [
