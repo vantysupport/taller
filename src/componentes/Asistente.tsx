@@ -891,7 +891,7 @@ export function Asistente({ abierto, alCerrar }: { abierto: boolean; alCerrar: (
       // «¿Qué significa P0420?»: se responde con la lista de códigos, sin la IA.
       const codigos = codigosPedidos(limpio);
       if (codigos.length) {
-        router.push(`/codigos?c=${encodeURIComponent(codigos.join(" "))}`);
+        router.push(`/escaner?ver=codigos&c=${encodeURIComponent(codigos.join(" "))}`);
         return responder(codigos.map((c) => respuestaCodigo(explicarCodigo(c))).join(" "), signal);
       }
       // Las guías del taller van antes que la IA: son lo que el mecánico anotó.

@@ -44,7 +44,7 @@ export default function Pagina() {
           <li><strong>Vehículos:</strong> los recibidos, los terminados y todos los que han venido.</li>
           <li><strong>Hablar:</strong> el micrófono principal. En el celular está abajo, al centro. En el computador, arriba del menú.</li>
           <li><strong>Historial:</strong> todo lo registrado, por día. Es solo para ver: lo nuevo se agrega en Trabajo.</li>
-          <li><strong>Citas, Cobros y gastos, Precios, Clientes, Guías, Escáner y Códigos de falla:</strong> en el computador están en el menú. En el celular, en «Más».</li>
+          <li><strong>Citas, Cobros y gastos, Precios, Clientes, Guías, Escáner y códigos, App de Android:</strong> en el computador están en el menú. En el celular, en «Más».</li>
           <li><strong>Más:</strong> también tiene todas las órdenes, esta ayuda y los ajustes.</li>
         </ul>
         <p>Al tocar un vehículo verás cuatro partes: <strong>Trabajo</strong>, <strong>Historial</strong>, <strong>Cobros</strong> y <strong>Datos</strong>. Todo lo que haces se agrega en <strong>Trabajo</strong>; en <strong>Historial</strong> solo se ve.</p>
@@ -176,14 +176,14 @@ export default function Pagina() {
         <h2>Escáner automotriz (ThinkDiag)</h2>
         <p>Conecta el ThinkDiag y haz el diagnóstico en su app. Al terminar, abre el informe y guárdalo o compártelo en PDF. Después abre «Escáner» aquí, busca el vehículo y toca «Informe en PDF». Si no tienes el PDF, toma fotos o capturas de la lista de códigos y de los datos en vivo.</p>
         <p>La IA lee los códigos y los datos. Revisa la lista: puedes quitar un código o escribir uno que falte. Después toca «Analizar con IA»: te dice las causas probables, qué revisar en orden y de dónde sale cada cosa (la base de códigos, tus guías y campañas, o páginas de internet con su enlace).</p>
-        <p><strong>Lo más rápido, en Android:</strong> instala la app de Android de repar.mecanic: <a href="/descargas/repar-mecanic.apk" download>descárgala aquí</a>, ábrela y toca «Instalar» (si Android lo pide, permite instalar apps desde Chrome). Después, en la app del escáner, abre el informe, toca «Compartir» y elige repar.mecanic. Se abre el Escáner, la IA lo lee, lo analiza y lo guarda solo.</p>
+        <p><strong>Lo más rápido, en Android:</strong> instala la app de Android de repar.mecanic: abre <a href="/android">App de Android</a> (en «Más») y sigue los pasos. En el computador te muestra un código QR para abrirlo con la cámara de la tablet. Después, en la app del escáner, abre el informe, toca «Compartir» y elige repar.mecanic. Se abre el Escáner, la IA lo lee, lo analiza y lo guarda solo.</p>
         <p>El escaneo queda guardado en la ficha del vehículo. Si el informe trae el VIN de un vehículo registrado, se reconoce solo; si no, la app te sugiere los que coinciden con la marca, el modelo y el año. La IA considera los escaneos anteriores y los trabajos recientes de ese vehículo: si un código vuelve a aparecer, te lo dice. En cada causa, la app muestra <strong>dónde está la pieza</strong> en un dibujo del vehículo. Cuando la encuentres, toca «Guardar la ubicación real» y sácale una foto: queda en Guías como «Ubicación de piezas», y la próxima vez que llegue ese modelo se muestra tu ubicación, marcada «Confirmado por el taller». Si el vehículo tiene una visita abierta, puedes anotarlo en ella.</p>
         <p className="nota">El análisis son posibilidades para revisar, no un diagnóstico seguro. La app no muestra medidas que no vengan del escáner o de una página: compara con el manual del fabricante antes de cambiar piezas.</p>
       </section>
 
       <section className="panel ayuda">
-        <h2>Códigos de falla</h2>
-        <p>Abre «Códigos de falla» y escribe o dicta el código del escáner, por ejemplo P0301. Verás qué significa, las causas más comunes, qué revisar en orden y tus guías relacionadas. También puedes preguntarle al asistente: «¿qué significa P0420?».</p>
+        <h2>Buscar un código de falla</h2>
+        <p>Abre «Escáner y códigos», toca la pestaña «Buscar un código» y escribe o dicta el código del escáner, por ejemplo P0301. Verás qué significa, las causas más comunes, qué revisar en orden y tus guías relacionadas. También puedes preguntarle al asistente: «¿qué significa P0420?».</p>
         <p className="nota">Los códigos genéricos (P0…, P2…, U0…) significan lo mismo en todas las marcas. Los que empiezan con P1 los define cada fabricante. Es una orientación para empezar a revisar: confirma siempre con el escáner y las mediciones.</p>
       </section>
 

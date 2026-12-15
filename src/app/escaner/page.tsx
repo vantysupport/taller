@@ -1,15 +1,17 @@
 "use client";
 
-import { FileText, Lightbulb, LoaderCircle, Search, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { Bluetooth, CircuitBoard, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { BuscarCodigo } from "@/componentes/BuscarCodigo";
 import { Dictar } from "@/componentes/Dictar";
 import { FilaGuia } from "@/componentes/Guias";
-import { Titulo } from "@/componentes/Piezas";
+import { Pestanas, Titulo } from "@/componentes/Piezas";
 import { ProbarThinkDiag } from "@/componentes/ProbarThinkDiag";
 import { BotonesFoto } from "@/componentes/TomarFoto";
 import { UbicacionPieza, type ParaVehiculo } from "@/componentes/UbicacionPieza";
+import { useDondeEstoy } from "@/lib/android";
 import { analizarConIA, leerCapturaConIA, leerInformeConIA, motivoSinApoyo, SinApoyo, useApoyo } from "@/lib/apoyo";
 import { buscar, ordenActiva } from "@/lib/busqueda";
 import { textoVehiculo } from "@/lib/citas";
@@ -80,7 +82,7 @@ function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; 
                     <span className="insignias">
                       {c.modulo && <span className="insignia">{c.modulo}</span>}
                       {c.estado && <span className={`insignia ${c.estado === "actual" ? "pago-pendiente" : ""}`}>{NOMBRE_ESTADO_CODIGO[c.estado]}</span>}
-                      <Link href={`/codigos?c=${codigoBase(c.codigo)}`} className="enlace-suave">Ver qué revisar</Link>
+                      <Link href={`/escaner?ver=codigos&c=${codigoBase(c.codigo)}`} className="enlace-suave">Ver qué revisar</Link>
                     </span>
                   </span>
                   {alQuitar && (
@@ -172,7 +174,7 @@ function Analisis({ analisis, codigos, guias, para, alUbicacion }: {
       <section className="origen">
         <span>Fuentes de este análisis:</span>
         {codigos.length > 0 && (
-          <span>Base de códigos de la app: {codigos.map((c, i) => <span key={c}>{i > 0 && ", "}<Link href={`/codigos?c=${c}`}>{c}</Link></span>)}</span>
+          <span>Base de códigos de la app: {codigos.map((c, i) => <span key={c}>{i > 0 && ", "}<Link href={`/escaner?ver=codigos&c=${c}`}>{c}</Link></span>)}</span>
         )}
         {guias.length > 0 && <div className="filas">{guias.map((g) => <FilaGuia key={g.id} guia={g} />)}</div>}
         {analisis.fuentes.map((f) => <a key={f.url} href={f.url} target="_blank" rel="noopener noreferrer nofollow"><strong>{sitioDe(f.url)}</strong>{f.titulo !== sitioDe(f.url) && <> {f.titulo}</>}</a>)}
@@ -254,13 +256,31 @@ async function archivosCompartidos(): Promise<File[]> {
   return archivos;
 }
 
+const PESTANAS = [
+  { valor: "escanear", texto: "Analizar un informe", Icono: ScanLine },
+  { valor: "codigos", texto: "Buscar un código", Icono: CircuitBoard },
+  { valor: "conectar", texto: "Conectar directo", Icono: Bluetooth },
+] as const;
+type Ver = (typeof PESTANAS)[number]["valor"];
+const leerVer = (v: string | null): Ver => (PESTANAS.some((p) => p.valor === v) ? (v as Ver) : "escanear");
+
 const esPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 
 function Contenido() {
   const parametros = useSearchParams();
   const pedido = parametros.get("vehiculo");
   const compartido = parametros.get("compartido");
+  const ver = leerVer(parametros.get("ver"));
+  const codigoPedido = parametros.get("c") ?? "";
   const router = useRouter();
+  const donde = useDondeEstoy();
+  const cambiarVer = (v: Ver) => {
+    // El escaneo a medias no se pierde: solo cambia lo que se ve.
+    const p = new URLSearchParams();
+    if (vehiculoId) p.set("vehiculo", vehiculoId);
+    if (v !== "escanear") p.set("ver", v);
+    router.replace(`/escaner${p.size ? `?${p}` : ""}`, { scroll: false });
+  };
   const vehiculos = useTaller((s) => s.vehiculos);
   const ordenes = useTaller((s) => s.ordenes);
   const trabajos = useTaller((s) => s.trabajos);
@@ -527,8 +547,27 @@ function Contenido() {
 
   return (
     <>
-      <Titulo acciones={lectura ? <button type="button" className="boton claro" onClick={nuevo}>Empezar otro</button> : undefined}>Escáner</Titulo>
-      <p>Haz el diagnóstico con el ThinkDiag en su app. Después trae aquí el informe en PDF o fotos de la pantalla: la IA lee los códigos y los datos, y te dice qué revisar.</p>
+      <Titulo acciones={lectura && ver === "escanear" ? <button type="button" className="boton claro" onClick={nuevo}>Empezar otro</button> : undefined}>Escáner y códigos</Titulo>
+      <Pestanas nombre="Qué hacer" opciones={PESTANAS} actual={ver} alElegir={cambiarVer} />
+
+      {ver === "codigos" && <BuscarCodigo pedido={codigoPedido} />}
+
+      {ver === "conectar" && (
+        <>
+          <p>Para leer el auto sin la app del escáner, conectando la tablet directo al conector OBD2 por Bluetooth.</p>
+          <p className="nota">El ThinkDiag no acepta conexión directa (ya se probó): con él, usa su app y trae aquí el informe. La conexión directa será con un adaptador ELM327; se agregará a la app de Android.</p>
+          <ProbarThinkDiag />
+        </>
+      )}
+
+      {ver === "escanear" && (<>
+      <p>Haz el diagnóstico con el escáner en su app. Después trae aquí el informe en PDF o fotos de la pantalla: la IA lee los códigos y los datos, y te dice qué revisar.</p>
+      {donde !== "app" && donde !== null && (
+        <div className="panel escaner-app">
+          <p><Smartphone size={22} aria-hidden="true" /> <strong>Lo más rápido es la app de Android:</strong> en la app del escáner tocas <strong>Compartir → repar.mecanic</strong> y el informe llega solo.</p>
+          <Link href="/android" className="boton claro">{donde === "android" ? "Instalar la app" : "Instalarla en la tablet"}</Link>
+        </div>
+      )}
 
       <section className="panel">
         <h2>1. El vehículo</h2>
@@ -589,7 +628,7 @@ function Contenido() {
           <Dictar compacto etiqueta="Dictar los códigos" alTexto={(t) => agregarEscritos(t)} />
           <button type="button" className="boton claro" disabled={!escrito.trim()} onClick={() => agregarEscritos(escrito)}>Agregar</button>
         </div>
-        <p className="suave">Lo más rápido, en Android: en la app del escáner abre el informe, toca <strong>Compartir</strong> y elige <strong>repar.mecanic</strong>. Se lee, se analiza y se guarda solo. Para que aparezca en la lista, instala la app de Android: <a href="/descargas/repar-mecanic.apk" download>descargar repar.mecanic para Android</a>.</p>
+{donde === "app" && <p className="suave">Lo más rápido: en la app del escáner abre el informe, toca <strong>Compartir</strong> y elige <strong>repar.mecanic</strong>. Se lee, se analiza y se guarda solo.</p>}
       </section>
 
       {lectura && (
@@ -637,8 +676,7 @@ function Contenido() {
       )}
 
       <Historial escaneos={escaneos} alAbrir={abrir} />
-
-      <ProbarThinkDiag />
+      </>)}
     </>
   );
 }

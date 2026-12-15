@@ -1,9 +1,10 @@
 "use client";
 
-import { BookOpenText, CalendarClock, CircuitBoard, CarFront, CircleHelp, ClipboardList, History, House, Menu, Mic, ScanLine, Settings, Tag, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BookOpenText, CalendarClock, CarFront, CircleHelp, ClipboardList, History, House, Menu, Mic, ScanLine, Settings, Smartphone, Tag, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { enAppAndroid } from "@/lib/android";
 import { aplicarLetra, letraGuardada } from "@/lib/letra";
 import { abrirAsistente, cerrarAsistente, usePanel } from "@/lib/panel";
 import { supabase } from "@/lib/repo";
@@ -38,11 +39,11 @@ const FRECUENTES: Seccion[] = [
   { ruta: "/precios", nombre: "Precios", ayuda: "Cuánto has cobrado por cada trabajo", Icono: Tag, tono: "ambar" },
   { ruta: "/clientes", nombre: "Clientes", ayuda: "Nombres, teléfonos y sus vehículos", Icono: Users },
   { ruta: "/guias", nombre: "Guías", ayuda: "Tus apuntes de cómo hacer cada reparación", Icono: BookOpenText, tono: "violeta" },
-  { ruta: "/escaner", nombre: "Escáner", ayuda: "Trae el informe del ThinkDiag y la IA te dice qué revisar", Icono: ScanLine, tono: "violeta" },
-  { ruta: "/codigos", nombre: "Códigos de falla", ayuda: "Qué significa el código del escáner y qué revisar", Icono: CircuitBoard, tono: "ambar" },
+  { ruta: "/escaner", nombre: "Escáner y códigos", ayuda: "Analiza el informe del escáner y busca qué significa cada código", Icono: ScanLine, tono: "violeta", incluye: ["/codigos"] },
 ];
 /** Siempre dentro de «Más». */
 const RESTO: Seccion[] = [
+  { ruta: "/android", nombre: "App de Android", ayuda: "Instálala en la tablet para mandar informes con «Compartir»", Icono: Smartphone, tono: "verde" },
   { ruta: "/ordenes", nombre: "Todas las órdenes", ayuda: "Busca por etapa o por número", Icono: ClipboardList },
   { ruta: "/ayuda", nombre: "Cómo se usa", ayuda: "Instrucciones paso a paso", Icono: CircleHelp, tono: "gris" },
   { ruta: "/ajustes", nombre: "Ajustes", ayuda: "Letra, voz y datos del taller", Icono: Settings, tono: "gris" },
@@ -64,6 +65,8 @@ export function Marco({ children }: { children: ReactNode }) {
   // Para recibir los informes con «Compartir → repar.mecanic» y mostrar los avisos de las citas.
   useEffect(() => {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/avisos.js").catch(() => undefined);
+    // Recuerda si se abrió desde la app de Android (solo se sabe al entrar).
+    enAppAndroid();
   }, []);
   useEffect(() => {
     void consultarVozApp();
