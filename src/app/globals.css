@@ -1084,3 +1084,51 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .android-descargar { margin: 0.3rem 0 0.8rem; }
 .escaner-app { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; justify-content: space-between; }
 .escaner-app p { margin: 0; flex: 1 1 18rem; }
+
+/* Dibujo detallado de dónde está la pieza */
+.diagrama-pieza { margin: 0; width: 100%; max-width: 34rem; }
+.diagrama-pieza.compacto { max-width: 24rem; }
+.diagrama-pieza svg { width: 100%; height: auto; display: block; background: #fbfcfe; border: 1px solid var(--linea); border-radius: 12px; }
+.diagrama-pieza figcaption { font-size: 0.9rem; margin-top: 0.3rem; }
+.dp-fondo { fill: #f1f4f9; stroke: #9aa3b2; stroke-width: 1.5; }
+.dp-linea { fill: none; stroke: #9aa3b2; stroke-width: 2; }
+.dp-ref { fill: #e3e8f0; stroke: #8a93a3; stroke-width: 1.2; }
+.dp-ref-claro { fill: #edf1f6; stroke: #a5adbb; stroke-width: 1.2; }
+.dp-motor { fill: #d5dbe5; stroke: #6d7480; stroke-width: 2; }
+.dp-cilindro { fill: #fff; stroke: #6d7480; stroke-width: 1.5; }
+.dp-escape { fill: none; stroke: #a0522d; stroke-width: 4; stroke-linejoin: round; }
+.dp-tubo { fill: none; stroke: #8a8f99; stroke-width: 5; stroke-linejoin: round; }
+.dp-ducto { fill: none; stroke: #9fb3cc; stroke-width: 7; stroke-linecap: round; }
+.dp-carro { fill: #f1f4f9; stroke: #6d7480; stroke-width: 2.5; }
+.dp-vidrio { fill: #d6e4f5; stroke: #8a93a3; stroke-width: 1.2; }
+.dp-rueda { fill: #3a3f4a; }
+.dp-volante { fill: none; stroke: #4a505c; stroke-width: 6; }
+.dp-zona-guia { fill: none; stroke: #c3cbd9; stroke-width: 1.2; stroke-dasharray: 3 3; }
+.dp-txt { font-size: 9.5px; fill: #4d5562; text-anchor: middle; font-weight: 600; }
+.dp-claro { fill: #6d7480; font-weight: 500; }
+.dp-orienta { fill: #1d4fb8; font-size: 10px; }
+.dp-area { fill: rgba(230, 120, 20, 0.16); stroke: #e07a14; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.dp-flecha { stroke: #c25a00; stroke-width: 2; }
+.dp-punto { fill: #e06d00; stroke: #fff; stroke-width: 2; }
+.dp-pulso { fill: rgba(230, 110, 0, 0.25); stroke: #e06d00; stroke-width: 2; }
+.dp-punto.dudosa, .dp-pulso.dudosa { stroke-dasharray: 3 2; }
+.dp-globo { fill: #fff; stroke: #e06d00; stroke-width: 2; }
+.dp-globo.dudosa { stroke-dasharray: 5 3; }
+.dp-globo-txt { font-size: 12px; font-weight: 700; fill: #1f2430; }
+.dp-globo-sub { font-size: 9.5px; fill: #6d7480; }
+@media (prefers-reduced-motion: no-preference) {
+  .dp-pulso { animation: dp-latido 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes dp-latido { 50% { transform: scale(1.35); opacity: 0.5; } }
+}
+.escaner-subtipo { display: block; margin: 0.15rem 0; padding: 0.3rem 0.5rem; border-left: 3px solid #e07a14; background: #fff7ee; border-radius: 4px; }
+.ubicacion-pieza.dudosa { border-style: dashed; border-color: #e0a040; }
+.ubicacion-pieza .ubicacion-cuerpo { flex-direction: column; align-items: stretch; }
+.ubicacion-buscar { margin-top: 0.4rem; }
+.escaner-empezar { margin: 0.6rem 0; padding: 0.7rem 0.9rem; border-radius: 12px; background: #eef4ff; border: 2px solid var(--azul, #1d4fb8); }
+.escaner-empezar strong { display: block; color: var(--azul, #1d4fb8); font-size: 1.05rem; }
+.escaner-empezar p { margin: 0.25rem 0 0; }
+.probabilidad-alta { background: #fde3d0; color: #8a3a00; }
+.probabilidad-media { background: #fff1c7; color: #6b5200; }
+.probabilidad-baja { background: #eceff3; color: #4d5562; }
+.escaner-causas > li > .insignia { margin-left: 0.35rem; }
+.dp-atras { opacity: 0.35; }

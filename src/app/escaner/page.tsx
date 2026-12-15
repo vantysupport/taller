@@ -16,6 +16,7 @@ import { analizarConIA, leerCapturaConIA, leerInformeConIA, motivoSinApoyo, SinA
 import { buscar, ordenActiva } from "@/lib/busqueda";
 import { textoVehiculo } from "@/lib/citas";
 import { explicarCodigo, leerCodigos } from "@/lib/codigos";
+import { explicarSubtipo, textoSubtipo } from "@/lib/subtipos";
 import {
   antecedentes, codigoBase, compararParametros, MAX_UBICACIONES, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
   type AnalisisEscaner, type LecturaEscaner,
@@ -31,8 +32,13 @@ import type { Escaneo, Guia, Vehiculo } from "@/lib/tipos";
 /** Lo que dice la base de códigos, para la IA. */
 function baseDe(codigo: string): string {
   const info = explicarCodigo(codigoBase(codigo));
-  if (!info.familia) return info.titulo ?? "";
-  return `${info.titulo ?? info.sistema}. Causas comunes: ${info.familia.causas.join("; ")}. Revisar: ${info.familia.revisar.join("; ")}.`.slice(0, 600);
+  const subtipo = textoSubtipo(codigo);
+  const marca = info.generico ? "" : "Código propio del fabricante: su significado es el que da el escáner para esta marca.";
+  const base = info.familia
+    ? `${info.titulo ?? info.sistema}. Causas comunes: ${info.familia.causas.join("; ")}. Revisar: ${info.familia.revisar.join("; ")}.`
+    : info.titulo ?? "";
+  // El subtipo va primero: si no, se cortaría al final.
+  return [subtipo, marca, base].filter(Boolean).join(" ").slice(0, 600);
 }
 
 function ElegirVehiculo({ alElegir }: { alElegir: (v: Vehiculo) => void }) {
@@ -74,11 +80,14 @@ function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; 
           <ul className="escaner-codigos">
             {lectura.codigos.map((c) => {
               const info = explicarCodigo(codigoBase(c.codigo));
+              const sub = explicarSubtipo(c.codigo);
               return (
                 <li key={`${c.codigo}-${c.modulo}`}>
                   <span className="codigo-letras">{c.codigo}</span>
                   <span className="fila-texto">
                     <strong>{c.descripcion || info.titulo || (info.generico ? "Código genérico" : "Código de la marca: revisa su descripción en el escáner")}</strong>
+                    {sub && <span className="escaner-subtipo"><strong>-{sub.subtipo}:</strong> {sub.significado || sub.categoria}. <span className="suave">{sub.pista}</span></span>}
+                    {!info.generico && <span className="suave">Código propio de la marca: vale la descripción del escáner.</span>}
                     <span className="insignias">
                       {c.modulo && <span className="insignia">{c.modulo}</span>}
                       {c.estado && <span className={`insignia ${c.estado === "actual" ? "pago-pendiente" : ""}`}>{NOMBRE_ESTADO_CODIGO[c.estado]}</span>}
@@ -136,14 +145,22 @@ function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; 
   );
 }
 
-function Analisis({ analisis, codigos, guias, para, alUbicacion }: {
-  analisis: AnalisisEscaner; codigos: string[]; guias: Guia[]; para: ParaVehiculo | null; alUbicacion: (causa: number, guia: string) => void;
+const NOMBRE_PROBABILIDAD = { alta: "Muy probable", media: "Probable", baja: "Menos probable" } as const;
+
+function Analisis({ analisis, codigos, guias, para, vehiculo, alUbicacion }: {
+  analisis: AnalisisEscaner; codigos: string[]; guias: Guia[]; para: ParaVehiculo | null; vehiculo: string; alUbicacion: (causa: number, guia: string) => void;
 }) {
   return (
     <article className="panel escaner-analisis">
       <h2><Sparkles size={24} aria-hidden="true" /> Análisis</h2>
       {analisis.resumen && <p className="escaner-resumen">{analisis.resumen}</p>}
       {analisis.ojo.map((o) => <p key={o} className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> {o}</p>)}
+      {analisis.empezar && (
+        <div className="escaner-empezar">
+          <strong>Empieza por aquí</strong>
+          <p>{analisis.empezar}</p>
+        </div>
+      )}
 
       {analisis.causas.length > 0 && (
         <section>
@@ -151,9 +168,11 @@ function Analisis({ analisis, codigos, guias, para, alUbicacion }: {
           <ol className="escaner-causas">
             {analisis.causas.map((c, i) => (
               <li key={c.causa}>
-                <strong>{c.causa}</strong> <span className="insignia">{NOMBRE_ORIGEN[c.origen]}</span>
+                <strong>{c.causa}</strong>
+                {c.probabilidad && <span className={`insignia probabilidad-${c.probabilidad}`}>{NOMBRE_PROBABILIDAD[c.probabilidad]}</span>}
+                <span className="insignia">{NOMBRE_ORIGEN[c.origen]}</span>
                 {c.por_que && <p><span className="suave">Por qué:</span> {c.por_que}</p>}
-                <UbicacionPieza causa={c} para={para} alGuardada={(id) => alUbicacion(i, id)} />
+                <UbicacionPieza causa={c} para={para} vehiculo={vehiculo} disposicion={analisis.disposicion} alGuardada={(id) => alUbicacion(i, id)} />
                 {c.revisar && <p><span className="suave">Cómo comprobarlo:</span> {c.revisar}</p>}
                 {c.ejemplo && <p className="escaner-ejemplo"><Lightbulb size={20} aria-hidden="true" /> <span>{/^ejemplo/i.test(c.ejemplo) ? c.ejemplo : <><strong>Ejemplo:</strong> {c.ejemplo}</>}</span></p>}
               </li>
@@ -657,7 +676,7 @@ function Contenido() {
         </div>
       )}
 
-      {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} para={para} alUbicacion={ubicacionGuardada} />}
+      {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} para={para} vehiculo={[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")} alUbicacion={ubicacionGuardada} />}
 
       {lectura && guardado && orden && (
         <div className="fila-botones">

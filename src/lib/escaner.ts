@@ -1,3 +1,4 @@
+import { leerDisposicion, leerPieza, type Disposicion, type IdPieza } from "./dibujo";
 import { direccionSegura, MAX_FUENTES, type Fuente } from "./fuentes";
 import { fechaCorta, normalizar } from "./texto";
 import type { Escaneo, Orden, Trabajo, Vehiculo } from "./tipos";
@@ -72,8 +73,31 @@ export interface CausaProbable {
   taller?: number;
   /** La ubicación de pieza (guía) del taller para esta causa. */
   ubicacion_guia?: string;
+  /** La pieza que se marca en el dibujo. */
+  componente?: IdPieza;
+  /** El nombre corto para el globo del dibujo: «Sonda B1S2». */
+  pieza?: string;
+  /** Qué tan segura es la ubicación. */
+  certeza?: CertezaUbicacion;
+  probabilidad?: Probabilidad;
   origen: Origen;
 }
+
+export const CERTEZAS = ["confirmada", "habitual", "no_segura"] as const;
+export type CertezaUbicacion = (typeof CERTEZAS)[number];
+export const NOMBRE_CERTEZA_IA: Record<CertezaUbicacion, string> = {
+  confirmada: "Confirmada (por el taller o por internet para este modelo)",
+  habitual: "Ubicación habitual en este tipo de vehículo",
+  no_segura: "No estoy seguro para este modelo",
+};
+export const PROBABILIDADES = ["alta", "media", "baja"] as const;
+export type Probabilidad = (typeof PROBABILIDADES)[number];
+const leerCerteza = (x: unknown): CertezaUbicacion | null =>
+  (CERTEZAS as readonly unknown[]).includes(x) ? (x as CertezaUbicacion) : CERTEZAS.find((c) => NOMBRE_CERTEZA_IA[c] === x) ?? null;
+const leerProbabilidad = (x: unknown): Probabilidad | null => {
+  const t = typeof x === "string" ? x.toLowerCase().trim() : "";
+  return (PROBABILIDADES as readonly string[]).includes(t) ? (t as Probabilidad) : null;
+};
 
 /** Una ubicación de pieza confirmada por el taller, para la IA. */
 export interface UbicacionTaller {
@@ -91,6 +115,10 @@ export interface AnalisisEscaner {
   ojo: string[];
   /** Solo las páginas que se abrieron. */
   fuentes: Fuente[];
+  /** La primera prueba que conviene hacer, en una frase. */
+  empezar?: string;
+  /** Cómo va el motor: cambia el dibujo del vano. */
+  disposicion?: Disposicion;
 }
 
 /** Lo que se envía para analizar. No lleva patente, VIN ni datos del cliente. */
@@ -333,6 +361,10 @@ export function leerAnalisis(x: unknown): AnalisisEscaner | null {
     const zona = leerZona(c.zona);
     const taller = typeof c.taller === "number" && Number.isInteger(c.taller) && c.taller >= 0 && c.taller < MAX_UBICACIONES ? c.taller : null;
     const guia = typeof c.ubicacion_guia === "string" && c.ubicacion_guia.length <= 64 ? c.ubicacion_guia : null;
+    const componente = leerPieza(c.componente);
+    const pieza = sinNoAplica(campo(c.pieza, 60));
+    const certeza = leerCerteza(c.certeza);
+    const probabilidad = leerProbabilidad(c.probabilidad);
     return {
       ...conExtras({
         causa: texto(c.causa, 160),
@@ -343,6 +375,10 @@ export function leerAnalisis(x: unknown): AnalisisEscaner | null {
       ...(zona && { zona }),
       ...(taller !== null && { taller }),
       ...(guia && { ubicacion_guia: guia }),
+      ...(componente && { componente }),
+      ...(pieza && { pieza }),
+      ...(certeza && { certeza }),
+      ...(probabilidad && { probabilidad }),
     };
   }).filter((c) => c.causa).slice(0, 6);
   const fuentes = (Array.isArray(x.fuentes) ? x.fuentes : []).filter(esObjeto).flatMap((f) => {
@@ -355,6 +391,10 @@ export function leerAnalisis(x: unknown): AnalisisEscaner | null {
       .map((p) => texto(p.replace(/^\s*(?:paso\s*)?\d+\s*[.):-]\s*/i, ""), 500))
       .filter((p) => p.length > 2)
       .slice(0, 10), ojo: lista(x.ojo, 3, 300), fuentes: fuentes.slice(0, MAX_FUENTES) };
+  const empezar = campo(x.empezar, 400);
+  const disposicion = leerDisposicion(x.disposicion);
+  if (empezar) Object.assign(analisis, { empezar });
+  if (disposicion) Object.assign(analisis, { disposicion });
   return analisis.resumen || analisis.causas.length ? analisis : null;
 }
 
@@ -375,6 +415,7 @@ export function sinCifrasInventadas(analisis: AnalisisEscaner, respaldo: string)
   return {
     ...analisis,
     resumen: limpiar(analisis.resumen),
+    ...(analisis.empezar !== undefined && { empezar: limpiar(analisis.empezar) }),
     causas: analisis.causas
       .map(({ ubicacion, ejemplo, ...c }) => conExtras({ ...c, causa: limpiar(c.causa), por_que: limpiar(c.por_que), revisar: limpiar(c.revisar) }, limpiar(ubicacion ?? ""), limpiar(ejemplo ?? "")))
       .filter((c) => c.causa),
