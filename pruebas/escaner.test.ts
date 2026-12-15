@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  codigoValido, comprobarConTexto, juntarLecturas, lecturaVacia, leerAnalisis, leerLectura, leerPeticionAnalisis, numeroDe, preguntaInternet,
-  revisarParametros, sinCifrasInventadas, textoParaNota, type AnalisisEscaner,
+  antecedentes, codigoValido, comprobarConTexto, juntarLecturas, lecturaVacia, leerAnalisis, leerLectura, leerPeticionAnalisis, numeroDe, preguntaInternet,
+  revisarParametros, sinCifrasInventadas, textoParaNota, vehiculoDelInforme, type AnalisisEscaner,
 } from "../src/lib/escaner";
 import { completarDatos, quitarEnCascada } from "../src/lib/repo";
-import { PERFIL_INICIAL, type Datos, type Escaneo } from "../src/lib/tipos";
+import { PERFIL_INICIAL, type Datos, type Escaneo, type Vehiculo } from "../src/lib/tipos";
 
 describe("códigos del escáner", () => {
   it("acepta las formas en que los muestran los escáneres", () => {
@@ -203,5 +203,63 @@ describe("guardar los escaneos", () => {
     } as unknown as Datos;
     const r = quitarEnCascada(d, "vehiculos", "v");
     expect(r.escaneos).toEqual([{ ...escaneo, vehiculo_id: null, orden_id: null }]);
+  });
+});
+
+describe("el vehículo del informe", () => {
+  const v = (id: string, marca: string, modelo: string, anio: number | null, vin: string | null = null) => ({ id, marca, modelo, anio, vin }) as unknown as Vehiculo;
+  const vehiculos = [
+    v("a", "Kia", "Sorento", 2016, "KNAPH81BBG5123456"),
+    v("b", "Kia", "Sorento", 2019),
+    v("c", "Kia", "Rio", 2016),
+    v("d", "Hyundai", "Santa Fe", 2016),
+  ];
+  const informe = (x: Partial<{ marca: string; modelo: string; anio: string; vin: string }>) => ({ marca: "", modelo: "", anio: "", vin: "", km: "", ...x });
+
+  it("por el VIN lo reconoce solo", () => {
+    expect(vehiculoDelInforme(informe({ vin: "KNAPH81BBG5123456", marca: "Kia" }), vehiculos)).toEqual({ exacto: vehiculos[0], parecidos: [] });
+  });
+
+  it("por marca, modelo y año solo sugiere", () => {
+    expect(vehiculoDelInforme(informe({ marca: "KIA", modelo: "Sorento", anio: "2016" }), vehiculos).parecidos.map((x) => x.id)).toEqual(["a"]);
+    expect(vehiculoDelInforme(informe({ marca: "kia", modelo: "sorento" }), vehiculos).parecidos.map((x) => x.id)).toEqual(["a", "b"]);
+  });
+
+  it("sin modelo no sugiere: serían demasiados", () => {
+    expect(vehiculoDelInforme(informe({ marca: "Kia" }), vehiculos)).toEqual({ exacto: null, parecidos: [] });
+    expect(vehiculoDelInforme(informe({}), vehiculos)).toEqual({ exacto: null, parecidos: [] });
+  });
+});
+
+describe("los antecedentes para la IA", () => {
+  const escaneo = (id: string, vehiculo_id: string, creado_en: string, codigos: string[], resumen = "") =>
+    ({ id, vehiculo_id, orden_id: null, marca: null, modelo: null, anio: null, km: 150000, codigos: codigos.map((codigo) => ({ codigo, descripcion: "", modulo: "", estado: "" })), parametros: [], analisis: resumen ? { resumen, causas: [], pasos: [], ojo: [], fuentes: [] } : null, creado_en }) as Escaneo;
+
+  it("trae los escaneos y trabajos del mismo vehículo, del más nuevo al más viejo", () => {
+    const r = antecedentes("v", {
+      escaneos: [escaneo("1", "v", "2026-10-01T12:00:00Z", ["P0301"], "Falla de encendido en el cilindro 1. Revisar bobina."), escaneo("2", "otro", "2026-11-01T12:00:00Z", ["P0420"]), escaneo("3", "v", "2026-12-14T12:00:00Z", ["P0301"])],
+      ordenes: [{ id: "o", vehiculo_id: "v" }, { id: "x", vehiculo_id: "otro" }],
+      trabajos: [
+        { orden_id: "o", titulo: "Cambio de bobina cilindro 1", estado: "hecho", hecho_en: "2026-10-02T12:00:00Z", creado_en: "2026-10-01T12:00:00Z" },
+        { orden_id: "x", titulo: "Ajeno", estado: "hecho", hecho_en: null, creado_en: "2026-10-01T12:00:00Z" },
+      ],
+    }, "3");
+    expect(r.historial).toHaveLength(1);
+    expect(r.historial[0]).toMatch(/^.+\(150000 km\): P0301\. Falla de encendido en el cilindro 1\.$/);
+    expect(r.trabajos).toHaveLength(1);
+    expect(r.trabajos[0]).toMatch(/: Cambio de bobina cilindro 1 \(hecho\)$/);
+  });
+
+  it("sin vehículo no hay antecedentes", () => {
+    expect(antecedentes(null, { escaneos: [], ordenes: [], trabajos: [] })).toEqual({ historial: [], trabajos: [] });
+  });
+
+  it("la petición los acepta y los limita", () => {
+    const p = leerPeticionAnalisis({
+      vehiculo: { marca: "Kia" }, codigos: [{ codigo: "P0301" }], parametros: [], revisiones: [], guias: [], internet: false,
+      historial: Array.from({ length: 9 }, (_, i) => `escaneo ${i}`), trabajos: ["Cambio de bobina", 5],
+    });
+    expect(p?.historial).toHaveLength(5);
+    expect(p?.trabajos).toEqual(["Cambio de bobina"]);
   });
 });

@@ -2,7 +2,7 @@
 
 import { FileText, LoaderCircle, Search, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Dictar } from "@/componentes/Dictar";
 import { FilaGuia } from "@/componentes/Guias";
@@ -14,7 +14,7 @@ import { buscar, ordenActiva } from "@/lib/busqueda";
 import { textoVehiculo } from "@/lib/citas";
 import { explicarCodigo, leerCodigos } from "@/lib/codigos";
 import {
-  codigoBase, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota,
+  antecedentes, codigoBase, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
   type AnalisisEscaner, type LecturaEscaner,
 } from "@/lib/escaner";
 import { sitioDe } from "@/lib/fuentes";
@@ -181,44 +181,90 @@ function Historial({ escaneos, alAbrir }: { escaneos: Escaneo[]; alAbrir: (e: Es
   );
 }
 
+/** Los datos del vehículo: los registrados mandan; si no está registrado, los del informe. */
+function datosDe(v: Vehiculo | null, l: LecturaEscaner | null) {
+  return v
+    ? { marca: v.marca, modelo: v.modelo, anio: v.anio ? String(v.anio) : "", km: v.km ? String(v.km) : "" }
+    : { marca: l?.vehiculo.marca ?? "", modelo: l?.vehiculo.modelo ?? "", anio: l?.vehiculo.anio ?? "", km: l?.vehiculo.km ?? "" };
+}
+
+/** Primero las guías que coinciden con los códigos; después las campañas y guías del vehículo. */
+function guiasDelEscaneo(v: Vehiculo | null, datos: { marca: string; modelo: string; anio: string }, codigos: string[], todas: Guia[]): Guia[] {
+  // Si no está registrado, se usan la marca, el modelo y el año del informe.
+  const delVehiculo = v ? guiasPara(v, todas) : datos.marca ? guiasPara({ marca: datos.marca, modelo: datos.modelo, anio: Number(datos.anio) || null, tipo: null as never }, todas) : [];
+  // Del vehículo, las que hablan del mismo sistema. De las demás, solo las que nombran el código.
+  const delCodigo = codigos.flatMap((c) => [...guiasDelCodigo(explicarCodigo(c), delVehiculo), ...guiasDelCodigo({ ...explicarCodigo(c), familia: null }, todas)]);
+  return [...new Set([...delCodigo, ...delVehiculo])].slice(0, 8);
+}
+
+const codigosDe = (l: LecturaEscaner | null) => [...new Set((l?.codigos ?? []).map((c) => codigoBase(c.codigo)))];
+const iaDisponible = () => {
+  const s = useApoyo.getState();
+  return s.disponible === true && s.activa;
+};
+
+/** Lo que se compartió desde otra app. Se borra apenas se lee. */
+async function archivosCompartidos(): Promise<File[]> {
+  if (!("caches" in window)) return [];
+  const cache = await caches.open("compartidos");
+  const archivos: File[] = [];
+  for (const pedido of await cache.keys()) {
+    const r = await cache.match(pedido);
+    await cache.delete(pedido);
+    if (!r) continue;
+    const blob = await r.blob();
+    archivos.push(new File([blob], decodeURIComponent(r.headers.get("X-Nombre") ?? "archivo"), { type: blob.type }));
+  }
+  return archivos;
+}
+
+const esPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+
 function Contenido() {
-  const pedido = useSearchParams().get("vehiculo");
+  const parametros = useSearchParams();
+  const pedido = parametros.get("vehiculo");
+  const compartido = parametros.get("compartido");
+  const router = useRouter();
   const vehiculos = useTaller((s) => s.vehiculos);
   const ordenes = useTaller((s) => s.ordenes);
+  const trabajos = useTaller((s) => s.trabajos);
   const todasLasGuias = useTaller((s) => s.guias);
   const todos = useTaller((s) => s.escaneos);
   const iaLista = useApoyo((s) => s.disponible === true && s.activa);
+  const iaConsultada = useApoyo((s) => s.disponible !== null);
 
   const [vehiculoId, setVehiculoId] = useState<string | null>(pedido);
-  useEffect(() => setVehiculoId(pedido), [pedido]);
+  useEffect(() => {
+    if (pedido) setVehiculoId(pedido);
+  }, [pedido]);
   const vehiculo = vehiculos.find((v) => v.id === vehiculoId) ?? null;
   const orden = vehiculo ? ordenActiva(vehiculo.id, ordenes) : null;
 
   const [lectura, setLectura] = useState<LecturaEscaner | null>(null);
   const [analisis, setAnalisis] = useState<AnalisisEscaner | null>(null);
-  const [guardado, setGuardado] = useState<string | null>(null);
+  const [guardado, setGuardadoEstado] = useState<string | null>(null);
+  // El id se lee también dentro de tareas largas, que no ven el estado nuevo.
+  const guardadoActual = useRef<string | null>(null);
+  const setGuardado = (id: string | null) => {
+    guardadoActual.current = id;
+    setGuardadoEstado(id);
+  };
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [escrito, setEscrito] = useState("");
   const [anotado, setAnotado] = useState(false);
+  /** El vehículo con que se hizo el análisis: si se elige otro, se puede analizar con su historial. */
+  const [analizadoCon, setAnalizadoCon] = useState<string | null>(null);
   const control = useRef<AbortController | null>(null);
+  const lecturaActual = useRef<LecturaEscaner | null>(null);
+  lecturaActual.current = lectura;
   useEffect(() => () => control.current?.abort(), []);
 
-  // Datos del vehículo: los registrados mandan; si no está registrado, los del informe.
-  const datos = vehiculo
-    ? { marca: vehiculo.marca, modelo: vehiculo.modelo, anio: vehiculo.anio ? String(vehiculo.anio) : "", km: vehiculo.km ? String(vehiculo.km) : "" }
-    : { marca: lectura?.vehiculo.marca ?? "", modelo: lectura?.vehiculo.modelo ?? "", anio: lectura?.vehiculo.anio ?? "", km: lectura?.vehiculo.km ?? "" };
+  const datos = datosDe(vehiculo, lectura);
   const vinDistinto = !!(vehiculo?.vin && lectura?.vehiculo.vin && vehiculo.vin.toUpperCase() !== lectura.vehiculo.vin);
-
-  const codigos = useMemo(() => [...new Set((lectura?.codigos ?? []).map((c) => codigoBase(c.codigo)))], [lectura]);
+  const codigos = useMemo(() => codigosDe(lectura), [lectura]);
   const { marca, modelo, anio } = datos;
-  const guias = useMemo(() => {
-    // Si no está registrado, se usan la marca, el modelo y el año del informe.
-    const delVehiculo = vehiculo ? guiasPara(vehiculo, todasLasGuias) : marca ? guiasPara({ marca, modelo, anio: Number(anio) || null, tipo: null as never }, todasLasGuias) : [];
-    // Del vehículo, las que hablan del mismo sistema. De las demás, solo las que nombran el código.
-    const delCodigo = codigos.flatMap((c) => [...guiasDelCodigo(explicarCodigo(c), delVehiculo), ...guiasDelCodigo({ ...explicarCodigo(c), familia: null }, todasLasGuias)]);
-    // Primero las que coinciden con los códigos; después las campañas y guías del vehículo.
-    return [...new Set([...delCodigo, ...delVehiculo])].slice(0, 8);
-  }, [vehiculo, marca, modelo, anio, todasLasGuias, codigos]);
+  const guias = useMemo(() => guiasDelEscaneo(vehiculo, { marca, modelo, anio }, codigos, todasLasGuias), [vehiculo, marca, modelo, anio, todasLasGuias, codigos]);
+  const parecidos = useMemo(() => (lectura && !vehiculo ? vehiculoDelInforme(lectura.vehiculo, vehiculos).parecidos : []), [lectura, vehiculo, vehiculos]);
   const escaneos = useMemo(
     () => [...todos].filter((e) => !vehiculoId || e.vehiculo_id === vehiculoId).sort((a, b) => b.creado_en.localeCompare(a.creado_en)).slice(0, 10),
     [todos, vehiculoId],
@@ -233,12 +279,15 @@ function Contenido() {
     setOcupado(null);
   };
 
-  /** Suma lo leído a lo que ya había. */
-  const sumar = (l: LecturaEscaner) => {
-    setLectura((previa) => juntarLecturas(previa ?? lecturaVacia(), l));
+  /** Suma lo leído a lo que ya había y devuelve el total. */
+  const sumar = (l: LecturaEscaner): LecturaEscaner => {
+    const total = juntarLecturas(lecturaActual.current ?? lecturaVacia(), l);
+    lecturaActual.current = total;
+    setLectura(total);
     setAnalisis(null);
     setGuardado(null);
     setAnotado(false);
+    return total;
   };
 
   const conIA = async (trabajo: (signal: AbortSignal) => Promise<void>) => {
@@ -254,46 +303,137 @@ function Contenido() {
     }
   };
 
-  const traerFotos = (archivos: File[]) =>
-    conIA(async (signal) => {
-      const fotos = archivos.slice(0, MAX_CAPTURAS);
-      if (archivos.length > MAX_CAPTURAS) avisar(`Se leen las primeras ${MAX_CAPTURAS} fotos.`);
-      for (const [i, archivo] of fotos.entries()) {
-        setOcupado(fotos.length > 1 ? `Leyendo la foto ${i + 1} de ${fotos.length}…` : "Leyendo la foto…");
-        let jpg: Blob;
-        try {
-          jpg = await prepararFoto(archivo, 2000);
-        } catch {
-          avisar("Ese archivo no es una imagen compatible.", { error: true });
-          continue;
-        }
-        sumar(await leerCapturaConIA(jpg, signal));
-      }
-    });
-
-  const traerPdf = (archivo: File) =>
-    conIA(async (signal) => {
+  /** Lee fotos y PDF. Devuelve todo lo leído, o null si no se leyó nada. */
+  const leerArchivos = async (archivos: File[], signal: AbortSignal): Promise<LecturaEscaner | null> => {
+    let total: LecturaEscaner | null = null;
+    const fotos = archivos.filter((a) => !esPdf(a)).slice(0, MAX_CAPTURAS);
+    if (archivos.filter((a) => !esPdf(a)).length > MAX_CAPTURAS) avisar(`Se leen las primeras ${MAX_CAPTURAS} fotos.`);
+    for (const archivo of archivos.filter(esPdf).slice(0, 2)) {
       setOcupado("Abriendo el informe…");
-      const pdf = await leerPdf(archivo, (n, total) => setOcupado(`Leyendo la página ${n} de ${total}…`));
-      if (signal.aborted) return;
+      const pdf = await leerPdf(archivo, (n, t) => setOcupado(`Leyendo la página ${n} de ${t}…`));
+      if (signal.aborted) return total;
       if (pdf.texto) {
-        if (!iaLista) {
+        if (!iaDisponible()) {
           // Sin IA igual se sacan los códigos del texto.
           const encontrados = leerCodigos(pdf.texto).slice(0, MAX_CODIGOS);
-          sumar({ ...lecturaVacia(), codigos: encontrados.map((codigo) => ({ codigo, descripcion: "", modulo: "", estado: "" })) });
+          total = sumar({ ...lecturaVacia(), codigos: encontrados.map((codigo) => ({ codigo, descripcion: "", modulo: "", estado: "" })) });
           avisar("Sin la IA solo se sacaron los códigos, sin los datos en vivo.");
-          return;
+          continue;
         }
         setOcupado("La IA está leyendo el informe…");
-        sumar(await leerInformeConIA(pdf.texto, signal));
-        return;
+        total = sumar(await leerInformeConIA(pdf.texto, signal));
+        continue;
       }
-      if (!pdf.fotos.length) throw new SinApoyo("entrada");
       for (const [i, foto] of pdf.fotos.entries()) {
         setOcupado(`La IA está leyendo la página ${i + 1} de ${pdf.fotos.length}…`);
-        sumar(await leerCapturaConIA(foto, signal));
+        total = sumar(await leerCapturaConIA(foto, signal));
       }
+    }
+    for (const [i, archivo] of fotos.entries()) {
+      setOcupado(fotos.length > 1 ? `Leyendo la foto ${i + 1} de ${fotos.length}…` : "Leyendo la foto…");
+      let jpg: Blob;
+      try {
+        jpg = await prepararFoto(archivo, 2000);
+      } catch {
+        avisar("Ese archivo no es una imagen compatible.", { error: true });
+        continue;
+      }
+      total = sumar(await leerCapturaConIA(jpg, signal));
+    }
+    return total;
+  };
+
+  /** Si el informe trae el VIN de un vehículo registrado, se elige solo. */
+  const reconocer = (l: LecturaEscaner, actual: Vehiculo | null): Vehiculo | null => {
+    if (actual) return actual;
+    const { exacto } = vehiculoDelInforme(l.vehiculo, useTaller.getState().vehiculos);
+    if (exacto) {
+      setVehiculoId(exacto.id);
+      avisar(`Reconocí el vehículo por su VIN: ${textoVehiculo(exacto)}.`);
+    }
+    return exacto;
+  };
+
+  const guardar = async (l: LecturaEscaner, a: AnalisisEscaner | null, v: Vehiculo | null, id: string | null): Promise<string | null> => {
+    const d = datosDe(v, l);
+    const fila = {
+      vehiculo_id: v?.id ?? null,
+      orden_id: v ? ordenActiva(v.id, useTaller.getState().ordenes)?.id ?? null : null,
+      marca: d.marca.slice(0, 40) || null,
+      modelo: d.modelo.slice(0, 60) || null,
+      anio: Number(d.anio) || null,
+      km: Number(d.km) || null,
+      codigos: l.codigos,
+      parametros: l.parametros,
+      analisis: a,
+    };
+    if (id) return (await actualizar("escaneos", id, fila)) ? id : null;
+    const nuevoId = await guardarEscaneo(fila);
+    if (nuevoId) {
+      setGuardado(nuevoId);
+      avisar(v ? "Escaneo guardado en la ficha del vehículo." : "Escaneo guardado.");
+    }
+    return nuevoId;
+  };
+
+  const analizarLectura = async (l: LecturaEscaner, v: Vehiculo | null, signal: AbortSignal) => {
+    if (!l.codigos.length && !l.parametros.length) return;
+    setOcupado("La IA está analizando…");
+    const d = datosDe(v, l);
+    const s = useTaller.getState();
+    const revisiones = revisarParametros(l.parametros).map((r) => `${r.nombre}: ${r.valor}. ${r.aviso}`);
+    const a = await analizarConIA({
+      vehiculo: { ...d, motor: v?.motor ?? "", combustible: v?.combustible ?? "" },
+      codigos: l.codigos.map((c) => ({ ...c, base: baseDe(c.codigo) })),
+      parametros: l.parametros,
+      revisiones,
+      ...antecedentes(v?.id ?? null, s, guardadoActual.current),
+      guias: guiasDelEscaneo(v, d, codigosDe(l), s.guias).map((g) => g.titulo),
+    }, signal);
+    setAnalisis(a);
+    setAnalizadoCon(v?.id ?? null);
+    await guardar(l, a, v, guardadoActual.current);
+  };
+
+  /** Lee los archivos y, si se pide, analiza y guarda sin más pasos. */
+  const traer = (archivos: File[], seguido = false) =>
+    conIA(async (signal) => {
+      const l = await leerArchivos(archivos, signal);
+      if (!l || signal.aborted) return;
+      const v = reconocer(l, vehiculo);
+      if (seguido && iaDisponible()) await analizarLectura(l, v, signal);
     });
+
+  const analizar = () =>
+    conIA(async (signal) => {
+      if (lectura) await analizarLectura(lectura, vehiculo, signal);
+    });
+
+  // Lo que llega con «Compartir → repar.mecanic» se lee, se analiza y se guarda solo.
+  const compartidoLeido = useRef(false);
+  useEffect(() => {
+    if (!compartido || compartidoLeido.current || !iaConsultada) return;
+    compartidoLeido.current = true;
+    router.replace(pedido ? `/escaner?vehiculo=${pedido}` : "/escaner");
+    if (compartido !== "1") {
+      avisar(compartido === "vacio" ? "No llegó ningún archivo. Vuelve a compartir el informe." : "No se pudo recibir el archivo. Abre repar.mecanic una vez y vuelve a compartir.", { error: true });
+      return;
+    }
+    void archivosCompartidos().then((archivos) => {
+      if (archivos.length) void traer(archivos, true);
+      else avisar("El archivo compartido ya no está. Vuelve a compartirlo.", { error: true });
+    });
+    // Solo una vez por cada envío.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compartido, iaConsultada]);
+
+  // Si se elige el vehículo después de guardar, el escaneo pasa a su ficha.
+  useEffect(() => {
+    if (!guardado || !vehiculo || !lectura) return;
+    const actual = useTaller.getState().escaneos.find((e) => e.id === guardado);
+    if (actual && actual.vehiculo_id !== vehiculo.id) void guardar(lectura, analisis, vehiculo, guardado).then((id) => id && avisar("Escaneo guardado en la ficha del vehículo."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vehiculo?.id, guardado]);
 
   const agregarEscritos = (texto: string) => {
     const encontrados = leerCodigos(texto);
@@ -306,60 +446,33 @@ function Contenido() {
   };
 
   const quitar = (codigo: string) => {
-    setLectura((l) => (l ? { ...l, codigos: l.codigos.filter((c) => c.codigo !== codigo) } : l));
+    const l = lecturaActual.current;
+    if (!l) return;
+    const nueva = { ...l, codigos: l.codigos.filter((c) => c.codigo !== codigo) };
+    lecturaActual.current = nueva;
+    setLectura(nueva);
     setAnalisis(null);
   };
-
-  const guardar = async (a: AnalisisEscaner | null) => {
-    if (!lectura) return;
-    const fila = {
-      vehiculo_id: vehiculo?.id ?? null,
-      orden_id: orden?.id ?? null,
-      marca: datos.marca.slice(0, 40) || null,
-      modelo: datos.modelo.slice(0, 60) || null,
-      anio: Number(datos.anio) || null,
-      km: Number(datos.km) || null,
-      codigos: lectura.codigos,
-      parametros: lectura.parametros,
-      analisis: a,
-    };
-    if (guardado) {
-      if (await actualizar("escaneos", guardado, fila)) avisar("Escaneo actualizado.");
-      return;
-    }
-    const id = await guardarEscaneo(fila);
-    if (id) {
-      setGuardado(id);
-      avisar(vehiculo ? "Escaneo guardado en el vehículo." : "Escaneo guardado.");
-    }
-  };
-
-  const analizar = () =>
-    conIA(async (signal) => {
-      if (!lectura) return;
-      setOcupado("La IA está analizando…");
-      const revisiones = revisarParametros(lectura.parametros).map((r) => `${r.nombre}: ${r.valor}. ${r.aviso}`);
-      const a = await analizarConIA({
-        vehiculo: { ...datos, motor: vehiculo?.motor ?? "", combustible: vehiculo?.combustible ?? "" },
-        codigos: lectura.codigos.map((c) => ({ ...c, base: baseDe(c.codigo) })),
-        parametros: lectura.parametros,
-        revisiones,
-        guias: guias.map((g) => g.titulo),
-      }, signal);
-      setAnalisis(a);
-      await guardar(a);
-    });
 
   const abrir = (e: Escaneo) => {
     control.current?.abort();
     setOcupado(null);
     if (e.vehiculo_id) setVehiculoId(e.vehiculo_id);
-    setLectura({ vehiculo: { marca: e.marca ?? "", modelo: e.modelo ?? "", anio: e.anio ? String(e.anio) : "", vin: "", km: e.km ? String(e.km) : "" }, codigos: e.codigos, parametros: e.parametros });
+    const l = { vehiculo: { marca: e.marca ?? "", modelo: e.modelo ?? "", anio: e.anio ? String(e.anio) : "", vin: "", km: e.km ? String(e.km) : "" }, codigos: e.codigos, parametros: e.parametros };
+    lecturaActual.current = l;
+    setLectura(l);
     setAnalisis(e.analisis);
+    setAnalizadoCon(e.vehiculo_id);
     setGuardado(e.id);
     setAnotado(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  const conHistorial = useMemo(() => {
+    if (!vehiculo || !analisis || analizadoCon === vehiculo.id) return false;
+    const a = antecedentes(vehiculo.id, { escaneos: todos, ordenes, trabajos }, guardado);
+    return a.historial.length > 0 || a.trabajos.length > 0;
+  }, [vehiculo, analisis, analizadoCon, todos, ordenes, trabajos, guardado]);
 
   const hayAlgo = !!lectura && (lectura.codigos.length > 0 || lectura.parametros.length > 0);
 
@@ -377,7 +490,19 @@ function Contenido() {
           </div>
         ) : (
           <>
-            <p className="suave">Búscalo para guardar el escaneo en su ficha. Si no está registrado, se usan la marca y el modelo del informe.</p>
+            {parecidos.length > 0 && (
+              <>
+                <p><strong>¿Es alguno de estos?</strong> Coinciden con el informe.</p>
+                <div className="filas">
+                  {parecidos.map((v) => (
+                    <button key={v.id} type="button" className="fila fila-simple" onClick={() => setVehiculoId(v.id)}>
+                      <span className="fila-texto"><strong>{textoVehiculo(v)}{v.anio ? ` ${v.anio}` : ""}</strong><span className="suave">Tocar para guardar el escaneo en su ficha</span></span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <p className="suave">Búscalo para guardar el escaneo en su ficha. Si el informe trae el VIN, se reconoce solo. Si no está registrado, se usan la marca y el modelo del informe.</p>
             <ElegirVehiculo alElegir={(v) => setVehiculoId(v.id)} />
           </>
         )}
@@ -395,11 +520,11 @@ function Contenido() {
               onChange={(e) => {
                 const archivo = e.target.files?.[0];
                 e.target.value = "";
-                if (archivo) void traerPdf(archivo);
+                if (archivo) void traer([archivo]);
               }}
             />
           </label>
-          <BotonesFoto multiple disabled={!!ocupado || !iaLista} textoCamara="Foto de la pantalla" textoGaleria="Capturas" alElegir={(f) => void traerFotos(f)} />
+          <BotonesFoto multiple disabled={!!ocupado || !iaLista} textoCamara="Foto de la pantalla" textoGaleria="Capturas" alElegir={(f) => void traer(f)} />
         </div>
         {ocupado && (
           <p className="cargando escaner-ocupado">
@@ -415,7 +540,7 @@ function Contenido() {
           <Dictar compacto etiqueta="Dictar los códigos" alTexto={(t) => agregarEscritos(t)} />
           <button type="button" className="boton claro" disabled={!escrito.trim()} onClick={() => agregarEscritos(escrito)}>Agregar</button>
         </div>
-        <p className="suave">En la app del ThinkDiag, al terminar el diagnóstico, abre el informe y elige compartir o guardar en PDF. Si no puedes, toma capturas de la lista de códigos y de los datos en vivo.</p>
+        <p className="suave">Lo más rápido, en Android: en la app del escáner abre el informe, toca <strong>Compartir</strong> y elige <strong>repar.mecanic</strong>. Se lee, se analiza y se guarda solo. Para que aparezca en la lista, repar.mecanic tiene que estar instalada en la pantalla de inicio.</p>
       </section>
 
       {lectura && (
@@ -430,10 +555,18 @@ function Contenido() {
                   <Sparkles size={22} /> Analizar con IA
                 </button>
               )}
-              {!guardado && <button type="button" className="boton claro" disabled={!!ocupado} onClick={() => void guardar(analisis)}>Guardar sin analizar</button>}
+              {!guardado && <button type="button" className="boton claro" disabled={!!ocupado} onClick={() => lectura && void guardar(lectura, analisis, vehiculo, null)}>Guardar sin analizar</button>}
             </div>
           )}
         </section>
+      )}
+
+      {conHistorial && (
+        <div className="fila-botones">
+          <button type="button" className="boton" disabled={!!ocupado || !iaLista} onClick={() => void analizar()}>
+            <Sparkles size={22} /> Analizar de nuevo con el historial de este vehículo
+          </button>
+        </div>
       )}
 
       {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} />}

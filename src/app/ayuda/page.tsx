@@ -176,7 +176,8 @@ export default function Pagina() {
         <h2>Escáner automotriz (ThinkDiag)</h2>
         <p>Conecta el ThinkDiag y haz el diagnóstico en su app. Al terminar, abre el informe y guárdalo o compártelo en PDF. Después abre «Escáner» aquí, busca el vehículo y toca «Informe en PDF». Si no tienes el PDF, toma fotos o capturas de la lista de códigos y de los datos en vivo.</p>
         <p>La IA lee los códigos y los datos. Revisa la lista: puedes quitar un código o escribir uno que falte. Después toca «Analizar con IA»: te dice las causas probables, qué revisar en orden y de dónde sale cada cosa (la base de códigos, tus guías y campañas, o páginas de internet con su enlace).</p>
-        <p>El escaneo queda guardado en la ficha del vehículo. Si el vehículo tiene una visita abierta, puedes anotarlo en ella.</p>
+        <p><strong>Lo más rápido, en Android:</strong> instala repar.mecanic en la pantalla de inicio (en Chrome, menú ⋮ → «Agregar a la pantalla de inicio»). Después, en la app del escáner, abre el informe, toca «Compartir» y elige repar.mecanic. Se abre el Escáner, la IA lo lee, lo analiza y lo guarda solo.</p>
+        <p>El escaneo queda guardado en la ficha del vehículo. Si el informe trae el VIN de un vehículo registrado, se reconoce solo; si no, la app te sugiere los que coinciden con la marca, el modelo y el año. La IA considera los escaneos anteriores y los trabajos recientes de ese vehículo: si un código vuelve a aparecer, te lo dice. Si el vehículo tiene una visita abierta, puedes anotarlo en ella.</p>
         <p className="nota">El análisis son posibilidades para revisar, no un diagnóstico seguro. La app no muestra medidas que no vengan del escáner o de una página: compara con el manual del fabricante antes de cambiar piezas.</p>
       </section>
 

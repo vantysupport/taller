@@ -23,6 +23,11 @@ const config: NextConfig = {
           { key: "Permissions-Policy", value: "microphone=(self), camera=(self), geolocation=()" },
         ],
       },
+      {
+        // El service worker se actualiza apenas cambia.
+        source: "/avisos.js",
+        headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      },
     ];
   },
 };

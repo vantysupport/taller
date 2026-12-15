@@ -61,6 +61,10 @@ export function Marco({ children }: { children: ReactNode }) {
 
   useEffect(() => aplicarLetra(letraGuardada()), []);
   useEffect(() => vigilarResumenes(), []);
+  // Para recibir los informes con «Compartir → repar.mecanic» y mostrar los avisos de las citas.
+  useEffect(() => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/avisos.js").catch(() => undefined);
+  }, []);
   useEffect(() => {
     void consultarVozApp();
     return prepararSonido();

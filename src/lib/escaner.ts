@@ -1,5 +1,6 @@
 import { direccionSegura, MAX_FUENTES, type Fuente } from "./fuentes";
-import { normalizar } from "./texto";
+import { fechaCorta, normalizar } from "./texto";
+import type { Escaneo, Orden, Trabajo, Vehiculo } from "./tipos";
 
 /*
  * Escáner automotriz: lo que se lee del informe del escáner (ThinkDiag u otro) y su análisis.
@@ -79,6 +80,10 @@ export interface PeticionAnalisis {
   parametros: ParametroLeido[];
   /** Lo que ya revisó la app en los parámetros. */
   revisiones: string[];
+  /** Escaneos anteriores del mismo vehículo. */
+  historial: string[];
+  /** Trabajos recientes en el vehículo. */
+  trabajos: string[];
   /** Guías y campañas del taller que coinciden. */
   guias: string[];
   internet: boolean;
@@ -275,9 +280,60 @@ export function leerPeticionAnalisis(x: unknown): PeticionAnalisis | null {
     codigos: lectura.codigos.map((c) => ({ ...c, base: bases.get(c.codigo) ?? "" })),
     parametros: lectura.parametros,
     revisiones: lista(x.revisiones, 20, 300),
+    historial: lista(x.historial, 5, 400),
+    trabajos: lista(x.trabajos, 12, 200),
     guias: lista(x.guias, 10, 200),
     internet: x.internet,
   };
+}
+
+// --- El vehículo del informe y sus antecedentes ---
+
+const claveMarca = (t: string | null | undefined) => normalizar(t ?? "").replace(/[^a-z0-9]/g, "");
+
+/**
+ * El vehículo registrado que corresponde al informe.
+ * Por el VIN es seguro. Por marca, modelo y año solo se sugiere.
+ */
+export function vehiculoDelInforme(v: VehiculoInforme, vehiculos: Vehiculo[]): { exacto: Vehiculo | null; parecidos: Vehiculo[] } {
+  const exacto = v.vin ? vehiculos.find((x) => x.vin && x.vin.toUpperCase().replace(/\s+/g, "") === v.vin) ?? null : null;
+  if (exacto || !v.marca) return { exacto, parecidos: [] };
+  const marca = claveMarca(v.marca);
+  const modelo = claveMarca(v.modelo);
+  const anio = Number(v.anio) || null;
+  const parecidos = vehiculos.filter((x) => {
+    if (claveMarca(x.marca) !== marca) return false;
+    const m = claveMarca(x.modelo);
+    if (modelo && m && !(m.startsWith(modelo) || modelo.startsWith(m))) return false;
+    return !anio || !x.anio || x.anio === anio;
+  });
+  // Si son demasiados, no ayudan a elegir.
+  return { exacto: null, parecidos: modelo && parecidos.length <= 4 ? parecidos : [] };
+}
+
+/** Lo que ya se sabe del vehículo, para que la IA lo considere. */
+export function antecedentes(
+  vehiculoId: string | null,
+  d: { escaneos: Escaneo[]; ordenes: Pick<Orden, "id" | "vehiculo_id">[]; trabajos: Pick<Trabajo, "orden_id" | "titulo" | "estado" | "hecho_en" | "creado_en">[] },
+  sinEste: string | null = null,
+): { historial: string[]; trabajos: string[] } {
+  if (!vehiculoId) return { historial: [], trabajos: [] };
+  const historial = d.escaneos
+    .filter((e) => e.vehiculo_id === vehiculoId && e.id !== sinEste)
+    .sort((a, b) => b.creado_en.localeCompare(a.creado_en))
+    .slice(0, 5)
+    .map((e) => {
+      const codigos = e.codigos.length ? e.codigos.map((c) => c.codigo).join(", ") : "sin códigos de falla";
+      const resumen = e.analisis?.resumen.split(/(?<=[.!?])\s/)[0] ?? "";
+      return `${fechaCorta(e.creado_en)}${e.km ? ` (${e.km} km)` : ""}: ${codigos}${resumen ? `. ${resumen}` : ""}`.slice(0, 400);
+    });
+  const ordenes = new Set(d.ordenes.filter((o) => o.vehiculo_id === vehiculoId).map((o) => o.id));
+  const trabajos = d.trabajos
+    .filter((t) => ordenes.has(t.orden_id))
+    .sort((a, b) => (b.hecho_en ?? b.creado_en).localeCompare(a.hecho_en ?? a.creado_en))
+    .slice(0, 12)
+    .map((t) => `${fechaCorta(t.hecho_en ?? t.creado_en)}: ${t.titulo}${t.estado === "hecho" ? " (hecho)" : " (pendiente)"}`.slice(0, 200));
+  return { historial, trabajos };
 }
 
 /** Qué buscar en internet: los códigos de la marca y los que no están en la base van primero. */
