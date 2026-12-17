@@ -1,6 +1,32 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import type { Carroceria } from "@/lib/auto3d";
 import { dondeMarcar, PIEZAS, type Disposicion, type IdPieza, type Vista } from "@/lib/dibujo";
 import { FORMA_ZONA, NOMBRE_ZONA, ZONAS, ZONAS_BAJO, type Zona } from "@/lib/zonas";
 import { LupaPieza } from "./FormaPieza";
+
+/** La carrocería del vehículo que se está viendo: cambia la silueta de los dibujos. */
+export const CarroceriaDibujo = createContext<Carroceria | undefined>(undefined);
+
+/** Las familias de silueta: cada una tiene su forma de lado y desde arriba. */
+type Familia = "sedan" | "hatchback" | "alto" | "coupe" | "convertible" | "pickup" | "camion" | "van" | "bus" | "tracto";
+function familiaDe(c?: Carroceria): Familia {
+  switch (c) {
+    case "hatchback": return "hatchback";
+    case "station": case "suv": case "todoterreno": case "minivan": return "alto";
+    case "coupe": return "coupe";
+    case "convertible": return "convertible";
+    case "pickup": return "pickup";
+    case "camion": return "camion";
+    case "van": case "furgon": return "van";
+    case "bus": return "bus";
+    case "tracto": return "tracto";
+    default: return "sedan";
+  }
+}
+/** El motor va bajo la cabina. */
+const CABINA_SOBRE_MOTOR: Familia[] = ["camion", "bus", "tracto"];
 
 export type Certeza = "confirmada" | "habitual" | "no_segura";
 const TEXTO_CERTEZA: Record<Certeza, string> = {
@@ -19,8 +45,9 @@ const TITULO_VISTA: Record<Vista, string> = {
 type Referencia = { nombre: string; b: [number, number]; id?: IdPieza };
 
 /** Las referencias de cada vista, en el orden en que se numeran. Las coordenadas calzan con el dibujo. */
-export function referencias(vista: Vista, disposicion: Disposicion = "transversal"): Referencia[] {
+export function referencias(vista: Vista, disposicion: Disposicion = "transversal", carroceria?: Carroceria): Referencia[] {
   const longitudinal = disposicion === "longitudinal";
+  const fam = familiaDe(carroceria);
   switch (vista) {
     case "motor":
       return [
@@ -64,9 +91,9 @@ export function referencias(vista: Vista, disposicion: Disposicion = "transversa
       ];
     case "auto":
       return [
-        { nombre: "Vano del motor", b: [84, 120] },
-        { nombre: "Cabina", b: [200, 120] },
-        { nombre: "Maleta", b: [300, 120] },
+        { nombre: CABINA_SOBRE_MOTOR.includes(fam) ? "Motor (bajo la cabina)" : "Vano del motor", b: [84, 120] },
+        { nombre: fam === "bus" ? "Pasillo y asientos" : "Cabina", b: [200, 120] },
+        { nombre: fam === "pickup" || fam === "camion" ? "Caja de carga" : fam === "tracto" ? "Chasis y quinta rueda" : fam === "van" || fam === "bus" ? "Zona de carga o pasajeros" : "Maleta", b: [300, 120] },
         { nombre: "Ruedas delanteras", b: [89, 200] },
         { nombre: "Ruedas traseras", b: [273, 200] },
       ];
@@ -169,12 +196,69 @@ function VistaMotor({ disposicion }: { disposicion: Disposicion }) {
   );
 }
 
-function VistaBajo() {
+/** La silueta de lado (y = 208 es el suelo; las ruedas van en x = 70 y x = 290). */
+const LADO: Record<Familia, { carro: string; vidrio: string; det: string }> = {
+  sedan: {
+    carro: "M14 152 L20 112 Q30 98 70 94 L110 92 Q132 58 172 56 L250 56 Q282 58 302 92 L340 98 Q352 102 352 122 L350 152 Z",
+    vidrio: "M118 92 Q136 64 170 62 L200 62 L200 92 Z M206 62 L248 62 Q276 64 292 92 L206 92 Z",
+    det: "M203 60 v90 M120 100 h4 M210 100 h4",
+  },
+  hatchback: {
+    carro: "M18 152 L22 112 Q32 98 70 94 L110 92 Q134 56 174 54 L286 54 Q308 56 318 84 L326 108 L326 152 Z",
+    vidrio: "M118 92 Q138 62 172 60 L206 60 L206 92 Z M212 60 L282 60 Q300 62 308 88 L212 92 Z",
+    det: "M209 58 v92 M122 100 h4 M216 100 h4",
+  },
+  alto: {
+    carro: "M14 152 L16 108 Q24 94 62 90 L102 88 Q124 46 160 44 L322 44 Q346 46 348 76 L350 152 Z",
+    vidrio: "M112 88 Q130 52 160 50 L196 50 L196 88 Z M202 50 L262 50 L262 88 L202 88 Z M268 50 L322 50 Q338 52 340 84 L268 88 Z",
+    det: "M199 48 v102 M265 48 v102 M118 98 h4 M206 98 h4",
+  },
+  coupe: {
+    carro: "M14 152 L20 114 Q30 102 70 98 L118 96 Q150 64 190 62 L240 62 Q276 66 310 96 L342 102 Q352 106 352 124 L350 152 Z",
+    vidrio: "M126 96 Q154 70 188 68 L232 68 Q262 72 290 96 Z",
+    det: "M128 104 h4",
+  },
+  convertible: {
+    carro: "M14 152 L20 114 Q30 102 70 98 L136 96 L158 66 L164 68 L148 96 L342 102 Q352 106 352 124 L350 152 Z",
+    vidrio: "M142 96 L160 70 L163 72 L148 96 Z",
+    det: "M200 100 q14 -12 28 0 M250 100 q14 -12 28 0",
+  },
+  pickup: {
+    carro: "M12 152 L16 108 Q24 94 62 90 L108 88 Q128 50 158 48 L220 48 Q228 48 230 58 L230 96 L350 96 L350 152 Z",
+    vidrio: "M116 88 Q134 56 158 54 L184 54 L184 88 Z M190 54 L220 54 L222 88 L190 88 Z",
+    det: "M230 96 v56 M234 104 h112 M187 52 v98",
+  },
+  camion: {
+    carro: "M8 152 L8 66 Q10 38 36 34 L114 34 Q122 34 122 44 L122 152 Z M128 130 L128 44 L352 44 L352 130 Z",
+    vidrio: "M14 84 Q16 46 40 42 L100 42 L100 84 Z",
+    det: "M104 44 v100 M128 138 h224 M140 50 v76 M340 50 v76",
+  },
+  van: {
+    carro: "M12 152 L14 104 Q20 90 46 86 L70 82 Q92 38 128 32 L340 32 Q352 34 352 52 L352 152 Z",
+    vidrio: "M78 84 Q98 44 126 40 L160 40 L160 84 Z M166 40 L236 40 L236 84 L166 84 Z",
+    det: "M163 38 v112 M240 38 v112 M170 96 h4",
+  },
+  bus: {
+    carro: "M6 152 L6 40 Q8 20 32 18 L340 18 Q354 20 354 40 L354 152 Z",
+    vidrio: "M12 92 Q12 28 34 26 L60 26 L60 92 Z M70 30 h270 v40 h-270 Z",
+    det: "M66 26 v122 M96 30 v40 M126 30 v40 M156 30 v40 M186 30 v40 M216 30 v40 M246 30 v40 M276 30 v40 M306 30 v40",
+  },
+  tracto: {
+    carro: "M6 152 L6 52 Q8 24 38 22 L120 22 Q132 22 132 34 L132 152 Z M132 138 L354 138 L354 150 L132 150 Z",
+    vidrio: "M12 84 Q14 32 42 30 L104 30 L104 84 Z",
+    det: "M110 22 v126 M270 130 h44 v8 h-44 Z",
+  },
+};
+
+function VistaBajo({ carroceria }: { carroceria?: Carroceria }) {
+  const fam = familiaDe(carroceria);
+  const lado = LADO[fam];
   return (
     <g>
-      <path d="M14 152 L20 112 Q30 98 70 94 L110 92 Q132 58 172 56 L250 56 Q282 58 302 92 L340 98 Q352 102 352 122 L350 152 Z" className="dp-carro" />
-      <path d="M118 92 Q136 64 170 62 L200 62 L200 92 Z M206 62 L248 62 Q276 64 292 92 L206 92 Z" className="dp-vidrio" />
-      <path d="M203 60 v90 M120 100 h4 M210 100 h4" className="dp-det" />
+      <path d={lado.carro} className="dp-carro" />
+      <path d={lado.vidrio} className="dp-vidrio" />
+      <path d={lado.det} className="dp-det" />
+      {fam === "tracto" && <circle cx={238} cy={182} r={24} className="dp-rueda dp-atras" />}
       <line x1={4} y1={208} x2={356} y2={208} className="dp-l" />
       {Array.from({ length: 22 }, (_, i) => <path key={i} d={`M${8 + i * 16} 208 l-8 8`} className="dp-det" />)}
       <circle cx={70} cy={182} r={24} className="dp-rueda dp-atras" />
@@ -193,7 +277,7 @@ function VistaBajo() {
       <circle cx={244} cy={148} r={5} className="dp-p2" />
       <Caja x={280} y={146} w={16} h={12} rx={3} c="dp-osc" />
       {[128, 198].map((x) => <g key={x}><path d={`M${x} 182 v-8`} className="dp-det-g" /><circle cx={x} cy={182} r={4} className="dp-osc" /></g>)}
-      <text x={14} y={88} className="dp-orienta" textAnchor="start">◀ Adelante</text>
+      <text x={fam === "sedan" || fam === "hatchback" || fam === "coupe" || fam === "convertible" ? 14 : 6} y={fam === "bus" || fam === "tracto" || fam === "camion" ? 12 : fam === "van" || fam === "alto" || fam === "pickup" ? 26 : 88} className="dp-orienta" textAnchor="start">◀ Adelante</text>
       <text x={180} y={232} className="dp-orienta">Visto desde el lado del conductor</text>
     </g>
   );
@@ -229,15 +313,76 @@ function VistaCabina() {
   );
 }
 
-function VistaAuto() {
+/** Desde arriba (antes de girar: y = 12 es el frente). */
+function Planta({ fam }: { fam: Familia }) {
+  switch (fam) {
+    case "camion":
+      return (
+        <>
+          <rect x={30} y={12} width={140} height={112} rx={16} className="dp-carro" />
+          <rect x={26} y={132} width={148} height={256} rx={4} className="dp-carro" />
+          <path d="M40 24 Q100 16 160 24 L156 40 Q100 34 44 40 Z" className="dp-vidrio" />
+          <path d="M34 150 h132 M34 370 h132" className="dp-det" />
+          <path d="M36 60 L24 68 M164 60 L176 68" className="dp-l" />
+        </>
+      );
+    case "tracto":
+      return (
+        <>
+          <rect x={28} y={12} width={144} height={130} rx={16} className="dp-carro" />
+          <path d="M60 142 h12 v246 h-12 Z M128 142 h12 v246 h-12 Z" className="dp-carro" />
+          <circle cx={100} cy={300} r={30} className="dp-p2" />
+          <path d="M40 24 Q100 16 160 24 L156 42 Q100 36 44 42 Z" className="dp-vidrio" />
+          <path d="M34 64 L22 72 M166 64 L178 72" className="dp-l" />
+        </>
+      );
+    case "bus":
+      return (
+        <>
+          <rect x={28} y={12} width={144} height={376} rx={14} className="dp-carro" />
+          <path d="M38 22 Q100 14 162 22 L160 40 Q100 34 40 40 Z" className="dp-vidrio" />
+          <path d="M100 60 v320" className="dp-det" />
+          <path d="M34 44 L22 52 M166 44 L178 52" className="dp-l" />
+        </>
+      );
+    case "van":
+      return (
+        <>
+          <rect x={30} y={12} width={140} height={376} rx={26} className="dp-carro" />
+          <path d="M42 80 Q100 66 158 80 L154 100 Q100 90 46 100 Z" className="dp-vidrio" />
+          <path d="M36 92 L24 100 M164 92 L176 100" className="dp-l" />
+        </>
+      );
+    case "pickup":
+      return (
+        <>
+          <rect x={30} y={12} width={140} height={376} rx={30} className="dp-carro" />
+          <path d="M44 150 Q100 136 156 150 L150 166 Q100 156 50 166 Z" className="dp-vidrio" />
+          <path d="M40 240 h120 M44 250 h112 v126 h-112 Z" className="dp-det" />
+          <path d="M36 140 L24 150 M164 140 L176 150" className="dp-l" />
+        </>
+      );
+    default:
+      return (
+        <>
+          <rect x={30} y={12} width={140} height={fam === "hatchback" ? 350 : 376} rx={42} className="dp-carro" />
+          <path d="M44 150 Q100 136 156 150 L150 166 Q100 156 50 166 Z" className="dp-vidrio" />
+          {fam !== "convertible" && <path d={fam === "hatchback" ? "M50 300 Q100 292 150 300 L154 312 Q100 304 46 312 Z" : "M50 316 Q100 308 150 316 L154 326 Q100 318 46 326 Z"} className="dp-vidrio" />}
+          {fam === "convertible" && <path d="M56 200 h88 M56 250 h88" className="dp-det" />}
+          <path d="M36 140 L24 150 M164 140 L176 150" className="dp-l" />
+        </>
+      );
+  }
+}
+
+function VistaAuto({ carroceria }: { carroceria?: Carroceria }) {
+  const fam = familiaDe(carroceria);
+  const ejes = fam === "tracto" ? [60, 250, 310] : [60, 290];
   return (
     <g>
       <g transform="translate(20 200) scale(0.8) rotate(-90)">
-        {[60, 290].flatMap((y) => [14, 164].map((x) => <rect key={`${x}-${y}`} x={x} y={y} width={22} height={52} rx={6} className="dp-rueda" />))}
-        <rect x={30} y={12} width={140} height={376} rx={42} className="dp-carro" />
-        <path d="M44 150 Q100 136 156 150 L150 166 Q100 156 50 166 Z" className="dp-vidrio" />
-        <path d="M50 316 Q100 308 150 316 L154 326 Q100 318 46 326 Z" className="dp-vidrio" />
-        <path d="M36 140 L24 150 M164 140 L176 150" className="dp-l" />
+        {ejes.flatMap((y) => [14, 164].map((x) => <rect key={`${x}-${y}`} x={x} y={y} width={22} height={52} rx={6} className="dp-rueda" />))}
+        <Planta fam={fam} />
         {ZONAS.filter((z) => !ZONAS_BAJO.includes(z)).flatMap((z) => FORMA_ZONA[z].map((r, i) => <rect key={`${z}-${i}`} x={r.x} y={r.y} width={r.w} height={r.h} rx={6} className="dp-zona-guia" />))}
       </g>
       <text x={14} y={20} className="dp-orienta" textAnchor="start">◀ Adelante</text>
@@ -246,7 +391,7 @@ function VistaAuto() {
   );
 }
 
-const VISTAS: Record<Vista, (p: { disposicion: Disposicion }) => React.ReactElement> = { motor: VistaMotor, bajo: VistaBajo, cabina: VistaCabina, auto: VistaAuto };
+const VISTAS: Record<Vista, (p: { disposicion: Disposicion; carroceria?: Carroceria }) => React.ReactElement> = { motor: VistaMotor, bajo: VistaBajo, cabina: VistaCabina, auto: VistaAuto };
 
 /**
  * Dónde está la pieza: el dibujo de la parte del vehículo que corresponde, con las piezas numeradas,
@@ -256,6 +401,8 @@ const VISTAS: Record<Vista, (p: { disposicion: Disposicion }) => React.ReactElem
 export function DiagramaPieza({ componente, zona, disposicion = "transversal", pieza, certeza = "habitual", compacto = false }: {
   componente?: IdPieza | null; zona?: Zona | null; disposicion?: Disposicion; pieza?: string; certeza?: Certeza; compacto?: boolean;
 }) {
+  const carroceria = useContext(CarroceriaDibujo);
+  const fam = familiaDe(carroceria);
   const m = dondeMarcar(componente, zona, disposicion);
   if (!m) return null;
   const Fondo = VISTAS[m.vista];
@@ -265,7 +412,7 @@ export function DiagramaPieza({ componente, zona, disposicion = "transversal", p
   const dudosa = certeza === "no_segura";
   // Las tarjetas chicas (sin pieza) van sin números ni lista, para no recargarlas.
   const numerado = !compacto || !!componente;
-  const refs = numerado ? referencias(m.vista, disposicion) : [];
+  const refs = numerado ? referencias(m.vista, disposicion, carroceria) : [];
   // El número de la pieza buscada no se dibuja encima del punto naranja.
   const tapa = (b: [number, number]) => Math.hypot(b[0] - px, b[1] - py) < 16;
   const franja = 248;
@@ -273,7 +420,7 @@ export function DiagramaPieza({ componente, zona, disposicion = "transversal", p
     <figure className={`diagrama-pieza${compacto ? " compacto" : ""}`}>
       <svg viewBox="0 0 360 284" role="img" aria-label={`${TITULO_VISTA[m.vista]}. Marcado: ${nombre || "la zona"}${zona ? `, ${NOMBRE_ZONA[zona]}` : ""}`}>
         <rect x={0} y={0} width={360} height={284} className="dp-papel" />
-        <g className="dp-dibujo"><Fondo disposicion={disposicion} /></g>
+        <g className="dp-dibujo"><Fondo disposicion={disposicion} carroceria={carroceria} /></g>
         {refs.map((r, i) => !tapa(r.b) && (
           <g key={i} className={`dp-num${r.id && r.id === componente ? " es" : ""}`}>
             <circle cx={r.b[0]} cy={r.b[1]} r={6.5} />
@@ -293,6 +440,13 @@ export function DiagramaPieza({ componente, zona, disposicion = "transversal", p
         {zona && <> · {NOMBRE_ZONA[zona]}</>}
         {certeza !== "confirmada" && <span className="suave"> · Referencia general: la posición exacta cambia según el modelo.</span>}
       </figcaption>
+      {m.vista === "motor" && CABINA_SOBRE_MOTOR.includes(fam) && (
+        <p className="dp-nota">
+          {fam === "bus"
+            ? "En los buses el motor puede ir adelante, bajo el piso o atrás: mira dónde está en este modelo. El dibujo muestra cómo se ordenan las piezas alrededor del motor."
+            : "En este vehículo el motor va bajo la cabina: se llega levantando los asientos delanteros (Porter, Frontier y parecidos) o abatiendo la cabina hacia adelante (camiones más grandes). El dibujo muestra cómo se ordenan las piezas alrededor del motor."}
+        </p>
+      )}
       {numerado && (
         <div className="dp-pie">
           {componente && <LupaPieza componente={componente} />}

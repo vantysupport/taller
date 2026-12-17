@@ -1303,3 +1303,4 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .busquedas-texto { font-weight: 600; }
 .busquedas-botones { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .busquedas-botones a { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.7rem; border-radius: 999px; border: 1px solid #b9c4d6; text-decoration: none; font-size: 0.95rem; min-height: 2.4rem; }
+.dp-nota { margin: 0.4rem 0 0; padding: 0.5rem 0.7rem; border-radius: 10px; background: var(--ambar-claro); font-size: 0.95rem; }

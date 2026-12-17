@@ -147,3 +147,13 @@ describe("despiece numerado", () => {
     for (const id of Object.keys(PIEZAS)) expect(FICHA_PIEZA[id as keyof typeof FICHA_PIEZA], id).toBeDefined();
   });
 });
+
+describe("silueta según la carrocería", () => {
+  it("en un camión de cabina adelantada el motor va bajo la cabina y atrás hay caja de carga", async () => {
+    const { referencias } = await import("../src/componentes/DiagramaZona");
+    const nombres = referencias("auto", "longitudinal", "camion").map((r) => r.nombre);
+    expect(nombres).toContain("Motor (bajo la cabina)");
+    expect(nombres).toContain("Caja de carga");
+    expect(referencias("auto", "transversal").map((r) => r.nombre)).toContain("Maleta");
+  });
+});

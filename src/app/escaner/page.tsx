@@ -10,12 +10,13 @@ import { Dictar } from "@/componentes/Dictar";
 import { FilaGuia } from "@/componentes/Guias";
 import { Pestanas, Titulo } from "@/componentes/Piezas";
 import { Busquedas } from "@/componentes/Busquedas";
+import { CarroceriaDibujo } from "@/componentes/DiagramaZona";
 import { PasosDiagnostico } from "@/componentes/PasosDiagnostico";
 import { ProbarThinkDiag } from "@/componentes/ProbarThinkDiag";
 import { LeerConElm, RedVehiculo } from "@/componentes/RedVehiculo";
 import { FuncionesEspeciales } from "@/componentes/FuncionesEspeciales";
 import { leerResultadoElm, resultadoEnDireccion } from "@/lib/obd";
-import { colorDe, marcasDe, medidasDe } from "@/lib/auto3d";
+import { colorDe, marcasDe, medidasDe, type Carroceria } from "@/lib/auto3d";
 
 // El 3D se baja solo cuando hay algo que mostrar (la librería pesa).
 const Auto3D = dynamic(() => import("@/componentes/Auto3D"), { ssr: false, loading: () => <p className="suave">Cargando el auto en 3D…</p> });
@@ -373,6 +374,7 @@ function Contenido() {
   useEffect(() => () => control.current?.abort(), []);
 
   const datos = datosDe(vehiculo, lectura);
+  const [carroceriaElegida, setCarroceriaElegida] = useState<Carroceria | null>(null);
   const medidas = useMemo(
     () => medidasDe({ marca: datos.marca, modelo: datos.modelo, anio: datos.anio, tipo: vehiculo?.tipo, version: vehiculo?.version }),
     [datos.marca, datos.modelo, datos.anio, vehiculo?.tipo, vehiculo?.version],
@@ -391,6 +393,7 @@ function Contenido() {
   const nuevo = () => {
     control.current?.abort();
     setLectura(null);
+    setCarroceriaElegida(null);
     setAnalisis(null);
     setGuardado(null);
     setAnotado(false);
@@ -665,10 +668,14 @@ function Contenido() {
     const [marca = "", ...resto] = vehiculoEscrito.replace(anio, " ").trim().split(/\s+/);
     return { marca: marca.slice(0, 40), modelo: resto.join(" ").slice(0, 60), anio, motor: "", combustible: "" };
   }, [vehiculo, vehiculoEscrito]);
+  // La silueta de los dibujos: la del vehículo del escaneo, o la del que se escribió para las funciones especiales.
+  const carroceriaDibujo = carroceriaElegida
+    ?? (vehiculo || datos.marca || datos.modelo ? medidas.carroceria : medidasDe({ marca: paraFuncion.marca, modelo: paraFuncion.modelo, anio: paraFuncion.anio }).carroceria);
 
   const hayAlgo = !!lectura && (lectura.codigos.length > 0 || lectura.parametros.length > 0);
 
   return (
+    <CarroceriaDibujo.Provider value={carroceriaDibujo}>
     <div className="escaner-pagina">
       <Titulo acciones={lectura && ver === "escanear" ? <button type="button" className="boton claro" onClick={nuevo}>Empezar otro</button> : undefined}>Escáner y códigos</Titulo>
       <div className="solo-pantalla"><Pestanas nombre="Qué hacer" opciones={PESTANAS} actual={ver} alElegir={cambiarVer} /></div>
@@ -795,7 +802,7 @@ function Contenido() {
           {(lectura.codigos.length > 0 || marcas.length > 0) && (
             <section className="solo-pantalla">
               <h3>El auto en 3D: dónde está cada falla</h3>
-              <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} diesel={/di[eé]sel|petr/i.test(vehiculo?.combustible ?? "")} conocido={!!(datos.marca || datos.modelo)} />
+              <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} diesel={/di[eé]sel|petr/i.test(vehiculo?.combustible ?? "")} conocido={!!(datos.marca || datos.modelo)} alElegir={setCarroceriaElegida} />
             </section>
           )}
           {!vehiculo && (datos.marca || datos.modelo) && <p className="suave">Vehículo según el informe: {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}{datos.km && ` · ${datos.km} km`}</p>}
@@ -843,6 +850,7 @@ function Contenido() {
       <div className="solo-pantalla"><Historial escaneos={escaneos} alAbrir={abrir} /></div>
       </>)}
     </div>
+    </CarroceriaDibujo.Provider>
   );
 }
 

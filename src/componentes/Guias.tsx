@@ -19,7 +19,8 @@ import { Combo } from "./Combo";
 import { Dictar } from "./Dictar";
 import { useArchivo } from "./Medios";
 import { BotonesFoto } from "./TomarFoto";
-import { DiagramaPieza, DiagramaZona } from "./DiagramaZona";
+import { medidasDe } from "@/lib/auto3d";
+import { CarroceriaDibujo, DiagramaPieza, DiagramaZona } from "./DiagramaZona";
 import { PIEZAS, piezaEnTexto } from "@/lib/dibujo";
 import { NOMBRE_ZONA, ZONAS, type Zona } from "@/lib/zonas";
 
@@ -155,7 +156,10 @@ export function VerGuia({ guia: g, alEditar, alCopiar, alBorrar }: { guia: Guia;
     return nuevo;
   });
 
+  const carroceria = medidasDe({ marca: g.marca ?? "", modelo: g.modelo ?? "", anio: g.anio_desde ?? "", tipo: g.tipo ?? undefined }).carroceria;
+
   return (
+    <CarroceriaDibujo.Provider value={carroceria}>
     <article className="guia">
       <header className="guia-cabecera">
         <h1>{g.titulo}</h1>
@@ -258,6 +262,7 @@ export function VerGuia({ guia: g, alEditar, alCopiar, alBorrar }: { guia: Guia;
       </div>
       <p className="suave">{g.editado_en ? "Editada" : "Creada"} el {new Date(g.editado_en ?? g.creado_en).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" })}.</p>
     </article>
+    </CarroceriaDibujo.Provider>
   );
 }
 

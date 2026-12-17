@@ -116,8 +116,10 @@ function construirCarroceria(m: Medidas, color: string) {
   return auto;
 }
 
-export default function Auto3D({ medidas: delVehiculo, disposicion: delAnalisis, color, marcas, diesel = false, conocido = true }: {
+export default function Auto3D({ medidas: delVehiculo, disposicion: delAnalisis, color, marcas, diesel = false, conocido = true, alElegir }: {
   medidas: Medidas; disposicion?: Disposicion; color: string; marcas: MarcaAuto[]; diesel?: boolean;
+  /** Avisa la carrocería elegida a mano (o null si se vuelve a la del vehículo), para que los dibujos 2D la usen. */
+  alElegir?: (c: Medidas["carroceria"] | null) => void;
   /** Se sabe qué vehículo es (registrado o leído del informe). Si no, se pide elegirlo. */
   conocido?: boolean;
 }) {
@@ -343,7 +345,7 @@ export default function Auto3D({ medidas: delVehiculo, disposicion: delAnalisis,
       )}
       <label className="campo auto3d-elegir">
         <span>¿No es este vehículo? Elige el modelo o la carrocería</span>
-        <select value={elegido} onChange={(e) => setElegido(e.target.value)}>
+        <select value={elegido} onChange={(e) => { setElegido(e.target.value); alElegir?.(e.target.value ? medidasElegidas(e.target.value)?.carroceria ?? null : null); }}>
           <option value="">{delVehiculo.modelo ? `El del vehículo: ${delVehiculo.modelo}` : "El del vehículo"}</option>
           <optgroup label="Carrocería">
             {CARROCERIAS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
