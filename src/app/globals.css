@@ -1343,3 +1343,39 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .vivo-fila { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.5rem 0.7rem; border: 1px solid #d5dbe5; border-radius: 8px; background: #f7f9fc; }
 .vivo-fila strong { font-size: 1.15rem; white-space: nowrap; }
 .red-modulo.sin-revisar .red-nodo { opacity: 0.62; border-style: dashed; }
+
+/* Topología de la red, como en un escáner */
+.topo { display: grid; gap: 0.4rem; }
+.topo-conector { justify-self: start; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 10px; background: #0b2a5b; color: #fff; font-weight: 700; position: relative; margin-left: 1rem; }
+.topo-conector::after { content: ""; position: absolute; left: 1.2rem; top: 100%; height: 0.9rem; border-left: 4px solid #0b2a5b; }
+.topo-red { display: grid; gap: 0; padding: 0.4rem 0; }
+.topo-fila { display: flex; flex-wrap: wrap; gap: 1.1rem 0.8rem; padding: 0 0.6rem; }
+.topo-fila.arriba { align-items: flex-end; padding-bottom: 0.9rem; }
+.topo-fila.abajo { align-items: flex-start; padding-top: 0.9rem; }
+.topo-bus { position: relative; display: grid; gap: 4px; padding: 0.15rem 0; }
+.topo-bus-h, .topo-bus-l { display: block; height: 4px; border-radius: 2px; }
+.topo-bus-h { background: #e07b00; }
+.topo-bus-l { background: #1b8a3e; }
+.topo-bus.otra { border-top: 3px dashed #9aa6bd; padding-top: 0.3rem; }
+.topo-bus-nombre { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.9rem; font-weight: 700; color: #3c4a63; margin-top: 0.25rem; }
+.topo-sin-leer { opacity: 0.85; }
+.topo-nodo { position: relative; display: grid; justify-items: center; gap: 0.2rem; min-width: 8.5rem; max-width: 11rem; padding: 0.55rem 0.6rem; border-radius: 12px; border: 2px solid #9fd8b3; background: #fff; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.topo-nodo strong { font-size: 0.95rem; line-height: 1.2; }
+.topo-estado { font-size: 0.85rem; font-weight: 700; }
+.topo-fila.arriba .topo-nodo::after { content: ""; position: absolute; left: 50%; top: 100%; height: 0.95rem; border-left: 3px solid #8fa3c8; }
+.topo-fila.abajo .topo-nodo::before { content: ""; position: absolute; left: 50%; bottom: 100%; height: 0.95rem; border-left: 3px solid #8fa3c8; }
+.topo-nodo.bien svg, .topo-nodo.bien .topo-estado { color: #0b6b36; }
+.topo-nodo.fallas { border-color: #d64545; background: #fff1f1; }
+.topo-nodo.fallas svg, .topo-nodo.fallas .topo-estado { color: #b42318; }
+.topo-nodo.sin-lectura { border-color: #e0a100; background: #fff8e6; }
+.topo-nodo.sin-lectura svg, .topo-nodo.sin-lectura .topo-estado { color: #8a5a00; }
+.topo-nodo.sin-leer { border-style: dashed; border-color: #9aa6bd; background: #f3f5f9; color: #5b6780; }
+.topo-sin-leer .topo-fila.abajo .topo-nodo::before { border-left-style: dashed; border-color: #9aa6bd; }
+.topo-nodo.elegido { outline: 3px solid #1b4fd8; outline-offset: 2px; }
+.topo-detalle { padding: 0.6rem 0.8rem; border-radius: 10px; background: #fff; border: 1px solid #d6dbe6; }
+.topo-detalle.fallas { border-color: #e7a0a0; }
+.topo-detalle ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
+.topo-detalle p { margin: 0.3rem 0 0; }
+.topo-ayuda { margin: 0; }
+.red-lista summary { cursor: pointer; font-weight: 700; padding: 0.3rem 0; }
+@media print { .topo-ayuda, .red-lista { display: none; } }

@@ -14,6 +14,7 @@ import { CarroceriaDibujo } from "@/componentes/DiagramaZona";
 import { PasosDiagnostico } from "@/componentes/PasosDiagnostico";
 import { LeerConElm, RedVehiculo } from "@/componentes/RedVehiculo";
 import { ObdExtra } from "@/componentes/ObdExtra";
+import { TopologiaInforme } from "@/componentes/Topologia";
 import { FuncionesEspeciales } from "@/componentes/FuncionesEspeciales";
 import { leerResultadoElm, resultadoEnDireccion } from "@/lib/obd";
 import { colorDe, marcasDe, medidasDe, type Carroceria } from "@/lib/auto3d";
@@ -621,7 +622,8 @@ function Contenido() {
     const pedidoAhora = desde !== undefined ? desde : new URLSearchParams(window.location.search).get("vehiculo");
     const v = useTaller.getState().vehiculos.find((x) => x.id === pedidoAhora) ?? null;
     if (v) setVehiculoId(v.id);
-    const r = leerResultadoElm(datos, v?.marca ?? "");
+    // La marca (registrada o escrita) sirve para nombrar los módulos (ABS, airbag, carrocería…).
+    const r = leerResultadoElm(datos, v?.marca ?? leerEscrito(escritoGuardado() || escritoActual.current).marca);
     if (!r) {
       avisar("No se entendió lo que mandó el ELM327. Vuelve a leer el auto.", { error: true });
       return;
@@ -890,7 +892,7 @@ function Contenido() {
       {lectura && (
         <section className="panel">
           <h2>3. Lo que se leyó</h2>
-          {lectura.red && <RedVehiculo red={lectura.red} codigos={lectura.codigos} marca={datos.marca} />}
+          {lectura.red ? <RedVehiculo red={lectura.red} codigos={lectura.codigos} marca={datos.marca} /> : <TopologiaInforme codigos={lectura.codigos} />}
           {lectura.red && <ObdExtra red={lectura.red} vivo={lectura.vivo} appAntigua={appAntigua} />}
           {(lectura.codigos.length > 0 || marcas.length > 0) && (
             <section className="solo-pantalla">

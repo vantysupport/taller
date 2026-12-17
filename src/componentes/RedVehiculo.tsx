@@ -3,22 +3,11 @@
 import { Bluetooth, Cable, Eraser, CircleAlert, CircleCheck, CircleDashed, CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { LeerElmPc } from "@/componentes/LeerElmPc";
+import { SISTEMAS, Topologia, type NodoRed } from "@/componentes/Topologia";
 import { useDondeEstoy } from "@/lib/android";
 import { NOMBRE_ESTADO_CODIGO, type CodigoLeido } from "@/lib/escaner";
 import { esCan, type RedLeida } from "@/lib/obd";
 
-/** Los sistemas que casi todo vehículo tiene: si no aparecen en la lectura, igual se dibujan en el árbol (en gris). */
-const SISTEMAS: { nombre: string; re: RegExp }[] = [
-  { nombre: "Motor", re: /motor|pcm|ecm/i },
-  { nombre: "Transmisión (si es automática)", re: /transmisi|tcm/i },
-  { nombre: "Frenos ABS / ESC", re: /abs|freno|esc\b|vsc/i },
-  { nombre: "Airbag", re: /airbag|srs|rcm/i },
-  { nombre: "Carrocería (BCM)", re: /carrocer|bcm|central|gateway/i },
-  { nombre: "Tablero", re: /tablero|ipc|cluster/i },
-  { nombre: "Dirección asistida", re: /direcci|eps|mdps|pscm/i },
-  { nombre: "Inmovilizador / llave", re: /inmovil|llave|smart/i },
-  { nombre: "Aire acondicionado", re: /aire|hvac|clima/i },
-];
 
 /** El árbol de la red: del conector OBD2 a cada módulo que contestó, con sus fallas, y los sistemas que no se pudieron leer. */
 export function RedVehiculo({ red, codigos, marca = "" }: { red: RedLeida; codigos: CodigoLeido[]; marca?: string }) {
@@ -31,9 +20,17 @@ export function RedVehiculo({ red, codigos, marca = "" }: { red: RedLeida; codig
     : red.busquedaCortada
       ? "No se alcanzó a revisar (el ELM327 se desconectó)"
       : "No se lee con el ELM327 en esta red: revísalo con el escáner";
+  const nodos: NodoRed[] = red.modulos.map((m) => ({
+    clave: m.direccion,
+    nombre: m.nombre + (m.probable ? " (probable)" : ""),
+    detalle: [`Dirección ${m.direccion}`, m.pieza && `Pieza ${m.pieza}`, m.software && `Software ${m.software}`, m.serie && `Serie ${m.serie}`].filter(Boolean).join(" · "),
+    estado: m.fallas ? "fallas" : m.sinLectura ? "sin-lectura" : "bien",
+    codigos: codigos.filter((c) => c.modulo === m.nombre),
+  }));
+  const sinLeer: NodoRed[] = faltan.map((s) => ({ clave: `falta-${s.nombre}`, nombre: s.nombre, detalle: "", estado: "sin-leer", codigos: [] }));
   return (
     <div className="red-vehiculo">
-      <h3><Cable size={22} aria-hidden="true" /> Red del vehículo</h3>
+      <h3><Cable size={22} aria-hidden="true" /> Topología de la red</h3>
       <p className="suave">
         {red.nombreRed}{red.bateria && ` · Batería ${red.bateria} V`} · {red.modulos.length} {red.modulos.length === 1 ? "módulo respondió" : "módulos respondieron"}
         {red.modulos.length > 0 && (conFallas ? `, ${conFallas} con fallas` : ", ninguno con fallas")}
@@ -47,6 +44,9 @@ export function RedVehiculo({ red, codigos, marca = "" }: { red: RedLeida; codig
             : "El auto no aceptó el borrado. Revisa que el contacto esté puesto con el motor apagado y vuelve a intentar."}
         </p>
       )}
+      <Topologia red={`${can ? "Red CAN" : "Línea K"} · ${red.nombreRed}`} nodos={nodos} sinLeer={sinLeer} porQue={porQue} />
+      <details className="red-lista">
+      <summary>Ver como lista</summary>
       <ul className="red-arbol">
         <li>
           <span className="red-nodo red-raiz">Conector OBD2 {can ? "· red CAN (pines 6 y 14)" : "· línea K (pin 7)"}</span>
@@ -85,6 +85,7 @@ export function RedVehiculo({ red, codigos, marca = "" }: { red: RedLeida; codig
           </ul>
         </li>
       </ul>
+      </details>
       {segundaRed && esCan(red.protocolo) && (
         <p className="nota">{marca} tiene una segunda red (MS-CAN, pines 3 y 11 del conector) donde suelen ir la carrocería, el tablero, la radio y la climatización. Un ELM327 común no llega ahí: se necesita uno con selector HS/MS-CAN (por ejemplo vLinker FS o OBDLink EX).</p>
       )}
