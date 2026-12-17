@@ -51,12 +51,14 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.5";
+    private static final String VERSION = "1.3.6";
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
 
     /** Modo 01: datos en vivo de respaldo, si el auto no dice cuáles tiene. Si lo dice, se leen todos los que tiene. */
+    /** Datos clave que se piden aunque el auto no los anote como disponibles. */
+    private static final String[] PREGUNTAR_IGUAL = { "010B", "0110", "010A", "0122", "0123", "0133", "0142", "0146", "015C", "015E" };
     private static final String[] DATOS = {
         "0104", "0105", "0106", "0107", "0108", "0109", "010B", "010C", "010D", "010E", "010F", "0110",
         "0111", "0114", "0115", "011F", "0121", "012F", "0133", "0142", "0146", "015C",
@@ -76,6 +78,14 @@ public class LeerAutoActivity extends Activity {
     /** La lectura terminada, mientras se miran los datos en vivo. */
     private JSONObject resultado;
     private volatile boolean enVivo;
+    /** Solo ver los datos en vivo (se abrió desde el Escáner con «Volver a los datos en vivo»). */
+    private boolean soloVivo;
+    /** Se pidió una lectura nueva mientras corrían los datos en vivo: se cortan sin enviar. */
+    private volatile boolean descartarVivo;
+    private final Object candadoVivo = new Object();
+    private JSONArray tiemposVivo = new JSONArray();
+    private Map<Integer, JSONArray> seriesVivo = new LinkedHashMap<>();
+    private List<Integer> pidsActivos = new ArrayList<>();
     /** Los PID que contestó el auto en el modo 01 (se usan también para el cuadro congelado y en vivo). */
     private List<String> soportados = new ArrayList<>();
     /** El ELM327 elegido y el protocolo del auto, para volver a conectar si se desconecta a mitad. */
@@ -131,12 +141,34 @@ public class LeerAutoActivity extends Activity {
         salir.setOnClickListener(v -> finish());
         raiz.addView(salir);
         setContentView(scroll);
-        Uri pedido = getIntent().getData();
+        atender(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        atender(i);
+    }
+
+    /** Lo que pide el Escáner: leer, borrar o volver a los datos en vivo (que pueden seguir corriendo). */
+    private void atender(Intent i) {
+        Uri pedido = i.getData();
+        String que = pedido == null ? "leer" : String.valueOf(pedido.getHost());
+        if ("vivo".equals(que) && enVivo) return; // ya están corriendo: solo se vuelve a esta pantalla
+        if (enVivo) {
+            // Se pidió otra cosa: se cortan los datos en vivo sin enviar y se empieza de nuevo.
+            descartarVivo = true;
+            enVivo = false;
+            cerrar();
+        }
+        borrar = "borrar".equals(que);
+        soloVivo = "vivo".equals(que);
         if (pedido != null) {
-            borrar = "borrar".equals(pedido.getHost());
             String v = pedido.getQueryParameter("vehiculo");
             if (v != null && v.matches("[0-9a-fA-F-]{36}")) vehiculo = v;
         }
+        titulo(soloVivo ? "Datos en vivo" : "Leer el auto con el ELM327");
         if (borrar) confirmarBorrado();
         else pedirPermiso();
     }
@@ -448,8 +480,10 @@ public class LeerAutoActivity extends Activity {
     }
 
     private void leer(BluetoothDevice equipo) {
-        mostrarEscaneoVivo();
+        if (soloVivo) caja.removeAllViews();
+        else mostrarEscaneoVivo();
         cancelado = false;
+        descartarVivo = false;
         new Thread(() -> {
             try {
                 decir("Conectando con el ELM327…", 2);
@@ -457,6 +491,12 @@ public class LeerAutoActivity extends Activity {
                 reconexiones = 0;
                 protoActual = "";
                 conectar(equipo);
+                if (soloVivo) {
+                    prepararVivo();
+                    seguir = true;
+                    runOnUiThread(this::empezarVivo);
+                    return;
+                }
                 JSONObject r = escanear();
                 if (cancelado) return;
                 if (borrar || r.optBoolean("sin_respuesta") || r.has("corte")) {
@@ -484,6 +524,63 @@ public class LeerAutoActivity extends Activity {
 
     /** La conexión queda abierta para ver los datos en vivo. */
     private volatile boolean seguir;
+
+    /** Para ver solo los datos en vivo: se prepara el ELM327, se reconoce el auto y qué datos tiene. */
+    private void prepararVivo() throws Exception {
+        decir("Preparando el ELM327…", 5);
+        cmd("ATZ", 4000);
+        for (String c : new String[] { "ATE0", "ATL0", "ATS1", "ATH1", "ATAT1", "ATSP0" }) cmd(c, 1500);
+        decir("Buscando cómo habla el auto…", 30);
+        String inicio = cmd("0100", 20000);
+        String[] protocolos = { "6", "8", "7", "9", "5", "4", "3", "1", "2" };
+        for (int i = 0; !respondio(inicio) && i < protocolos.length && !cancelado; i++) {
+            cmd("ATSP" + protocolos[i], 1500);
+            inicio = cmd("0100", 8000);
+        }
+        if (!respondio(inicio)) throw new Exception("el auto no contestó");
+        protoActual = cmd("ATDPN", 1500).toUpperCase(Locale.ROOT).trim();
+        if (protoActual.length() == 2 && protoActual.charAt(0) == 'A') protoActual = protoActual.substring(1);
+        decir("Viendo qué datos tiene el auto…", 60);
+        soportados = pidsSoportados("41", inicio, new JSONArray());
+        if (!soportados.isEmpty()) {
+            for (String extra : PREGUNTAR_IGUAL) {
+                if (soportados.contains(extra)) continue;
+                String d = datosPid(cmd(extra, 1500), Integer.parseInt(extra.substring(2), 16));
+                if (d != null && !d.isEmpty()) soportados.add(extra);
+            }
+        }
+        resultado = new JSONObject();
+    }
+
+    private static double numero(String valor) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("-?\\d+(?:[.,]\\d+)?").matcher(valor);
+        return m.find() ? Double.parseDouble(m.group().replace(',', '.')) : Double.NaN;
+    }
+
+    /**
+     * Revisa un dato en vivo con referencias generales (motor caliente). Devuelve null si no se juzga,
+     * o {estado, normal}: estado "bien" o "revisar".
+     */
+    private static String[] revisarVivo(int p, double n, double rpm) {
+        if (Double.isNaN(n)) return null;
+        boolean ralenti = rpm > 400 && rpm <= 1100;
+        switch (p) {
+            case 0x05: return n > 105 ? new String[] { "revisar", "85 a 105 °C caliente" } : n >= 85 ? new String[] { "bien", "85 a 105 °C caliente" } : null;
+            case 0x06: case 0x07: case 0x08: case 0x09: return rango(n, -10, 10, "entre -10 y 10 %");
+            case 0x0C: return rpm > 0 && n <= 1500 ? rango(n, 600, 1000, "600 a 1000 rpm en ralentí") : null;
+            case 0x0B: return ralenti && n < 90 ? rango(n, 25, 45, "25 a 45 kPa en ralentí") : null;
+            case 0x10: return ralenti ? rango(n, 1.5, 9, "2 a 7 g/s en ralentí") : null;
+            case 0x04: return ralenti ? rango(n, 10, 45, "15 a 40 % en ralentí") : null;
+            case 0x11: return ralenti ? rango(n, 0, 25, "bajo 25 % en ralentí") : null;
+            case 0x0F: return n < -30 || n > 70 ? new String[] { "revisar", "cerca del ambiente" } : null;
+            case 0x42: return rpm > 400 ? rango(n, 13.2, 14.8, "13,2 a 14,8 V encendido") : rpm >= 0 && rpm < 100 ? rango(n, 12.4, 12.9, "12,4 a 12,8 V apagado") : null;
+            default: return null;
+        }
+    }
+
+    private static String[] rango(double n, double min, double max, String normal) {
+        return new String[] { n >= min && n <= max ? "bien" : "revisar", normal };
+    }
 
     private void ofrecerVivo() {
         titulo("Lectura lista");
@@ -519,7 +616,10 @@ public class LeerAutoActivity extends Activity {
 
     private void empezarVivo() {
         titulo("Datos en vivo");
-        estado.setText("Leyendo… Los valores se actualizan solos. Cuando termines, toca «Terminar y enviar».");
+        barra.setVisibility(View.GONE);
+        estado.setText(soloVivo
+            ? "Los valores se actualizan solos mientras el ELM327 esté conectado. En verde lo normal, en rojo lo que hay que revisar (motor caliente)."
+            : "Los valores se actualizan solos y siguen mientras el ELM327 esté conectado. En verde lo normal, en rojo lo que hay que revisar (motor caliente).");
         caja.removeAllViews();
         List<Integer> pids = pidsVivo();
         Map<Integer, TextView> filas = new LinkedHashMap<>();
@@ -527,64 +627,127 @@ public class LeerAutoActivity extends Activity {
             TextView t = new TextView(this);
             t.setTextSize(19);
             t.setTextColor(Color.BLACK);
-            t.setPadding(0, 10, 0, 10);
+            t.setPadding(dp(10), dp(6), dp(10), dp(6));
             t.setText(nombreVivo(p) + ": …");
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            l.topMargin = dp(4);
+            t.setLayoutParams(l);
             caja.addView(t);
             filas.put(p, t);
         }
-        Button fin = boton("✅ Terminar y enviar al Escáner");
-        fin.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView aviso = new TextView(this);
+        aviso.setTextSize(16);
+        aviso.setTextColor(Color.rgb(27, 79, 216));
+        aviso.setPadding(0, dp(8), 0, 0);
+        if (!soloVivo) {
+            Button enviarSigue = boton("📤 Enviar al Escáner (los datos en vivo siguen)");
+            enviarSigue.setTypeface(Typeface.DEFAULT_BOLD);
+            enviarSigue.setOnClickListener(v -> {
+                aviso.setText("Enviado. Los datos en vivo siguen aquí: vuelve con el botón «Volver a los datos en vivo» del Escáner.");
+                enviarSinParar();
+            });
+            caja.addView(enviarSigue);
+        }
+        caja.addView(aviso);
+        Button fin = boton(soloVivo ? "⏹ Detener y desconectar" : "⏹ Detener y enviar al Escáner");
         fin.setOnClickListener(v -> {
+            if (soloVivo) {
+                enVivo = false;
+                finish();
+                return;
+            }
             enVivo = false;
             fin.setEnabled(false);
             estado.setText("Terminando…");
         });
         caja.addView(fin);
+        synchronized (candadoVivo) {
+            pidsActivos = pids;
+            tiemposVivo = new JSONArray();
+            seriesVivo = new LinkedHashMap<>();
+            for (int p : pids) seriesVivo.put(p, new JSONArray());
+        }
         enVivo = true;
         new Thread(() -> {
-            JSONObject grabacion = new JSONObject();
             try {
-                JSONArray tiempos = new JSONArray();
-                Map<Integer, JSONArray> series = new LinkedHashMap<>();
-                for (int p : pids) series.put(p, new JSONArray());
                 long inicio = System.currentTimeMillis();
                 int paso = 1;
                 for (int ciclo = 0; enVivo && !cancelado; ciclo++) {
                     Map<Integer, String> vuelta = new LinkedHashMap<>();
+                    double rpm = -1;
                     for (int p : pids) {
                         if (!enVivo || cancelado) break;
                         String hex = datosPid(cmd(String.format(Locale.ROOT, "01%02X", p), 1000), p);
                         vuelta.put(p, hex);
-                        String texto = nombreVivo(p) + ": " + (hex.isEmpty() ? "sin dato" : valorVivo(p, hex));
+                        String valor = hex.isEmpty() ? "sin dato" : valorVivo(p, hex);
+                        if (p == 0x0C && !hex.isEmpty()) rpm = numero(valor);
+                        String[] rev = hex.isEmpty() ? null : revisarVivo(p, numero(valor), rpm);
+                        String texto = nombreVivo(p) + ": " + valor + (rev == null ? "" : (rev[0].equals("bien") ? "  ✓" : "  ⚠") + "\n   normal: " + rev[1]);
                         TextView t = filas.get(p);
-                        runOnUiThread(() -> t.setText(texto));
+                        runOnUiThread(() -> {
+                            t.setText(texto);
+                            if (rev == null) { t.setBackground(null); t.setTextColor(Color.BLACK); }
+                            else if (rev[0].equals("bien")) { t.setBackground(fondo(Color.WHITE, Color.rgb(159, 216, 179))); t.setTextColor(Color.rgb(11, 80, 40)); }
+                            else { t.setBackground(fondo(Color.rgb(255, 241, 241), Color.rgb(214, 69, 69))); t.setTextColor(Color.rgb(180, 35, 24)); }
+                        });
                     }
                     if (ciclo % paso == 0 && vuelta.size() == pids.size()) {
-                        tiempos.put(System.currentTimeMillis() - inicio);
-                        for (int p : pids) series.get(p).put(vuelta.get(p));
-                        // Se guardan hasta 300 vueltas: si se llena, se deja una de cada dos y se graba más espaciado.
-                        if (tiempos.length() >= 300) {
-                            tiempos = mitad(tiempos);
-                            for (int p : pids) series.put(p, mitad(series.get(p)));
-                            paso *= 2;
+                        synchronized (candadoVivo) {
+                            tiemposVivo.put(System.currentTimeMillis() - inicio);
+                            for (int p : pids) seriesVivo.get(p).put(vuelta.get(p));
+                            // Se guardan hasta 300 vueltas: si se llena, se deja una de cada dos y se graba más espaciado.
+                            if (tiemposVivo.length() >= 300) {
+                                tiemposVivo = mitad(tiemposVivo);
+                                for (int p : pids) seriesVivo.put(p, mitad(seriesVivo.get(p)));
+                                paso *= 2;
+                            }
                         }
                     }
                 }
+            } catch (Exception e) {
+                // Se cortó la conexión: se manda lo que alcanzó a grabar.
+                if (soloVivo && !cancelado && !descartarVivo) runOnUiThread(() -> estado.setText("Se cortó la conexión con el ELM327. Vuelve a conectarlo y entra de nuevo a los datos en vivo."));
+            }
+            enVivo = false;
+            if (cancelado || descartarVivo || soloVivo) return;
+            enviarResultado(grabacionHastaAhora());
+        }).start();
+    }
+
+    /** Lo grabado hasta ahora, sin detener los datos en vivo. */
+    private JSONObject grabacionHastaAhora() {
+        JSONObject g = new JSONObject();
+        try {
+            synchronized (candadoVivo) {
                 JSONArray nombres = new JSONArray();
                 JSONObject valores = new JSONObject();
-                for (int p : pids) {
+                for (int p : pidsActivos) {
                     String h = String.format(Locale.ROOT, "%02X", p);
                     nombres.put(h);
-                    valores.put(h, series.get(p));
+                    valores.put(h, new JSONArray(seriesVivo.get(p).toString()));
                 }
-                grabacion.put("pids", nombres);
-                grabacion.put("t", tiempos);
-                grabacion.put("m", valores);
-            } catch (Exception e) {
-                // Si se corta, se manda lo que alcanzó a grabar.
+                g.put("pids", nombres);
+                g.put("t", new JSONArray(tiemposVivo.toString()));
+                g.put("m", valores);
             }
-            if (cancelado) return;
-            enviarResultado(grabacion);
+        } catch (Exception ignorada) {
+            // Sin grabación.
+        }
+        return g;
+    }
+
+    /** Envía lo leído al Escáner y deja corriendo los datos en vivo en esta pantalla. */
+    private void enviarSinParar() {
+        new Thread(() -> {
+            try {
+                JSONObject copia = new JSONObject(resultado.toString());
+                JSONObject g = grabacionHastaAhora();
+                if (g.has("t") && g.getJSONArray("t").length() > 0) copia.put("vivo", g);
+                copia.put("vivo_sigue", true);
+                abrirResultado(copia, false);
+            } catch (Exception e) {
+                decir("No se pudo enviar: " + mensaje(e), -1);
+            }
         }).start();
     }
 
@@ -918,6 +1081,24 @@ public class LeerAutoActivity extends Activity {
             r.put("corte", "datos");
             return r;
         }
+        // Algunos computadores no anotan en su lista datos que sí tienen (MAP, MAF, presión de combustible…):
+        // se les pregunta igual, solo lectura. Si contestan, también entran a los datos en vivo.
+        if (!soportados.isEmpty()) {
+            try {
+                for (String extra : PREGUNTAR_IGUAL) {
+                    if (soportados.contains(extra)) continue;
+                    decir("Preguntando datos que el auto no anotó en su lista (" + extra.substring(2) + ")…", 32);
+                    String rr = cmdSeguro(extra, 1500, "los datos del motor");
+                    String d = datosPid(rr, Integer.parseInt(extra.substring(2), 16));
+                    if (d != null && !d.isEmpty()) {
+                        obd.put(par(extra, rr));
+                        soportados.add(extra);
+                    }
+                }
+            } catch (Exception e) {
+                if (cancelado) throw e;
+            }
+        }
         // Lo leído queda guardado desde ya: si el ELM327 se corta más adelante, se envía igual.
         r.put("obd", obd);
         pasoVivo(3);
@@ -1115,13 +1296,17 @@ public class LeerAutoActivity extends Activity {
     }
 
     private void abrirResultado(JSONObject r) {
+        abrirResultado(r, true);
+    }
+
+    private void abrirResultado(JSONObject r, boolean terminar) {
         String datos = Base64.encodeToString(r.toString().getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
         String consulta = vehiculo.isEmpty() ? "" : "?vehiculo=" + vehiculo;
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(SITIO + consulta + "#obd=" + datos));
         i.setPackage(getPackageName());
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(i);
-        finish();
+        if (terminar) finish();
     }
 
     private void cerrar() {

@@ -283,6 +283,7 @@ describe("los datos en vivo comparados con lo normal", () => {
       "Long Term Fuel Trim B1": "revisar",
       "O2 Sensor Voltage B1S2": "revisar",
       "Control Module Voltage": "bien",
+      "Intake Air Temperature": "dato",
     });
   });
 

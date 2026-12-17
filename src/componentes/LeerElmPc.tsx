@@ -1,28 +1,27 @@
 "use client";
 
-import { Activity, Bluetooth, LoaderCircle, Plug, Send, X } from "lucide-react";
+import { Activity, Bluetooth, LoaderCircle, Plug, Send, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { datoVivo } from "@/lib/obd";
 import { aplicarEvento, EscaneoEnVivo, VISTA_INICIAL, type VistaEscaneo } from "@/componentes/EscaneoEnVivo";
-import { abrirBle, abrirPuerto, empaquetar, escanear, grabarVivo, hayBle, hayPuertoSerie, pidsVivo, type Elm, type ResultadoWeb } from "@/lib/elmWeb";
+import { abrirBle, abrirPuerto, empaquetar, escanear, hayBle, hayPuertoSerie, pidsVivo, type Elm, type ResultadoWeb } from "@/lib/elmWeb";
+import { detenerVivo, empezarVivo as empezarVivoPc, grabadoHastaAhora, useVivoPc } from "@/lib/vivoPc";
+import { TablaVivo } from "@/componentes/VivoContinuo";
 
-type Etapa = { tipo: "inicio" } | { tipo: "leyendo"; texto: string; avance: number } | { tipo: "leido"; r: ResultadoWeb } | { tipo: "vivo"; r: ResultadoWeb; valores: Map<number, string> };
+type Etapa = { tipo: "inicio" } | { tipo: "leyendo"; texto: string; avance: number } | { tipo: "leido"; r: ResultadoWeb } | { tipo: "vivo"; r: ResultadoWeb };
 
 /** Leer el auto con el ELM327 desde el navegador del computador (o de una tablet sin la app). */
-export function LeerElmPc({ alLeer, marca = "" }: { alLeer: (datos: string) => void; marca?: string }) {
+export function LeerElmPc({ alLeer, marca = "", combustible = "" }: { alLeer: (datos: string) => void; marca?: string; combustible?: string }) {
+  const vivoPc = useVivoPc();
   const [vista, setVista] = useState<VistaEscaneo>(VISTA_INICIAL);
   const [apoyo, setApoyo] = useState<{ puerto: boolean; ble: boolean } | null>(null);
   const [etapa, setEtapa] = useState<Etapa>({ tipo: "inicio" });
   const [error, setError] = useState("");
   const elm = useRef<Elm | null>(null);
   const control = useRef<AbortController | null>(null);
-  const parar = useRef<AbortController | null>(null);
-  const grabacion = useRef<Promise<ResultadoWeb["vivo"]> | null>(null);
 
   useEffect(() => setApoyo({ puerto: hayPuertoSerie(), ble: hayBle() }), []);
   useEffect(() => () => {
     control.current?.abort();
-    parar.current?.abort();
     void elm.current?.canal.cerrar();
   }, []);
 
@@ -71,20 +70,25 @@ export function LeerElmPc({ alLeer, marca = "" }: { alLeer: (datos: string) => v
     alLeer(empaquetar(vivo && vivo.t.length ? { ...r, vivo } : r));
   };
 
+  // Los datos en vivo quedan a cargo de vivoPc: siguen corriendo aunque se pase al resultado.
   const empezarVivo = (r: ResultadoWeb) => {
     const e = elm.current;
     if (!e) return void enviar(r);
-    const pids = pidsVivo(r._soportados);
-    const p = new AbortController();
-    parar.current = p;
-    setEtapa({ tipo: "vivo", r, valores: new Map() });
-    grabacion.current = grabarVivo(e, pids, r.protocolo, (vuelta) => setEtapa({ tipo: "vivo", r, valores: new Map(vuelta) }), p.signal).catch(() => undefined);
+    elm.current = null;
+    empezarVivoPc(e, pidsVivo(r._soportados), r.protocolo);
+    setEtapa({ tipo: "vivo", r });
+  };
+
+  /** Envía lo leído y lo grabado hasta ahora; los datos en vivo siguen. */
+  const verResultadoSinParar = (r: ResultadoWeb) => {
+    const g = grabadoHastaAhora();
+    setEtapa({ tipo: "inicio" });
+    alLeer(empaquetar(g && g.t.length ? { ...r, vivo: g } : r));
   };
 
   const terminarVivo = async (r: ResultadoWeb) => {
-    parar.current?.abort();
-    const vivo = await grabacion.current;
-    await enviar(r, vivo ?? undefined);
+    const g = await detenerVivo();
+    await enviar(r, g ?? undefined);
   };
 
   if (etapa.tipo === "leyendo") {
@@ -111,19 +115,15 @@ export function LeerElmPc({ alLeer, marca = "" }: { alLeer: (datos: string) => v
   }
 
   if (etapa.tipo === "vivo") {
-    const pids = pidsVivo(etapa.r._soportados);
     return (
       <div className="leer-elm-pc">
-        <p className="suave">Los valores se actualizan solos y se van grabando. Acelera, suelta, deja en ralentí… lo que quieras revisar. Cuando termines, toca «Terminar».</p>
-        <div className="vivo-tabla">
-          {pids.flatMap((pid) => datoVivo(pid, etapa.valores.get(pid) ?? "").map((d, k) => (
-            <div key={`${pid}-${k}`} className="vivo-fila">
-              <span>{d.nombre}</span>
-              <strong>{etapa.valores.has(pid) ? `${d.valor} ${d.valor === "sin dato" ? "" : d.unidad}` : "…"}</strong>
-            </div>
-          )))}
+        <p className="suave">Los valores se actualizan solos y se van grabando. Con el motor caliente: deja en ralentí, acelera a 2500 rpm y suelta. Lo que salga en rojo está fuera de lo normal.</p>
+        {vivoPc.error && <p className="paso-aviso">{vivoPc.error}</p>}
+        <TablaVivo vivo={vivoPc} combustible={combustible} />
+        <div className="fila-botones">
+          <button type="button" className="boton" onClick={() => verResultadoSinParar(etapa.r)}><Send size={20} aria-hidden="true" /> Ver el resultado (los datos en vivo siguen)</button>
+          <button type="button" className="boton claro" onClick={() => void terminarVivo(etapa.r)}><Square size={18} aria-hidden="true" /> Detener y ver el resultado</button>
         </div>
-        <button type="button" className="boton" onClick={() => void terminarVivo(etapa.r)}><Send size={20} aria-hidden="true" /> Terminar y ver el resultado</button>
       </div>
     );
   }

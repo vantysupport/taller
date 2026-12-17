@@ -15,6 +15,7 @@ import { PasosDiagnostico } from "@/componentes/PasosDiagnostico";
 import { LeerConElm, RedVehiculo } from "@/componentes/RedVehiculo";
 import { ObdExtra } from "@/componentes/ObdExtra";
 import { TopologiaInforme } from "@/componentes/Topologia";
+import { VivoContinuo, VolverAlVivo } from "@/componentes/VivoContinuo";
 import { FuncionesEspeciales } from "@/componentes/FuncionesEspeciales";
 import { leerResultadoElm, resultadoEnDireccion } from "@/lib/obd";
 import { colorDe, marcasDe, medidasDe, type Carroceria } from "@/lib/auto3d";
@@ -390,6 +391,8 @@ function Contenido() {
   const [tipoVin, setTipoVin] = useState<TipoVehiculo | null>(null);
   /** La lectura llegó de una app de Android antigua (antes de la 1.3). */
   const [appAntigua, setAppAntigua] = useState(false);
+  /** La app de Android sigue con los datos en vivo después de enviar. */
+  const [vivoEnApp, setVivoEnApp] = useState(false);
   const iaLista = useApoyo((s) => s.disponible === true && s.activa);
   const iaConsultada = useApoyo((s) => s.disponible !== null);
 
@@ -634,6 +637,7 @@ function Contenido() {
     }
     control.current?.abort();
     setAppAntigua(!r.app);
+    setVivoEnApp(!!r.vivoSigue);
     if (r.corte) avisar(`El ELM327 se desconectó al leer ${CORTE[r.corte]}. Se muestra todo lo que alcanzó a leer antes.`);
     setTipoVin(null);
     const l: LecturaEscaner = { ...r.lectura, red: r.red, ...(r.vivo && { vivo: r.vivo }) };
@@ -889,6 +893,8 @@ function Contenido() {
           <p>{fechaHora(new Date().toISOString())} · {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ") || "Vehículo"}{vehiculo?.placa && ` · Patente ${vehiculo.placa}`}{lectura.vehiculo.vin && ` · VIN ${lectura.vehiculo.vin}`}{datos.km && ` · ${datos.km} km`}</p>
         </header>
       )}
+      <VivoContinuo combustible={vehiculo?.combustible ?? ""} />
+      {vivoEnApp && lectura && <VolverAlVivo />}
       {lectura && (
         <section className="panel">
           <h2>3. Lo que se leyó</h2>

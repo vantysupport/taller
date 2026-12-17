@@ -65,12 +65,14 @@ export interface LecturaObd {
   app: string;
   /** Si el ELM327 se desconectó a mitad: en qué parte («datos», «congelado», «modulos» o «pruebas»). Lo anterior sí se leyó. */
   corte: "" | "datos" | "congelado" | "modulos" | "pruebas";
+  /** La app de Android sigue mostrando los datos en vivo después de enviar. */
+  vivoSigue?: boolean;
 }
 
 interface Par { c: string; r: string }
 interface ModuloCrudo { software?: unknown; serie?: unknown; id: string; presente?: string; nombre?: string; pieza?: string; dtc?: string; dtc_kwp?: string }
 interface CrudoVivo { pids?: unknown; t?: unknown; m?: unknown }
-interface Crudo { corte?: string; app?: string; vivo?: CrudoVivo; v?: number; elm?: string; bateria?: string; protocolo?: string; obd?: Par[]; sin_respuesta?: boolean; modulos?: ModuloCrudo[]; borrado?: boolean; despues?: Par[] }
+interface Crudo { vivo_sigue?: boolean; corte?: string; app?: string; vivo?: CrudoVivo; v?: number; elm?: string; bateria?: string; protocolo?: string; obd?: Par[]; sin_respuesta?: boolean; modulos?: ModuloCrudo[]; borrado?: boolean; despues?: Par[] }
 
 export const PROTOCOLOS: Record<string, string> = {
   "1": "SAE J1850 PWM",
@@ -605,6 +607,7 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
     sinRespuesta: crudo.sin_respuesta === true,
     app: texto(crudo.app, 12),
     corte: (["datos", "congelado", "modulos", "pruebas"] as const).find((x) => x === crudo.corte) ?? "",
+    ...(crudo.vivo_sigue === true && { vivoSigue: true }),
   };
 }
 

@@ -7,7 +7,7 @@
  */
 import { numeroProtocolo, PRIORIDAD_VIVO, tramas } from "@/lib/obd";
 
-export const VERSION_WEB = "web-1.3.5";
+export const VERSION_WEB = "web-1.3.6";
 
 /** Un canal de texto con el ELM327 (puerto serie o BLE). */
 export interface Canal {
@@ -180,6 +180,8 @@ export async function abrirBle(senal: AbortSignal): Promise<Elm> {
 
 /* ---------- La lectura: los mismos pasos que la app de Android ---------- */
 
+/** Datos clave que se piden aunque el auto no los anote como disponibles (MAP, MAF, presión de combustible…). */
+export const PREGUNTAR_IGUAL = ["010B", "0110", "010A", "0122", "0123", "0133", "0142", "0146", "015C", "015E"];
 const DATOS = ["0104", "0105", "0106", "0107", "0108", "0109", "010B", "010C", "010D", "010E", "010F", "0110", "0111", "0114", "0115", "011F", "0121", "012F", "0133", "0142", "0146", "015C"];
 const CONGELADO = ["020400", "020500", "020600", "020700", "020B00", "020C00", "020D00", "021100"];
 const hex2 = (n: number) => n.toString(16).toUpperCase().padStart(2, "0");
@@ -290,6 +292,21 @@ export async function escanear(elm: Elm, avisar: Avisar, senal: AbortSignal, alE
     }
   });
   if (!ok) return r;
+  // Algunos computadores no anotan en su lista datos que sí tienen: se les pregunta igual (solo lectura).
+  if (sop.length) {
+    await seguro("datos", async () => {
+      for (const extra of PREGUNTAR_IGUAL) {
+        if (sop.includes(extra) || senal.aborted) continue;
+        avisar(`Preguntando datos que el auto no anotó en su lista (${extra.slice(2)})…`, 32);
+        const rr = await elm.cmd(extra, 1500);
+        if (datosPid(rr, parseInt(extra.slice(2), 16), r.protocolo)) {
+          obd.push({ c: extra, r: rr });
+          sop.push(extra);
+        }
+      }
+    });
+    delete r.corte;
+  }
   alEvento({ tipo: "paso", paso: "congelado" });
   if (!(await seguro("congelado", () => congelado(elm, sop, obd, avisar)))) return r;
   const p = r.protocolo.toUpperCase().trim().replace(/^A(?=.$)/, "");
@@ -418,10 +435,17 @@ export function pidsVivo(sop: string[]): number[] {
  * Lee los datos en vivo una y otra vez hasta que se pida parar. Muestra cada vuelta y graba hasta 300
  * (si se llena, deja una de cada dos y graba más espaciado). Devuelve la grabación con el formato de la app.
  */
-export async function grabarVivo(elm: Elm, pids: number[], protocolo: string, alLeer: (vuelta: Map<number, string>) => void, parar: AbortSignal) {
+export type GrabacionVivo = { pids: string[]; t: number[]; m: Record<string, string[]> };
+
+export async function grabarVivo(
+  elm: Elm, pids: number[], protocolo: string, alLeer: (vuelta: Map<number, string>) => void, parar: AbortSignal,
+  /** Recibe una función que da lo grabado hasta ese momento (para enviar sin detener los datos en vivo). */
+  alEmpezar?: (foto: () => GrabacionVivo) => void,
+): Promise<GrabacionVivo> {
   await elm.cmd("ATSH7DF", 1000).catch(() => "");
   let t: number[] = [];
   const series = new Map<number, string[]>(pids.map((p) => [p, []]));
+  alEmpezar?.(() => ({ pids: pids.map(hex2), t: [...t], m: Object.fromEntries(pids.map((p) => [hex2(p), [...series.get(p)!]])) }));
   const inicio = Date.now();
   let paso = 1;
   for (let ciclo = 0; !parar.aborted; ciclo++) {

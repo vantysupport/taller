@@ -68,7 +68,7 @@ describe("leer con el ELM327 desde el navegador", () => {
     expect(r._soportados).toContain("010C");
     expect(elm.enviados).toContain("020500"); // cuadro congelado completo
     const l = leerResultadoElm(empaquetar(r))!;
-    expect(l.app).toBe("web-1.3.5");
+    expect(l.app).toBe("web-1.3.6");
     expect(l.lectura.codigos.map((c) => c.codigo)).toContain("P0133");
     expect(l.lectura.vehiculo.vin).toBe("KMFWBX7HAEU123456");
     expect(l.lectura.parametros.find((p) => p.nombre === "RPM del motor")?.valor).toBe("750");
@@ -100,7 +100,7 @@ describe("leer con el ELM327 desde el navegador", () => {
     const g = await grabarVivo(elm, pidsVivo(["010C", "0105"]), "A6", () => { if (++vueltas >= 3) parar.abort(); }, parar.signal);
     expect(g.pids).toEqual(["0C", "05"]);
     expect(g.m["0C"][0]).toBe("0BB8");
-    const l = leerResultadoElm(empaquetar({ v: 1, app: "web-1.3.5", elm: "", bateria: "", protocolo: "6", obd: [{ c: "0100", r: AUTO["0100"] }], _soportados: [], vivo: g }))!;
+    const l = leerResultadoElm(empaquetar({ v: 1, app: "web-1.3.6", elm: "", bateria: "", protocolo: "6", obd: [{ c: "0100", r: AUTO["0100"] }], _soportados: [], vivo: g }))!;
     expect(l.vivo?.[0].v[0]).toBe(750);
     expect(datosPid("7E9 04 41 0C 00 00\n7E8 04 41 0C 0B B8", 0x0c)).toBe("0BB8");
   });
@@ -133,5 +133,28 @@ describe("escaneo en vivo", () => {
     expect(pasos).toEqual(["conectar", "protocolo", "datos", "congelado", "modulos", "pruebas"]);
     expect(vista.protocolo).toBe("6");
     expect(vista.modulos.map((m) => m.id)).toEqual(["7E0", "7D1"]);
+  });
+});
+
+describe("datos que el auto no anota", () => {
+  it("pide igual el MAP y el MAF, y si contestan entran a los datos en vivo", async () => {
+    const elm: Elm = {
+      canal: { nombre: "prueba", escribir: async () => undefined, cerrar: async () => undefined },
+      cmd: async (c) => {
+        if (c === "ATZ") return "ELM327 v1.5";
+        if (c === "ATDPN") return "A6";
+        if (c.startsWith("AT")) return "OK";
+        // La lista solo dice 0C y 0D, pero el MAF contesta.
+        if (c === "0100") return "7E8 06 41 00 00 18 00 00";
+        if (c === "010C") return "7E8 04 41 0C 0C 80";
+        if (c === "0110") return "7E8 04 41 10 01 90";
+        return "NO DATA";
+      },
+    };
+    const r = await escanear(elm, () => undefined, new AbortController().signal);
+    expect(r._soportados).toContain("0110");
+    expect(r._soportados).not.toContain("010B");
+    const l = leerResultadoElm(empaquetar(r))!;
+    expect(l.lectura.parametros.find((p) => /MAF/.test(p.nombre))?.valor).toBe("4");
   });
 });

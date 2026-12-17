@@ -384,6 +384,11 @@ const RPM = /\b(?:rpm|revoluciones|regimen|velocidad del motor|engine speed)\b/;
 const AJUSTE_CORTO = /(?:ajuste|correccion|trim|compensacion)\b.*\b(?:corto|short)|\bstft\b|short term fuel/;
 const MAP = /\bmap\b|presion absoluta|manifold absolute|presion del (?:colector|multiple)|presion de admision/;
 const SONDA = /\b(?:o2|oxigeno|oxygen|lambda|ho2s|sonda)\b/;
+const MAF = /\bmaf\b|flujo de aire|mass air ?flow|caudal de aire/;
+const CARGA = /carga (?:calculada|del motor)|engine load|calculated load/;
+const MARIPOSA = /posicion de la mariposa|throttle position|\btps\b/;
+const AIRE_ADMISION = /aire de admision|intake air temp|\biat\b/;
+const AVANCE = /avance del encendido|timing advance|ignition timing/;
 const SONDA_DESPUES = /\bs2\b|sensor 2|b\d\s*s2|\bdownstream\b|despues/;
 const SONDA_ANTES = /\bs1\b|sensor 1|b\d\s*s1|\bupstream\b|antes/;
 
@@ -396,6 +401,7 @@ const enRango = (n: number, min: number, max: number): EstadoDato => (n >= min &
 export function compararParametros(parametros: ParametroLeido[], combustible = ""): Comparacion[] {
   const diesel = /diesel|petroleo/.test(normalizar(combustible));
   const rpmLeidas = parametros.map((p) => (RPM.test(normalizar(p.nombre)) ? numeroDe(p.valor) : null)).find((n) => n !== null) ?? null;
+  const ralenti = rpmLeidas !== null && rpmLeidas > 400 && rpmLeidas <= 1100;
   const filas: Comparacion[] = [];
   for (const p of parametros) {
     const nombre = normalizar(p.nombre);
@@ -419,6 +425,16 @@ export function compararParametros(parametros: ParametroLeido[], combustible = "
       else if (SONDA_ANTES.test(nombre)) fila("Debe oscilar entre 0,1 y 0,9 V: mirarla en vivo", n < 0 || n > 1.1 ? "revisar" : "dato");
     } else if (!diesel && MAP.test(nombre) && unidad.includes("kpa") && rpmLeidas !== null && rpmLeidas > 0 && rpmLeidas <= 1000) {
       fila("25 a 45 kPa en ralentí", enRango(n, 25, 45));
+    } else if (MAF.test(nombre) && /g\/s/.test(unidad) && ralenti) {
+      fila("2 a 7 g/s en ralentí (cerca de 1 g/s por litro de motor)", enRango(n, 1.5, 9));
+    } else if (CARGA.test(nombre) && unidad.includes("%") && ralenti) {
+      fila("15 a 40 % en ralentí", enRango(n, 10, 45));
+    } else if (!diesel && MARIPOSA.test(nombre) && unidad.includes("%") && ralenti) {
+      fila("Cerrada en ralentí: bajo 25 %", enRango(n, 0, 25));
+    } else if (AIRE_ADMISION.test(nombre) && /°?\s*c\b|℃/.test(unidad)) {
+      fila("Parecida a la del ambiente (hasta unos 20 °C más con el motor caliente)", n < -30 || n > 70 ? "revisar" : "dato");
+    } else if (!diesel && AVANCE.test(nombre) && ralenti) {
+      fila("Unos 5 a 20° en ralentí", n < -5 || n > 30 ? "revisar" : "dato");
     }
   }
   return filas;

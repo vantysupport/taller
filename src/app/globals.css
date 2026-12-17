@@ -1395,3 +1395,14 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .escaneo-pasos li.hecho { color: #0b6b36; }
 .escaneo-pasos li.ahora { color: #0b2a5b; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .topo-bus.activo span, .topo-nodo, .topo-nodo.fantasma { animation: none; } }
+
+/* Datos en vivo revisados */
+.vivo-fila.bien { border-left: 5px solid #1b8a3e; }
+.vivo-fila.revisar { border-left: 5px solid #d64545; background: #fff1f1; }
+.vivo-fila.revisar strong { color: #b42318; }
+.vivo-fila.dato { border-left: 5px solid #8fa3c8; }
+.vivo-fila span, .vivo-fila strong { display: grid; gap: 0.1rem; }
+.vivo-fila strong { text-align: right; }
+.vivo-normal { font-size: 0.8rem; font-weight: 400; color: #5b6780; }
+.en-vivo { margin-left: 0.5rem; font-size: 0.85rem; color: #d64545; animation: topo-latido 1.2s ease-in-out infinite; }
+.vivo-continuo { border: 2px solid #1b4fd8; }
