@@ -1253,3 +1253,35 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .paso-donde { margin: 0.2rem 0 0 2.6rem; display: inline-flex; align-items: center; gap: 0.35rem; }
 .pasos .diagrama-pieza { margin: 0.4rem 0 0.6rem 2.6rem; max-width: 30rem; }
 .guia-buscar { margin-top: 0.8rem; }
+
+/* El auto en 3D */
+.auto3d { display: grid; gap: 0.6rem; margin: 0.4rem 0 1rem; }
+.auto3d-modelo { margin: 0; }
+.auto3d-vistas { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.auto3d-lienzo { position: relative; width: 100%; overflow: hidden; border: 1px solid #c9d0dc; border-radius: 14px; background: radial-gradient(ellipse at 50% 35%, #ffffff 0%, #eef2f7 70%, #e2e7ef 100%); touch-action: none; min-height: 300px; }
+.auto3d-lienzo canvas { display: block; width: 100%; cursor: grab; }
+.auto3d-lienzo canvas:active { cursor: grabbing; }
+.auto3d-etiquetas { position: absolute; inset: 0; pointer-events: none; }
+.auto3d-etiqueta { position: absolute; left: 0; top: 0; translate: -50% calc(-100% - 14px); pointer-events: auto; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.45rem 0.15rem 0.15rem; border-radius: 999px; border: 2px solid #d62828; background: #fff; color: #1f2430; font-weight: 700; font-size: 0.95rem; white-space: nowrap; box-shadow: 0 2px 6px rgba(20, 30, 50, 0.25); cursor: pointer; }
+.auto3d-etiqueta span { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #d62828; color: #fff; }
+.auto3d-etiqueta:not(.elegida) { padding-right: 0.15rem; }
+.auto3d-etiqueta.causa { border-color: #f08a00; }
+.auto3d-etiqueta.causa span { background: #f08a00; }
+.auto3d-etiqueta.elegida { z-index: 2; outline: 3px solid rgba(29, 79, 184, 0.35); }
+.auto3d-ayuda { display: flex; gap: 0.35rem; align-items: center; margin: 0; }
+.auto3d-sin { margin: 0; padding: 0.6rem 0.8rem; border-radius: 10px; background: #eaf7ef; color: #1e6b3c; }
+.auto3d-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.auto3d-lista > li { border: 1px solid var(--linea); border-left: 5px solid #d62828; border-radius: 12px; background: #fff; }
+.auto3d-lista > li.causa { border-left-color: #f08a00; }
+.auto3d-lista > li.elegida { box-shadow: 0 0 0 2px rgba(29, 79, 184, 0.3); }
+.auto3d-lista button { all: unset; box-sizing: border-box; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem; cursor: pointer; font-size: 1.02rem; }
+.auto3d-lista button:focus-visible { outline: 3px solid var(--azul, #1d4fb8); border-radius: 10px; }
+.auto3d-n { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: #d62828; color: #fff; font-weight: 700; flex: none; }
+.auto3d-lista li.causa .auto3d-n { background: #f08a00; }
+.auto3d-chips { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; margin-left: auto; }
+.auto3d-chips code, .auto3d-detalle code { background: #fde8e8; color: #8a1c1c; padding: 0.05rem 0.4rem; border-radius: 6px; font-weight: 700; }
+.auto3d-detalle { padding: 0 0.8rem 0.7rem 3rem; display: grid; gap: 0.35rem; }
+.auto3d-detalle p { margin: 0; }
+.auto3d-detalle .insignia { margin-left: 0.35rem; }
+.auto3d-causa { border-top: 1px dashed var(--linea); padding-top: 0.35rem; }
+.auto3d-vistas .boton { min-height: 2.6rem; padding: 0.35rem 0.8rem; font-size: 0.95rem; }

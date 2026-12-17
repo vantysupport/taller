@@ -1,6 +1,7 @@
 "use client";
 
 import { Bluetooth, CircuitBoard, FileDown, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, Wrench, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -13,6 +14,10 @@ import { ProbarThinkDiag } from "@/componentes/ProbarThinkDiag";
 import { LeerConElm, RedVehiculo } from "@/componentes/RedVehiculo";
 import { FuncionesEspeciales } from "@/componentes/FuncionesEspeciales";
 import { leerResultadoElm, resultadoEnDireccion } from "@/lib/obd";
+import { colorDe, marcasDe, medidasDe } from "@/lib/auto3d";
+
+// El 3D se baja solo cuando hay algo que mostrar (la librería pesa).
+const Auto3D = dynamic(() => import("@/componentes/Auto3D"), { ssr: false, loading: () => <p className="suave">Cargando el auto en 3D…</p> });
 import { BotonesFoto } from "@/componentes/TomarFoto";
 import { UbicacionPieza, type ParaVehiculo } from "@/componentes/UbicacionPieza";
 import { useDondeEstoy } from "@/lib/android";
@@ -348,6 +353,11 @@ function Contenido() {
   useEffect(() => () => control.current?.abort(), []);
 
   const datos = datosDe(vehiculo, lectura);
+  const medidas = useMemo(
+    () => medidasDe({ marca: datos.marca, modelo: datos.modelo, anio: datos.anio, tipo: vehiculo?.tipo, version: vehiculo?.version }),
+    [datos.marca, datos.modelo, datos.anio, vehiculo?.tipo, vehiculo?.version],
+  );
+  const marcas = useMemo(() => (lectura ? marcasDe(lectura.codigos, analisis?.causas ?? [], lectura.red) : []), [lectura, analisis]);
   const vinDistinto = !!(vehiculo?.vin && lectura?.vehiculo.vin && vehiculo.vin.toUpperCase() !== lectura.vehiculo.vin);
   const codigos = useMemo(() => codigosDe(lectura), [lectura]);
   const { marca, modelo, anio } = datos;
@@ -762,6 +772,12 @@ function Contenido() {
         <section className="panel">
           <h2>3. Lo que se leyó</h2>
           {lectura.red && <RedVehiculo red={lectura.red} codigos={lectura.codigos} />}
+          {(lectura.codigos.length > 0 || marcas.length > 0) && (
+            <section className="solo-pantalla">
+              <h3>El auto en 3D: dónde está cada falla</h3>
+              <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} />
+            </section>
+          )}
           {!vehiculo && (datos.marca || datos.modelo) && <p className="suave">Vehículo según el informe: {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}{datos.km && ` · ${datos.km} km`}</p>}
           <Lectura lectura={lectura} combustible={vehiculo?.combustible ?? ""} alQuitar={analisis ? undefined : quitar} />
           {hayAlgo && (
