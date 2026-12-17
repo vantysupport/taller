@@ -59,7 +59,7 @@ describe("leer con el ELM327 desde el navegador", () => {
     const elm = autoSimulado();
     const parar = new AbortController();
     let vueltas = 0;
-    const g = await grabarVivo(elm, pidsVivo(["010C", "0105"]), () => { if (++vueltas >= 3) parar.abort(); }, parar.signal);
+    const g = await grabarVivo(elm, pidsVivo(["010C", "0105"]), "A6", () => { if (++vueltas >= 3) parar.abort(); }, parar.signal);
     expect(g.pids).toEqual(["0C", "05"]);
     expect(g.m["0C"][0]).toBe("0BB8");
     const l = leerResultadoElm(empaquetar({ v: 1, app: "web-1.3.0", elm: "", bateria: "", protocolo: "6", obd: [{ c: "0100", r: AUTO["0100"] }], _soportados: [], vivo: g }))!;

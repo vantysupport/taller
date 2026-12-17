@@ -75,7 +75,7 @@ export function LeerElmPc({ alLeer }: { alLeer: (datos: string) => void }) {
     const p = new AbortController();
     parar.current = p;
     setEtapa({ tipo: "vivo", r, valores: new Map() });
-    grabacion.current = grabarVivo(e, pids, (vuelta) => setEtapa({ tipo: "vivo", r, valores: new Map(vuelta) }), p.signal).catch(() => undefined);
+    grabacion.current = grabarVivo(e, pids, r.protocolo, (vuelta) => setEtapa({ tipo: "vivo", r, valores: new Map(vuelta) }), p.signal).catch(() => undefined);
   };
 
   const terminarVivo = async (r: ResultadoWeb) => {
@@ -112,15 +112,12 @@ export function LeerElmPc({ alLeer }: { alLeer: (datos: string) => void }) {
       <div className="leer-elm-pc">
         <p className="suave">Los valores se actualizan solos y se van grabando. Acelera, suelta, deja en ralentí… lo que quieras revisar. Cuando termines, toca «Terminar».</p>
         <div className="vivo-tabla">
-          {pids.map((pid) => {
-            const d = datoVivo(pid, etapa.valores.get(pid) ?? "");
-            return d && (
-              <div key={pid} className="vivo-fila">
-                <span>{d.nombre}</span>
-                <strong>{etapa.valores.has(pid) ? `${d.valor} ${d.valor === "sin dato" ? "" : d.unidad}` : "…"}</strong>
-              </div>
-            );
-          })}
+          {pids.flatMap((pid) => datoVivo(pid, etapa.valores.get(pid) ?? "").map((d, k) => (
+            <div key={`${pid}-${k}`} className="vivo-fila">
+              <span>{d.nombre}</span>
+              <strong>{etapa.valores.has(pid) ? `${d.valor} ${d.valor === "sin dato" ? "" : d.unidad}` : "…"}</strong>
+            </div>
+          )))}
         </div>
         <button type="button" className="boton" onClick={() => void terminarVivo(etapa.r)}><Send size={20} aria-hidden="true" /> Terminar y ver el resultado</button>
       </div>

@@ -1,16 +1,35 @@
 "use client";
 
-import { Bluetooth, Cable, Eraser, CircleAlert, CircleCheck, CircleHelp } from "lucide-react";
+import { Bluetooth, Cable, Eraser, CircleAlert, CircleCheck, CircleDashed, CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { LeerElmPc } from "@/componentes/LeerElmPc";
 import { useDondeEstoy } from "@/lib/android";
 import { NOMBRE_ESTADO_CODIGO, type CodigoLeido } from "@/lib/escaner";
 import { esCan, type RedLeida } from "@/lib/obd";
 
-/** El árbol de la red: del conector OBD2 a cada módulo que contestó, con sus fallas. */
+/** Los sistemas que casi todo vehículo tiene: si no aparecen en la lectura, igual se dibujan en el árbol (en gris). */
+const SISTEMAS: { nombre: string; re: RegExp }[] = [
+  { nombre: "Motor", re: /motor|pcm|ecm/i },
+  { nombre: "Transmisión (si es automática)", re: /transmisi|tcm/i },
+  { nombre: "Frenos ABS / ESC", re: /abs|freno|esc\b|vsc/i },
+  { nombre: "Airbag", re: /airbag|srs|rcm/i },
+  { nombre: "Carrocería (BCM)", re: /carrocer|bcm|central|gateway/i },
+  { nombre: "Tablero", re: /tablero|ipc|cluster/i },
+  { nombre: "Dirección asistida", re: /direcci|eps|mdps|pscm/i },
+  { nombre: "Inmovilizador / llave", re: /inmovil|llave|smart/i },
+  { nombre: "Aire acondicionado", re: /aire|hvac|clima/i },
+];
+
+/** El árbol de la red: del conector OBD2 a cada módulo que contestó, con sus fallas, y los sistemas que no se pudieron leer. */
 export function RedVehiculo({ red, codigos }: { red: RedLeida; codigos: CodigoLeido[] }) {
   const conFallas = red.modulos.filter((m) => m.fallas > 0).length;
   const can = esCan(red.protocolo);
+  const faltan = SISTEMAS.filter((s) => !red.modulos.some((m) => s.re.test(m.nombre)));
+  const porQue = red.buscoModulos
+    ? "No contestó: puede ir en otra red o no tenerlo este vehículo"
+    : red.busquedaCortada
+      ? "No se alcanzó a revisar (el ELM327 se desconectó)"
+      : "No se lee con el ELM327 en esta red: revísalo con el escáner";
   return (
     <div className="red-vehiculo">
       <h3><Cable size={22} aria-hidden="true" /> Red del vehículo</h3>
@@ -53,9 +72,19 @@ export function RedVehiculo({ red, codigos }: { red: RedLeida; codigos: CodigoLe
                 </li>
               );
             })}
+            {faltan.map((s) => (
+              <li key={s.nombre} className="red-modulo sin-revisar">
+                <span className="red-nodo">
+                  <CircleDashed size={24} aria-hidden="true" />
+                  <span className="red-texto"><strong>{s.nombre}</strong><span className="suave">{porQue}</span></span>
+                  <span className="red-estado">Sin leer</span>
+                </span>
+              </li>
+            ))}
           </ul>
         </li>
       </ul>
+      {red.busquedaCortada && <p className="paso-aviso">La búsqueda de módulos se cortó porque el ELM327 se desconectó. Lo que alcanzó a encontrar está arriba; vuelve a leer para completarla.</p>}
       {red.buscoModulos
         ? <p className="nota">Se revisaron todas las direcciones de la red CAN. Los módulos que van en otra red (a veces puertas, radio o la carrocería) no se ven desde el conector con un ELM327: si falta alguno, revísalo con el escáner.</p>
         : <p className="nota">Este auto usa {red.nombreRed}: con el ELM327 se leen el motor y la transmisión por OBD2. ABS, airbag y carrocería se revisan con el escáner.</p>}

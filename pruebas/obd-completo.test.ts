@@ -52,3 +52,31 @@ describe("todo lo que entrega el ELM327", () => {
     expect(infoDeVpic({ Make: "TOYOTA", Model: "Hilux", BodyClass: "Pickup" }).tipo).toBe("pickup");
   });
 });
+
+describe("diésel, DPF y la red", () => {
+  const leer = (x: unknown) => leerResultadoElm(b64(x))!;
+  it("DPF, regeneración y temperatura de escape (mensajes de varias líneas)", () => {
+    const l = leer({ v: 1, app: "1.3.2", protocolo: "6", obd: [
+      { c: "0100", r: "7E8 06 41 00 98 18 80 13" },
+      { c: "017A", r: "7E8 10 09 41 7A 07 00 C8 27\n7E8 21 10 26 48 00 00 00" },
+      { c: "018B", r: "7E8 10 09 41 8B 73 03 CC 00\n7E8 21 64 00 FA 00 00 00" },
+      { c: "017C", r: "7E8 10 0B 41 7C 01 0E 10 00\n7E8 21 00 00 00 00 00 00" },
+      { c: "0193", r: "7E8 05 41 93 01 02 03" },
+    ] });
+    const v = (n: string) => l.lectura.parametros.find((p) => p.nombre === n)?.valor;
+    expect(v("DPF: presión diferencial (banco 1)")).toBe("2");
+    expect(v("DPF: regenerando ahora")).toBe("Sí");
+    expect(v("DPF: carga para regenerar (100 % = regenera)")).toBe("80");
+    expect(v("DPF: distancia promedio entre regeneraciones")).toBe("250");
+    expect(v("DPF: temperatura de entrada (banco 1)")).toBe("320");
+    expect(v("Dato OBD2 93 (sin traducir)")).toBe("01 02 03");
+  });
+  it("descarta el módulo que contestó con la dirección de otro y deja siempre el motor", () => {
+    const l = leer({ v: 1, app: "1.3.2", protocolo: "6", obd: [{ c: "0100", r: "7E8 06 41 00 98 18 80 13" }, { c: "03", r: "7E8 04 43 01 01 01" }], modulos: [
+      { id: "700", presente: "7E8 02 7E 00", dtc: "7E8 03 59 02 FF" },
+      { id: "7D1", presente: "7D9 02 7E 00", dtc: "7D9 03 59 02 FF" },
+    ] });
+    expect(l.red.modulos.map((m) => m.direccion)).toEqual(["7E0", "7D1"]);
+    expect(l.red.modulos[0].fallas).toBe(1);
+  });
+});

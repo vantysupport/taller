@@ -1342,3 +1342,4 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .vivo-tabla { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.4rem; }
 .vivo-fila { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.5rem 0.7rem; border: 1px solid #d5dbe5; border-radius: 8px; background: #f7f9fc; }
 .vivo-fila strong { font-size: 1.15rem; white-space: nowrap; }
+.red-modulo.sin-revisar .red-nodo { opacity: 0.62; border-style: dashed; }

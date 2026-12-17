@@ -5,7 +5,7 @@
  * - ELM327 USB: también es un puerto COM.
  * Solo se mandan comandos de lectura (los mismos que la app de Android 1.3). Borrar códigos se hace desde la app.
  */
-import { PRIORIDAD_VIVO } from "@/lib/obd";
+import { numeroProtocolo, PRIORIDAD_VIVO, tramas } from "@/lib/obd";
 
 export const VERSION_WEB = "web-1.3.0";
 
@@ -313,15 +313,14 @@ async function pruebas(elm: Elm, obd: Par[], avisar: Avisar, senal: AbortSignal)
 async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar: Avisar, senal: AbortSignal) {
   await elm.cmd("ATCAF1", 1000);
   await elm.cmd("ATST19", 1000);
-  const dirs: number[] = [];
-  for (let id = 0x700; id <= 0x7f7; id++) if ((id & 0xf) < 8 && id !== 0x7df) dirs.push(id);
+  const dirs = direccionesModulos();
   for (let i = 0; i < dirs.length && !senal.aborted; i++) {
     const h = dirs[i].toString(16).toUpperCase();
     avisar(`Buscando módulos del auto… (${i + 1} de ${dirs.length}, encontrados ${modulos.length})`, 45 + Math.round((i * 43) / dirs.length));
     await elm.cmd(`ATSH${h}`, 1000);
     await elm.cmd(`ATCRA${(dirs[i] + 8).toString(16).toUpperCase()}`, 1000);
     const presente = await elm.cmd("3E00", 600);
-    if (!respondio(presente)) continue;
+    if (!contestoElMismo(presente, dirs[i])) continue;
     const m: Record<string, string> = { id: h, presente, nombre: await elm.cmd("22F197", 2000), pieza: await elm.cmd("22F187", 2000) };
     m.dtc = await elm.cmd("1902FF", 4000);
     if (m.dtc.replace(/\s/g, "").includes("7F19")) m.dtc_kwp = await elm.cmd("1800FF00", 4000);
@@ -331,8 +330,30 @@ async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar
   await elm.cmd("ATSH7DF", 1000);
 }
 
-/** Los bytes que siguen a «41 pid» (del motor, 7E8, si contestan varios), en hex sin espacios. */
-export function datosPid(respuesta: string, pid: number): string {
+/** Las direcciones CAN de diagnóstico, primero las de los sistemas más comunes (motor, ABS, airbag, carrocería, tablero). */
+export function direccionesModulos(): number[] {
+  const grupos = [0x7e0, 0x7d0, 0x7c0, 0x7b0, 0x7a0, 0x770, 0x760, 0x750, 0x740, 0x730, 0x720, 0x710, 0x700, 0x790, 0x780];
+  return grupos.flatMap((g) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => g + i));
+}
+
+/** El módulo contestó con su propia dirección de respuesta (la suya + 8), no otro computador. */
+export function contestoElMismo(respuesta: string, id: number): boolean {
+  if (!respondio(respuesta)) return false;
+  const esperado = (id + 8).toString(16).toUpperCase();
+  return tramas(respuesta, "6").some((t) => t.ecu === esperado && (t.datos[0] === 0x7e || (t.datos[0] === 0x7f && t.datos[1] === 0x3e)));
+}
+
+/**
+ * Los bytes que siguen a «41 pid» (del motor, 7E8, si contestan varios), en hex sin espacios.
+ * En CAN arma los mensajes de varias líneas (los datos del DPF, turbo o escape vienen así).
+ */
+export function datosPid(respuesta: string, pid: number, protocolo = ""): string {
+  const proto = numeroProtocolo(protocolo);
+  if (["6", "7", "8", "9"].includes(proto)) {
+    const buenas = tramas(respuesta, proto).filter((t) => t.datos[0] === 0x41 && t.datos[1] === pid);
+    const t = buenas.find((x) => x.ecu === "7E8" || x.ecu.endsWith("10")) ?? buenas[0];
+    if (t) return t.datos.slice(2, 14).map(hex2).join("");
+  }
   const p = hex2(pid);
   let mejor = "";
   for (const linea of respuesta.toUpperCase().split(/[\r\n>]+/)) {
@@ -347,17 +368,17 @@ export function datosPid(respuesta: string, pid: number): string {
   return mejor;
 }
 
-/** Hasta 16 datos en vivo, en el orden que más sirve, de los que tiene el auto. */
+/** Hasta 20 datos en vivo, en el orden que más sirve, de los que tiene el auto. */
 export function pidsVivo(sop: string[]): number[] {
   const tiene = new Set(sop.length ? sop : DATOS);
-  return PRIORIDAD_VIVO.filter((p) => tiene.has(`01${hex2(p)}`)).slice(0, 16);
+  return PRIORIDAD_VIVO.filter((p) => tiene.has(`01${hex2(p)}`)).slice(0, 20);
 }
 
 /**
  * Lee los datos en vivo una y otra vez hasta que se pida parar. Muestra cada vuelta y graba hasta 300
  * (si se llena, deja una de cada dos y graba más espaciado). Devuelve la grabación con el formato de la app.
  */
-export async function grabarVivo(elm: Elm, pids: number[], alLeer: (vuelta: Map<number, string>) => void, parar: AbortSignal) {
+export async function grabarVivo(elm: Elm, pids: number[], protocolo: string, alLeer: (vuelta: Map<number, string>) => void, parar: AbortSignal) {
   await elm.cmd("ATSH7DF", 1000).catch(() => "");
   let t: number[] = [];
   const series = new Map<number, string[]>(pids.map((p) => [p, []]));
@@ -367,7 +388,7 @@ export async function grabarVivo(elm: Elm, pids: number[], alLeer: (vuelta: Map<
     const vuelta = new Map<number, string>();
     for (const p of pids) {
       if (parar.aborted) break;
-      vuelta.set(p, datosPid(await elm.cmd(`01${hex2(p)}`, 1000), p));
+      vuelta.set(p, datosPid(await elm.cmd(`01${hex2(p)}`, 1000), p, protocolo));
     }
     alLeer(vuelta);
     if (ciclo % paso === 0 && vuelta.size === pids.length) {

@@ -77,7 +77,9 @@ describe("resultado completo de la app", () => {
   });
   it("la red con sus módulos", () => {
     expect(r.red.nombreRed).toBe("CAN 11 bits, 500 kbps");
+    // La transmisión contestó por OBD2 aunque la búsqueda de módulos no la encontró: igual va en el árbol.
     expect(r.red.modulos.map((m) => [m.direccion, m.nombre, m.probable, m.fallas, m.sinLectura])).toEqual([
+      ["7E1", "Transmisión (OBD2)", false, 0, false],
       ["7E0", "ENGINE", false, 1, false],
       ["760", "Frenos ABS", true, 2, false],
       ["737", "Airbag (RCM)", true, 0, true],
@@ -85,7 +87,7 @@ describe("resultado completo de la app", () => {
   });
   it("sin búsqueda de módulos, muestra los que contestaron por OBD2", () => {
     const solo = leerResultadoElm(b64({ ...crudo, modulos: undefined }))!;
-    expect(solo.red.modulos.map((m) => [m.direccion, m.nombre, m.fallas])).toEqual([["7E8", "Motor (OBD2)", 1], ["7E9", "Transmisión (OBD2)", 0]]);
+    expect(solo.red.modulos.map((m) => [m.direccion, m.nombre, m.fallas])).toEqual([["7E0", "Motor (OBD2)", 1], ["7E1", "Transmisión (OBD2)", 0]]);
   });
   it("dirección y datos dañados", () => {
     expect(resultadoEnDireccion("#obd=" + b64({ v: 1 }))).not.toBeNull();

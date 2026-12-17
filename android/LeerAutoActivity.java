@@ -50,7 +50,7 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.1";
+    private static final String VERSION = "1.3.2";
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
@@ -77,6 +77,10 @@ public class LeerAutoActivity extends Activity {
     private volatile boolean enVivo;
     /** Los PID que contestó el auto en el modo 01 (se usan también para el cuadro congelado y en vivo). */
     private List<String> soportados = new ArrayList<>();
+    /** El ELM327 elegido y el protocolo del auto, para volver a conectar si se desconecta a mitad. */
+    private BluetoothDevice equipoActual;
+    private String protoActual = "";
+    private int reconexiones;
     private InputStream entrada;
     private OutputStream salida;
 
@@ -262,6 +266,9 @@ public class LeerAutoActivity extends Activity {
         new Thread(() -> {
             try {
                 decir("Conectando con el ELM327…", 2);
+                equipoActual = equipo;
+                reconexiones = 0;
+                protoActual = "";
                 conectar(equipo);
                 JSONObject r = escanear();
                 if (cancelado) return;
@@ -308,7 +315,7 @@ public class LeerAutoActivity extends Activity {
 
     /** Los datos en vivo que más sirven, en este orden; se muestran los que el auto tiene (hasta 16). */
     private static final int[] PRIORIDAD_VIVO = {
-        0x0C, 0x0D, 0x05, 0x04, 0x0B, 0x10, 0x11, 0x0E, 0x06, 0x07, 0x08, 0x09, 0x0F, 0x14, 0x15, 0x18, 0x19, 0x42, 0x5C,
+        0x0C, 0x0D, 0x05, 0x04, 0x8B, 0x7A, 0x7C, 0x70, 0x6D, 0x78, 0x73, 0x87, 0x66, 0x69, 0x85, 0x0B, 0x10, 0x11, 0x0E, 0x06, 0x07, 0x08, 0x09, 0x0F, 0x14, 0x15, 0x18, 0x19, 0x42, 0x5C,
         0x23, 0x59, 0x22, 0x0A, 0x2C, 0x44, 0x24, 0x3C, 0x2F, 0x49, 0x5E, 0x62, 0x46, 0x43, 0x45, 0x4C, 0x5A, 0x33,
     };
 
@@ -318,7 +325,7 @@ public class LeerAutoActivity extends Activity {
             String c = String.format(Locale.ROOT, "01%02X", p);
             boolean tiene = soportados.isEmpty() ? java.util.Arrays.asList(DATOS).contains(c) : soportados.contains(c);
             if (tiene && nombreVivo(p) != null) lista.add(p);
-            if (lista.size() >= 16) break;
+            if (lista.size() >= 20) break;
         }
         return lista;
     }
@@ -418,13 +425,49 @@ public class LeerAutoActivity extends Activity {
     /** Los bytes que siguen a «41 pid» en la respuesta (del motor si contestan varios), en hexadecimal y sin espacios. */
     private static String datosPid(String respuesta, int pid) {
         String p = String.format(Locale.ROOT, "%02X", pid);
+        // CAN 11 bits: se juntan las líneas de cada computador (los datos del DPF, turbo o escape vienen en varias líneas).
+        Map<String, List<String>> porEcu = new LinkedHashMap<>();
+        Map<String, Integer> largo = new LinkedHashMap<>();
+        for (String linea : respuesta.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
+            String[] t = linea.trim().split("\\s+");
+            if (t.length < 3 || !t[0].matches("7E[89A-F]")) continue;
+            try {
+                int pci = Integer.parseInt(t[1], 16);
+                List<String> d = porEcu.get(t[0]);
+                if (d == null) { d = new ArrayList<>(); porEcu.put(t[0], d); }
+                if ((pci >> 4) == 0) {
+                    d.clear();
+                    for (int k = 2; k < t.length && k < 2 + (pci & 0xF); k++) d.add(t[k]);
+                    largo.put(t[0], pci & 0xF);
+                } else if ((pci >> 4) == 1) {
+                    d.clear();
+                    largo.put(t[0], ((pci & 0xF) << 8) + Integer.parseInt(t[2], 16));
+                    for (int k = 3; k < t.length; k++) d.add(t[k]);
+                } else if ((pci >> 4) == 2) {
+                    for (int k = 2; k < t.length; k++) d.add(t[k]);
+                }
+            } catch (NumberFormatException e) {
+                // Línea cortada: se ignora.
+            }
+        }
+        String deCan = "";
+        for (Map.Entry<String, List<String>> e : porEcu.entrySet()) {
+            List<String> d = e.getValue();
+            Integer n = largo.get(e.getKey());
+            if (n != null && d.size() > n) d = d.subList(0, n);
+            if (d.size() < 3 || !d.get(0).equals("41") || !d.get(1).equals(p)) continue;
+            StringBuilder sb = new StringBuilder();
+            for (int k = 2; k < d.size() && k < 14; k++) sb.append(d.get(k));
+            if (deCan.isEmpty() || e.getKey().equals("7E8")) deCan = sb.toString();
+        }
+        if (!deCan.isEmpty()) return deCan;
         String mejor = "";
         for (String linea : respuesta.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
             String[] t = linea.trim().split("\\s+");
             for (int i = 0; i + 2 < t.length; i++) {
                 if (!t[i].equals("41") || !t[i + 1].equals(p)) continue;
                 StringBuilder sb = new StringBuilder();
-                for (int k = i + 2; k < t.length && k < i + 6; k++) if (t[k].matches("[0-9A-F]{2}")) sb.append(t[k]);
+                for (int k = i + 2; k < t.length && k < i + 14; k++) if (t[k].matches("[0-9A-F]{2}")) sb.append(t[k]);
                 if (mejor.isEmpty() || linea.trim().startsWith("7E8")) mejor = sb.toString();
                 break;
             }
@@ -471,14 +514,25 @@ public class LeerAutoActivity extends Activity {
             case 0x5C: return "Temperatura del aceite";
             case 0x5E: return "Consumo";
             case 0x62: return "Torque real";
+            case 0x8B: return "DPF: carga para regenerar";
+            case 0x7A: return "DPF: presión diferencial";
+            case 0x7C: return "DPF: temperatura de entrada";
+            case 0x70: return "Presión del turbo";
+            case 0x6D: return "Presión del riel real";
+            case 0x78: return "Temperatura de escape";
+            case 0x73: return "Presión de escape";
+            case 0x87: return "Presión del múltiple";
+            case 0x66: return "Flujo de aire (MAF)";
+            case 0x69: return "EGR real";
+            case 0x85: return "Nivel de AdBlue";
             default: return null;
         }
     }
 
     /** El valor con su unidad (fórmulas del estándar OBD2, SAE J1979). */
     private static String valorVivo(int p, String hex) {
-        int[] b = new int[4];
-        for (int i = 0; i < 4 && i * 2 + 2 <= hex.length(); i++) b[i] = Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        int[] b = new int[12];
+        for (int i = 0; i < 12 && i * 2 + 2 <= hex.length(); i++) b[i] = Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
         int a = b[0];
         int ab = b[0] * 256 + b[1];
         switch (p) {
@@ -500,6 +554,19 @@ public class LeerAutoActivity extends Activity {
             case 0x43: return uno(ab * 100.0 / 255) + " %";
             case 0x5E: return String.format(Locale.ROOT, "%.2f L/h", ab / 20.0);
             case 0x62: return (a - 125) + " %";
+            case 0x8B: {
+                String reg = (b[0] & 1) != 0 ? ((b[1] & 1) != 0 ? " · regenerando" : " · sin regenerar") : "";
+                return (b[0] & 0x10) != 0 ? uno(b[2] * 100.0 / 255) + " %" + reg : (reg.isEmpty() ? "sin dato" : reg.substring(3));
+            }
+            case 0x7A: return String.format(Locale.ROOT, "%.2f kPa", ((short) ((b[1] << 8) | b[2])) / 100.0);
+            case 0x7C: case 0x78: return uno((b[1] * 256 + b[2]) / 10.0 - 40) + " °C";
+            case 0x70: return uno(((b[0] & 2) != 0 ? b[3] * 256 + b[4] : b[1] * 256 + b[2]) * 0.03125) + " kPa";
+            case 0x6D: return (((b[0] & 2) != 0 ? b[3] * 256 + b[4] : b[1] * 256 + b[2]) * 10) + " kPa";
+            case 0x73: return String.format(Locale.ROOT, "%.2f kPa", (b[1] * 256 + b[2]) * 0.01);
+            case 0x87: return uno((b[1] * 256 + b[2]) / 32.0) + " kPa";
+            case 0x66: return String.format(Locale.ROOT, "%.2f g/s", (b[1] * 256 + b[2]) / 32.0);
+            case 0x69: return uno(b[2] * 100.0 / 255) + " %";
+            case 0x85: return uno(b[5] * 100.0 / 255) + " %";
             default: return hex;
         }
     }
@@ -562,6 +629,47 @@ public class LeerAutoActivity extends Activity {
         return sb.toString().replace("\r", "\n").trim();
     }
 
+    /**
+     * Algunos ELM327 baratos se reinician con ciertas preguntas (respuestas largas). Si pasa, se vuelve a conectar
+     * y se sigue con lo siguiente: la pregunta que lo hizo caer se salta (devuelve vacío).
+     */
+    private String cmdSeguro(String c, int esperaMs, String que) throws Exception {
+        try {
+            return cmd(c, esperaMs);
+        } catch (Exception e) {
+            if (cancelado || !reconectar(que)) throw e;
+            return "";
+        }
+    }
+
+    private boolean reconectar(String que) {
+        if (cancelado || equipoActual == null || reconexiones >= 4) return false;
+        reconexiones++;
+        decir("El ELM327 se desconectó. Volviendo a conectar para seguir con " + que + "…", -1);
+        cerrar();
+        try {
+            Thread.sleep(1500);
+            conectar(equipoActual);
+            cmd("ATZ", 4000);
+            for (String c : new String[] { "ATE0", "ATL0", "ATS1", "ATH1", "ATAT1" }) cmd(c, 1500);
+            cmd(protoActual.isEmpty() ? "ATSP0" : "ATSP" + protoActual, 1500);
+            return respondio(cmd("0100", 8000));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** El módulo contestó con su propia dirección de respuesta (la suya + 8), no el motor u otro por él. */
+    private static boolean contestoElMismo(String r, int id) {
+        if (!respondio(r)) return false;
+        String esperado = String.format(Locale.ROOT, "%03X", id + 8);
+        for (String linea : r.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
+            String l = " " + linea.trim().replaceAll("\\s+", " ") + " ";
+            if (l.startsWith(" " + esperado + " ") && (l.contains(" 7E ") || l.contains(" 7F 3E "))) return true;
+        }
+        return false;
+    }
+
     private static boolean respondio(String r) {
         String t = r.toUpperCase(Locale.ROOT);
         return !t.isEmpty() && !t.contains("NO DATA") && !t.contains("?") && !t.contains("ERROR") && !t.contains("UNABLE") && !t.contains("STOPPED") && t.matches("(?s).*[0-9A-F]{2}.*");
@@ -588,6 +696,9 @@ public class LeerAutoActivity extends Activity {
         obd.put(par("0100", inicio));
         String proto = cmd("ATDPN", 1500);
         r.put("protocolo", proto);
+        protoActual = proto.toUpperCase(Locale.ROOT).trim();
+        if (protoActual.length() == 2 && protoActual.charAt(0) == 'A') protoActual = protoActual.substring(1);
+        if (!protoActual.matches("[1-9A-C]")) protoActual = "";
         if (!respondio(inicio)) {
             r.put("obd", obd);
             r.put("sin_respuesta", true);
@@ -603,7 +714,7 @@ public class LeerAutoActivity extends Activity {
         try {
             for (int i = 0; i < todos.length; i++) {
                 decir("Leyendo códigos y datos del motor… (" + (i + 1) + " de " + todos.length + ")", 12 + (i * 20 / todos.length));
-                obd.put(par(todos[i], cmd(todos[i], todos[i].startsWith("09") ? 5000 : 3000)));
+                obd.put(par(todos[i], cmdSeguro(todos[i], todos[i].startsWith("09") ? 5000 : 3000, "los datos del motor")));
             }
         } catch (Exception e) {
             if (cancelado || obd.length() < 3) throw e;
@@ -670,7 +781,7 @@ public class LeerAutoActivity extends Activity {
             }
             for (int i = 0; i < congelado.size(); i++) {
                 decir("Leyendo el cuadro congelado… (" + (i + 1) + " de " + congelado.size() + ")", 32 + (i * 6 / congelado.size()));
-                obd.put(par(congelado.get(i), cmd(congelado.get(i), 3000)));
+                obd.put(par(congelado.get(i), cmdSeguro(congelado.get(i), 3000, "el cuadro congelado")));
             }
         }
     }
@@ -678,42 +789,45 @@ public class LeerAutoActivity extends Activity {
     /** Modo 06: los resultados de las pruebas que el computador hace solo (catalizador, sondas, EVAP, fallas de encendido por cilindro…). */
     private void pruebasDelComputador(JSONArray obd) throws Exception {
         decir("Leyendo las pruebas que hizo el computador…", 90);
-        String inicio06 = cmd("0600", 4000);
+        String inicio06 = cmdSeguro("0600", 4000, "las pruebas del computador");
         obd.put(par("0600", inicio06));
         if (!respondio(inicio06)) return;
         List<String> mids = pidsSoportados("46", inicio06, obd);
         for (int i = 0; i < mids.size() && i < 60; i++) {
             String c = "06" + mids.get(i).substring(2);
             decir("Leyendo las pruebas que hizo el computador… (" + (i + 1) + " de " + Math.min(60, mids.size()) + ")", 90 + (i * 8 / Math.max(1, Math.min(60, mids.size()))));
-            obd.put(par(c, cmd(c, 4000)));
+            obd.put(par(c, cmdSeguro(c, 4000, "las pruebas del computador")));
         }
     }
 
     private void buscarModulos(JSONArray modulos) throws Exception {
         cmd("ATCAF1", 1000);
         cmd("ATST19", 1000);
+        // Primero las direcciones de los sistemas más comunes (motor, ABS, airbag, carrocería, tablero).
         List<Integer> direcciones = new ArrayList<>();
-        for (int id = 0x700; id <= 0x7F7; id++) if ((id & 0xF) < 8 && id != 0x7DF) direcciones.add(id);
+        for (int g : new int[] { 0x7E0, 0x7D0, 0x7C0, 0x7B0, 0x7A0, 0x770, 0x760, 0x750, 0x740, 0x730, 0x720, 0x710, 0x700, 0x790, 0x780 })
+            for (int k = 0; k < 8; k++) direcciones.add(g + k);
         for (int i = 0; i < direcciones.size(); i++) {
             int id = direcciones.get(i);
             String h = String.format(Locale.ROOT, "%03X", id);
             decir("Buscando módulos del auto… (" + (i + 1) + " de " + direcciones.size() + ", encontrados " + modulos.length() + ")", 45 + (i * 43 / direcciones.size()));
-            cmd("ATSH" + h, 1000);
-            cmd("ATCRA" + String.format(Locale.ROOT, "%03X", id + 8), 1000);
-            String presente = cmd("3E00", 600);
-            if (!respondio(presente)) continue;
+            String q = "los módulos";
+            cmdSeguro("ATSH" + h, 1000, q);
+            cmdSeguro("ATCRA" + String.format(Locale.ROOT, "%03X", id + 8), 1000, q);
+            String presente = cmdSeguro("3E00", 600, q);
+            if (!contestoElMismo(presente, id)) continue;
             JSONObject m = new JSONObject();
             m.put("id", h);
             m.put("presente", presente);
-            m.put("nombre", cmd("22F197", 2000));
-            m.put("pieza", cmd("22F187", 2000));
-            String dtc = cmd("1902FF", 4000);
+            m.put("nombre", cmdSeguro("22F197", 2000, q));
+            m.put("pieza", cmdSeguro("22F187", 2000, q));
+            String dtc = cmdSeguro("1902FF", 4000, q);
             m.put("dtc", dtc);
-            if (dtc.replace(" ", "").contains("7F19")) m.put("dtc_kwp", cmd("1800FF00", 4000));
+            if (dtc.replace(" ", "").contains("7F19")) m.put("dtc_kwp", cmdSeguro("1800FF00", 4000, q));
             modulos.put(m);
         }
-        cmd("ATCRA", 1000);
-        cmd("ATSH7DF", 1000);
+        cmdSeguro("ATCRA", 1000, "terminar");
+        cmdSeguro("ATSH7DF", 1000, "terminar");
     }
 
     /**

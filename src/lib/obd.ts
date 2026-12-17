@@ -29,6 +29,8 @@ export interface RedLeida {
   adaptador: string;
   /** Se buscaron todos los módulos (solo en redes CAN de 11 bits). */
   buscoModulos: boolean;
+  /** La búsqueda de módulos empezó pero el ELM327 se desconectó a mitad. */
+  busquedaCortada?: boolean;
   modulos: ModuloLeido[];
   /** Si se pidió borrar los códigos del motor: si el auto lo aceptó y qué códigos había antes. */
   borrado?: { aceptado: boolean; antes: string[]; volvieron: string[] };
@@ -249,8 +251,107 @@ const PIDS: Record<number, Pid> = {
   0xa6: { nombre: "Odómetro (según el auto)", unidad: "km", f: (a, b, c, d) => (a * 2 ** 24 + b * 2 ** 16 + c * 2 ** 8 + d) / 10, decimales: 1 },
 };
 
+/*
+ * Datos de varios valores (sobre todo diésel: DPF, turbo, escape, AdBlue). El primer byte dice qué sensores tiene
+ * el auto; solo se muestran esos. Las fórmulas son las del estándar SAE J1979.
+ */
+type Salida = { nombre: string; unidad: string; valor: number | string; decimales?: number };
+const s16 = (a: number, b: number) => ((ab(a, b) << 16) >> 16);
+const conBit = (a: number, bit: number) => (a & (1 << bit)) !== 0;
+const temp10 = (x: number, y: number) => ab(x, y) / 10 - 40;
+const MULTI: Record<number, { nombre: string; f: (d: number[]) => Salida[] }> = {
+  0x64: { nombre: "Torque del motor por punto", f: (d) => [0, 1, 2, 3, 4].filter((i) => d[i] !== undefined).map((i) => ({ nombre: i ? `Torque del motor, punto ${i}` : "Torque del motor en ralentí", unidad: "%", valor: d[i] - 125 })) },
+  0x66: { nombre: "Sensor de flujo de aire", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Flujo de aire (MAF) A", unidad: "g/s", valor: ab(d[1], d[2]) / 32, decimales: 2 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Flujo de aire (MAF) B", unidad: "g/s", valor: ab(d[3], d[4]) / 32, decimales: 2 }] : []) ] },
+  0x67: { nombre: "Temperatura del refrigerante (2 sensores)", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Temperatura del refrigerante sensor 1", unidad: "°C", valor: d[1] - 40 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Temperatura del refrigerante sensor 2", unidad: "°C", valor: d[2] - 40 }] : []) ] },
+  0x68: { nombre: "Temperatura del aire de admisión (varios sensores)", f: (d) => [1, 2, 3, 4, 5, 6].filter((i) => conBit(d[0], i - 1)).map((i) => ({ nombre: `Temperatura del aire de admisión banco ${i <= 3 ? 1 : 2} sensor ${((i - 1) % 3) + 1}`, unidad: "°C", valor: d[i] - 40 })) },
+  0x69: { nombre: "EGR ordenada y real", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "EGR A ordenada", unidad: "%", valor: pct(d[1]), decimales: 1 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "EGR A real", unidad: "%", valor: pct(d[2]), decimales: 1 }] : []),
+    ...(conBit(d[0], 2) ? [{ nombre: "Error de la EGR A", unidad: "%", valor: ((d[3] - 128) * 100) / 128, decimales: 1 }] : []) ] },
+  0x6a: { nombre: "Mariposa de admisión diésel", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Mariposa de admisión diésel A ordenada", unidad: "%", valor: pct(d[1]), decimales: 1 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Mariposa de admisión diésel A real", unidad: "%", valor: pct(d[2]), decimales: 1 }] : []) ] },
+  0x6d: { nombre: "Presión del riel (ordenada y real)", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Presión del riel ordenada", unidad: "kPa", valor: ab(d[1], d[2]) * 10 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Presión del riel real", unidad: "kPa", valor: ab(d[3], d[4]) * 10 }] : []),
+    ...(conBit(d[0], 2) ? [{ nombre: "Temperatura del combustible en el riel", unidad: "°C", valor: d[5] - 40 }] : []) ] },
+  0x70: { nombre: "Presión del turbo", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Presión del turbo ordenada", unidad: "kPa", valor: ab(d[1], d[2]) * 0.03125, decimales: 1 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Presión del turbo real", unidad: "kPa", valor: ab(d[3], d[4]) * 0.03125, decimales: 1 }] : []) ] },
+  0x71: { nombre: "Turbo de geometría variable (VGT)", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Turbo VGT ordenado", unidad: "%", valor: pct(d[1]), decimales: 1 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Turbo VGT real", unidad: "%", valor: pct(d[2]), decimales: 1 }] : []) ] },
+  0x72: { nombre: "Wastegate", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Wastegate ordenada", unidad: "%", valor: pct(d[1]), decimales: 1 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Wastegate real", unidad: "%", valor: pct(d[2]), decimales: 1 }] : []) ] },
+  0x73: { nombre: "Presión de escape", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Presión de escape banco 1", unidad: "kPa", valor: ab(d[1], d[2]) * 0.01, decimales: 2 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Presión de escape banco 2", unidad: "kPa", valor: ab(d[3], d[4]) * 0.01, decimales: 2 }] : []) ] },
+  0x74: { nombre: "RPM del turbo", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "RPM del turbo A", unidad: "rpm", valor: ab(d[1], d[2]) * 10 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "RPM del turbo B", unidad: "rpm", valor: ab(d[3], d[4]) * 10 }] : []) ] },
+  0x77: { nombre: "Temperatura del intercooler", f: (d) => [1, 2, 3, 4].filter((i) => conBit(d[0], i - 1)).map((i) => ({ nombre: `Temperatura del intercooler banco ${i <= 2 ? 1 : 2} sensor ${((i - 1) % 2) + 1}`, unidad: "°C", valor: d[i] - 40 })) },
+  0x78: { nombre: "Temperatura de escape banco 1", f: (d) => [1, 2, 3, 4].filter((i) => conBit(d[0], i - 1)).map((i) => ({ nombre: `Temperatura de escape banco 1 sensor ${i}`, unidad: "°C", valor: temp10(d[i * 2 - 1], d[i * 2]), decimales: 1 })) },
+  0x79: { nombre: "Temperatura de escape banco 2", f: (d) => [1, 2, 3, 4].filter((i) => conBit(d[0], i - 1)).map((i) => ({ nombre: `Temperatura de escape banco 2 sensor ${i}`, unidad: "°C", valor: temp10(d[i * 2 - 1], d[i * 2]), decimales: 1 })) },
+  0x7a: { nombre: "Filtro de partículas (DPF) banco 1", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "DPF: presión diferencial (banco 1)", unidad: "kPa", valor: s16(d[1], d[2]) / 100, decimales: 2 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "DPF: presión de entrada (banco 1)", unidad: "kPa", valor: ab(d[3], d[4]) / 100, decimales: 2 }] : []),
+    ...(conBit(d[0], 2) ? [{ nombre: "DPF: presión de salida (banco 1)", unidad: "kPa", valor: ab(d[5], d[6]) / 100, decimales: 2 }] : []) ] },
+  0x7b: { nombre: "Filtro de partículas (DPF) banco 2", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "DPF: presión diferencial (banco 2)", unidad: "kPa", valor: s16(d[1], d[2]) / 100, decimales: 2 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "DPF: presión de entrada (banco 2)", unidad: "kPa", valor: ab(d[3], d[4]) / 100, decimales: 2 }] : []),
+    ...(conBit(d[0], 2) ? [{ nombre: "DPF: presión de salida (banco 2)", unidad: "kPa", valor: ab(d[5], d[6]) / 100, decimales: 2 }] : []) ] },
+  0x7c: { nombre: "Temperatura del filtro de partículas (DPF)", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "DPF: temperatura de entrada (banco 1)", unidad: "°C", valor: temp10(d[1], d[2]), decimales: 1 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "DPF: temperatura de salida (banco 1)", unidad: "°C", valor: temp10(d[3], d[4]), decimales: 1 }] : []),
+    ...(conBit(d[0], 2) ? [{ nombre: "DPF: temperatura de entrada (banco 2)", unidad: "°C", valor: temp10(d[5], d[6]), decimales: 1 }] : []),
+    ...(conBit(d[0], 3) ? [{ nombre: "DPF: temperatura de salida (banco 2)", unidad: "°C", valor: temp10(d[7], d[8]), decimales: 1 }] : []) ] },
+  0x7f: { nombre: "Tiempo de funcionamiento del motor", f: (d) => (conBit(d[0], 0) && d.length >= 5 ? [{ nombre: "Horas de funcionamiento del motor", unidad: "h", valor: (d[1] * 2 ** 24 + d[2] * 2 ** 16 + d[3] * 2 ** 8 + d[4]) / 3600, decimales: 1 }] : []) },
+  0x83: { nombre: "Sensor de NOx", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "NOx banco 1 sensor 1", unidad: "ppm", valor: ab(d[1], d[2]) }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "NOx banco 2 sensor 1", unidad: "ppm", valor: ab(d[3], d[4]) }] : []) ] },
+  0x84: { nombre: "Temperatura de la superficie del múltiple", f: (d) => [{ nombre: "Temperatura de la superficie del múltiple", unidad: "°C", valor: d[0] - 40 }] },
+  0x85: { nombre: "Sistema de AdBlue (urea)", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "AdBlue: dosificación real", unidad: "L/h", valor: ab(d[1], d[2]) * 0.005, decimales: 3 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "AdBlue: dosificación pedida", unidad: "L/h", valor: ab(d[3], d[4]) * 0.005, decimales: 3 }] : []),
+    ...(conBit(d[0], 2) ? [{ nombre: "AdBlue: nivel del estanque", unidad: "%", valor: pct(d[5]), decimales: 0 }] : []) ] },
+  0x86: { nombre: "Sensor de material particulado", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Material particulado banco 1", unidad: "mg/m³", valor: ab(d[1], d[2]) * 0.0125, decimales: 2 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Material particulado banco 2", unidad: "mg/m³", valor: ab(d[3], d[4]) * 0.0125, decimales: 2 }] : []) ] },
+  0x87: { nombre: "Presión absoluta del múltiple (sensores)", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "Presión del múltiple A", unidad: "kPa", valor: ab(d[1], d[2]) / 32, decimales: 1 }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "Presión del múltiple B", unidad: "kPa", valor: ab(d[3], d[4]) / 32, decimales: 1 }] : []) ] },
+  0x8b: { nombre: "Postratamiento diésel (regeneración del DPF)", f: (d) => [
+    ...(conBit(d[0], 0) ? [{ nombre: "DPF: regenerando ahora", unidad: "", valor: conBit(d[1], 0) ? "Sí" : "No" }] : []),
+    ...(conBit(d[0], 1) ? [{ nombre: "DPF: tipo de regeneración", unidad: "", valor: conBit(d[1], 1) ? "Activa (la hace el motor)" : "Pasiva (al andar)" }] : []),
+    ...(conBit(d[0], 4) ? [{ nombre: "DPF: carga para regenerar (100 % = regenera)", unidad: "%", valor: pct(d[2]), decimales: 0 }] : []),
+    ...(conBit(d[0], 5) ? [{ nombre: "DPF: tiempo promedio entre regeneraciones", unidad: "min", valor: ab(d[3], d[4]) }] : []),
+    ...(conBit(d[0], 6) ? [{ nombre: "DPF: distancia promedio entre regeneraciones", unidad: "km", valor: ab(d[5], d[6]) }] : []) ] },
+  0x8e: { nombre: "Torque de fricción del motor", f: (d) => [{ nombre: "Torque de fricción del motor", unidad: "%", valor: d[0] - 125 }] },
+  0x9e: { nombre: "Flujo de gases de escape", f: (d) => [{ nombre: "Flujo de gases de escape", unidad: "kg/h", valor: ab(d[0], d[1]) / 5, decimales: 1 }] },
+  0xa2: { nombre: "Combustible por cilindro", f: (d) => [{ nombre: "Combustible inyectado por cilindro", unidad: "mg/carrera", valor: ab(d[0], d[1]) / 32, decimales: 2 }] },
+  0xa4: { nombre: "Marcha de la transmisión", f: (d) => [
+    ...(conBit(d[0], 1) ? [{ nombre: "Marcha puesta", unidad: "", valor: d[1] >> 4 ? String(d[1] >> 4) : "Neutro" }] : []),
+    ...(conBit(d[0], 0) && d.length >= 4 ? [{ nombre: "Relación de la marcha", unidad: "", valor: ab(d[2], d[3]) / 1000, decimales: 3 }] : []) ] },
+  0xa5: { nombre: "Dosificación de AdBlue ordenada", f: (d) => (conBit(d[0], 0) ? [{ nombre: "AdBlue: dosificación ordenada", unidad: "%", valor: d[1] / 2, decimales: 1 }] : []) },
+};
+/** Los datos de varios valores, ya traducidos (vacío si el auto no tiene esos sensores). */
+function salidasMulti(pid: number, datos: number[]): Salida[] {
+  const m = MULTI[pid];
+  if (!m || !datos.length) return [];
+  try {
+    return m.f(datos).filter((x) => typeof x.valor === "string" || Number.isFinite(x.valor));
+  } catch {
+    return [];
+  }
+}
+
 /** Los PID que la tabla sabe traducir (para las pruebas y para decir cuántos se entendieron). */
-export const PIDS_CONOCIDOS = Object.keys(PIDS).map(Number);
+export const PIDS_CONOCIDOS = [...Object.keys(PIDS), ...Object.keys(MULTI)].map(Number);
 
 const cifra = (n: number | string, decimales = 0) => (typeof n === "string" ? n : String(Number(n.toFixed(decimales))));
 
@@ -332,6 +433,14 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
   const crudos = (Array.isArray(crudo.modulos) ? crudo.modulos : []).filter(esObjeto).slice(0, 60)
     .map((m) => ({ m, direccion: texto(m.id, 8).toUpperCase() }))
     .filter(({ direccion }) => /^[0-9A-F]{3}$/.test(direccion))
+    // Solo vale si contestó con su propia dirección de respuesta (la suya + 8). Algunos ELM327 dejan pasar al
+    // motor contestando por otro, y eso inventaba módulos (por ejemplo, «Módulo 700» con las fallas del motor).
+    .filter(({ m, direccion }) => {
+      const presente = texto(m.presente);
+      if (!presente) return true;
+      const esperado = (parseInt(direccion, 16) + 8).toString(16).toUpperCase();
+      return tramas(presente, protocolo).some((t) => t.ecu === esperado);
+    })
     .map(({ m, direccion }) => {
       const propio = textoUds(texto(m.nombre), protocolo, 0xf197);
       return { m, direccion, ...(propio ? { nombre: propio, probable: false } : nombreModulo(direccion, marca)) };
@@ -359,6 +468,20 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
     const [a, b = 0, c = 0, d = 0] = t.datos.slice(2);
     parametros.push({ nombre: p.nombre, valor: cifra(p.f(a, b, c, d), p.decimales), unidad: p.unidad, modulo: "Motor (OBD2)" });
   }
+  for (const pid of Object.keys(MULTI).map(Number)) {
+    const t = respuestaPid(trs, 0x01, pid);
+    if (!t || t.datos.length < 3) continue;
+    for (const x of salidasMulti(pid, t.datos.slice(2))) parametros.push({ nombre: x.nombre, valor: cifra(x.valor, x.decimales), unidad: x.unidad, modulo: "Motor (OBD2)" });
+  }
+  // Lo que el auto entregó y la app no sabe traducir se muestra igual, con sus bytes, para no esconder nada.
+  const traducidos = new Set([0x01, 0x02, 0x12, 0x13, 0x1d, 0x1e, 0x41, ...PIDS_CONOCIDOS]);
+  const sinTraducir = new Set<number>();
+  for (const t of trs) {
+    const pid = t.datos[1];
+    if (t.datos[0] !== 0x41 || pid === undefined || pid % 0x20 === 0 || traducidos.has(pid) || sinTraducir.has(pid) || t.datos.length < 3) continue;
+    sinTraducir.add(pid);
+    parametros.push({ nombre: `Dato OBD2 ${pid.toString(16).toUpperCase().padStart(2, "0")} (sin traducir)`, valor: t.datos.slice(2).map((x) => x.toString(16).toUpperCase().padStart(2, "0")).join(" "), unidad: "", modulo: "Motor (OBD2)" });
+  }
   const bateria = texto(crudo.bateria, 20).match(/\d+(?:\.\d+)?/)?.[0] ?? "";
   if (bateria) parametros.push({ nombre: "Voltaje de batería (en el conector)", valor: bateria, unidad: "V", modulo: "Adaptador" });
 
@@ -375,6 +498,12 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
     parametros.push({ nombre: `Cuadro congelado: ${p.nombre}`, valor: cifra(p.f(a, b, c, d), p.decimales), unidad: p.unidad, modulo: "Cuadro congelado" });
   }
 
+  for (const pid of Object.keys(MULTI).map(Number)) {
+    const t = respuestaPid(congelado, 0x02, pid);
+    if (!t || t.datos.length < 4) continue;
+    for (const x of salidasMulti(pid, t.datos.slice(3))) parametros.push({ nombre: `Cuadro congelado: ${x.nombre}`, valor: cifra(x.valor, x.decimales), unidad: x.unidad, modulo: "Cuadro congelado" });
+  }
+
   // Red: los módulos que contestaron.
   const modulos: ModuloLeido[] = [];
   for (const { m, direccion, nombre, probable } of crudos) {
@@ -384,14 +513,16 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
     modulos.push({ direccion, nombre, probable, pieza: textoUds(texto(m.pieza), protocolo, 0xf187), fallas: 0, sinLectura });
   }
   for (const m of modulos) m.fallas = codigos.filter((c) => c.modulo === m.nombre).length;
-  // Sin búsqueda de módulos, igual se muestran los que contestaron por OBD2.
-  if (!modulos.length) {
-    const ecus = [...new Set(tramas(de("0100"), protocolo).filter((t) => t.datos[0] === 0x41).map((t) => t.ecu))];
-    for (const ecu of ecus) {
-      const nombre = nombreEcu(ecu);
-      modulos.push({ direccion: ecu, nombre, probable: false, pieza: "", fallas: codigos.filter((c) => c.modulo === nombre).length, sinLectura: false });
-    }
+  // Los computadores que contestaron por OBD2 (motor, transmisión) siempre van en el árbol.
+  const ecus = [...new Set(tramas(de("0100"), protocolo).filter((t) => t.datos[0] === 0x41).map((t) => t.ecu))];
+  const porObd: ModuloLeido[] = [];
+  for (const ecu of ecus) {
+    const nombre = nombreEcu(ecu);
+    if (modulos.some((m) => m.nombre === nombre) || porObd.some((m) => m.nombre === nombre)) continue;
+    const direccion = /^7E[89A-F]$/.test(ecu) ? (parseInt(ecu, 16) - 8).toString(16).toUpperCase() : ecu;
+    porObd.push({ direccion, nombre, probable: false, pieza: "", fallas: codigos.filter((c) => c.modulo === nombre).length, sinLectura: false });
   }
+  modulos.unshift(...porObd.sort((x, y) => x.direccion.localeCompare(y.direccion)));
 
   // Monitores, pruebas del modo 06 e identificación del computador.
   const monitores = leerMonitores(estado);
@@ -432,7 +563,8 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
       nombreRed: PROTOCOLOS[protocolo] ?? "Desconocida",
       bateria,
       adaptador: texto(crudo.elm, 60).replace(/[\r\n>]+/g, " ").trim(),
-      buscoModulos: Array.isArray(crudo.modulos),
+      buscoModulos: Array.isArray(crudo.modulos) && crudo.corte !== "modulos",
+      ...(crudo.corte === "modulos" && { busquedaCortada: true }),
       modulos,
       ...(ofrecidos.size && { ofrece: ofrecidos.size }),
       ...(monitores?.lista.length && { monitores }),
@@ -457,10 +589,28 @@ function leerVivo(x: CrudoVivo | undefined): SerieVivo[] {
     const pid = parseInt(h, 16);
     const p = PIDS[pid];
     const crudos = m[h.toUpperCase()];
-    if (!p || !Array.isArray(crudos)) continue;
+    if (!Array.isArray(crudos)) continue;
+    if (!p && MULTI[pid]) {
+      // Un dato de varios valores da una serie por cada sensor que tenga el auto.
+      const filas = t.map((_, i) => {
+        const hex = typeof crudos[i] === "string" ? (crudos[i] as string) : "";
+        return /^(?:[0-9A-F]{2}){1,12}$/i.test(hex) ? salidasMulti(pid, hex.match(/../g)!.map((y) => parseInt(y, 16))) : [];
+      });
+      const nombres = [...new Set(filas.flat().filter((x) => typeof x.valor === "number").map((x) => x.nombre))];
+      nombres.forEach((n, k) => {
+        const unidad = filas.flat().find((x) => x.nombre === n)?.unidad ?? "";
+        const v = filas.map((f) => {
+          const x = f.find((y) => y.nombre === n);
+          return x && typeof x.valor === "number" ? Number(x.valor.toFixed(x.decimales ?? 1)) : null;
+        });
+        series.push({ pid: pid * 16 + k, nombre: n, unidad, t, v });
+      });
+      continue;
+    }
+    if (!p) continue;
     const v = t.map((_, i) => {
       const hex = typeof crudos[i] === "string" ? (crudos[i] as string) : "";
-      if (!/^(?:[0-9A-F]{2}){1,4}$/i.test(hex)) return null;
+      if (!/^(?:[0-9A-F]{2}){1,12}$/i.test(hex)) return null;
       const [a, b = 0, c = 0, d = 0] = hex.match(/../g)!.map((y) => parseInt(y, 16));
       const n = p.f(a, b, c, d);
       return typeof n === "number" && Number.isFinite(n) ? Number(n.toFixed(p.decimales ?? 1)) : null;
@@ -471,18 +621,25 @@ function leerVivo(x: CrudoVivo | undefined): SerieVivo[] {
 }
 
 /** Un dato en vivo para mostrarlo mientras se lee (hex = los bytes después de «41 pid»). */
-export function datoVivo(pid: number, hex: string): { nombre: string; unidad: string; valor: string } | null {
+export function datoVivo(pid: number, hex: string): { nombre: string; unidad: string; valor: string }[] {
   const p = PIDS[pid];
-  if (!p) return null;
-  if (!/^(?:[0-9A-F]{2}){1,4}$/i.test(hex)) return { nombre: p.nombre, unidad: p.unidad, valor: "sin dato" };
+  const ok = /^(?:[0-9A-F]{2}){1,12}$/i.test(hex);
+  if (!p && MULTI[pid]) {
+    if (!ok) return [{ nombre: MULTI[pid].nombre, unidad: "", valor: "sin dato" }];
+    return salidasMulti(pid, hex.match(/../g)!.map((y) => parseInt(y, 16))).map((x) => ({ nombre: x.nombre, unidad: x.unidad, valor: cifra(x.valor, x.decimales) }));
+  }
+  if (!p) return [];
+  if (!ok) return [{ nombre: p.nombre, unidad: p.unidad, valor: "sin dato" }];
   const [x, b = 0, c = 0, d = 0] = hex.match(/../g)!.map((y) => parseInt(y, 16));
   const n = p.f(x, b, c, d);
-  return { nombre: p.nombre, unidad: p.unidad, valor: typeof n === "number" ? String(Number(n.toFixed(p.decimales ?? 1))) : n };
+  return [{ nombre: p.nombre, unidad: p.unidad, valor: typeof n === "number" ? String(Number(n.toFixed(p.decimales ?? 1))) : n }];
 }
 
 /** Los datos en vivo que más sirven, en orden, para mirarlos y grabarlos (los mismos que la app de Android). */
 export const PRIORIDAD_VIVO = [
-  0x0c, 0x0d, 0x05, 0x04, 0x0b, 0x10, 0x11, 0x0e, 0x06, 0x07, 0x08, 0x09, 0x0f, 0x14, 0x15, 0x18, 0x19, 0x42, 0x5c,
+  0x0c, 0x0d, 0x05, 0x04,
+  // Diésel: DPF, turbo, escape y riel (solo aparecen si el auto los tiene).
+  0x8b, 0x7a, 0x7c, 0x70, 0x6d, 0x78, 0x73, 0x87, 0x66, 0x69, 0x85, 0x0b, 0x10, 0x11, 0x0e, 0x06, 0x07, 0x08, 0x09, 0x0f, 0x14, 0x15, 0x18, 0x19, 0x42, 0x5c,
   0x23, 0x59, 0x22, 0x0a, 0x2c, 0x44, 0x24, 0x3c, 0x2f, 0x49, 0x5e, 0x62, 0x46, 0x43, 0x45, 0x4c, 0x5a, 0x33,
 ];
 
