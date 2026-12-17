@@ -325,11 +325,11 @@ export function numeroDe(valor: string): number | null {
   return Number.isFinite(numero) ? numero : null;
 }
 
-const AJUSTE_LARGO = /(?:ajuste|correccion|trim|compensacion)\b.*\b(?:largo|long)|\bltft\b|long term fuel/;
-const TEMP_REFRIGERANTE = /(?:temperatura|temp)\b.*\b(?:refrigerante|motor|agua)|\bect\b|coolant/;
+export const AJUSTE_LARGO = /(?:ajuste|correccion|trim|compensacion)\b.*\b(?:largo|long)|\bltft\b|long term fuel/;
+export const TEMP_REFRIGERANTE = /(?:temperatura|temp)\b.*\b(?:refrigerante|motor|agua)|\bect\b|coolant/;
 /** El voltaje de la batería o del sistema. No el de un sensor, que normalmente es bajo. */
-const VOLTAJE = /\b(?:bateria|battery|alimentacion|sistema|system|modulo|module|ecu|ecm|pcm|supply|control)\b/;
-const SENSOR_VOLTAJE = /\b(?:sensor|o2|oxigeno|oxygen|lambda|pedal|acelerador|mariposa|tps|map|maf|referencia)\b/;
+export const VOLTAJE = /\b(?:bateria|battery|alimentacion|sistema|system|modulo|module|ecu|ecm|pcm|supply|control)\b/;
+export const SENSOR_VOLTAJE = /\b(?:sensor|o2|oxigeno|oxygen|lambda|pedal|acelerador|mariposa|tps|map|maf|referencia)\b/;
 
 /**
  * Reglas generales que valen para casi todos los motores. Avisan para revisar, no diagnostican.
@@ -367,6 +367,8 @@ export interface Comparacion {
   normal: string;
   /** "dato": hay referencia, pero un solo valor no basta para juzgarlo. */
   estado: EstadoDato;
+  /** El rango normal en números, para dibujarlo en la gráfica. */
+  limites?: [number, number];
 }
 
 /** Pruebas y valores de referencia generales que la IA puede usar en sus ejemplos. */
@@ -380,17 +382,17 @@ export const REFERENCIAS_GENERALES = [
   "Presión del múltiple (MAP) en ralentí, bencina: 25 a 45 kPa.",
 ];
 
-const RPM = /\b(?:rpm|revoluciones|regimen|velocidad del motor|engine speed)\b/;
-const AJUSTE_CORTO = /(?:ajuste|correccion|trim|compensacion)\b.*\b(?:corto|short)|\bstft\b|short term fuel/;
-const MAP = /\bmap\b|presion absoluta|manifold absolute|presion del (?:colector|multiple)|presion de admision/;
-const SONDA = /\b(?:o2|oxigeno|oxygen|lambda|ho2s|sonda)\b/;
-const MAF = /\bmaf\b|flujo de aire|mass air ?flow|caudal de aire/;
-const CARGA = /carga (?:calculada|del motor)|engine load|calculated load/;
-const MARIPOSA = /posicion de la mariposa|throttle position|\btps\b/;
+export const RPM = /\b(?:rpm|revoluciones|regimen|velocidad del motor|engine speed)\b/;
+export const AJUSTE_CORTO = /(?:ajuste|correccion|trim|compensacion)\b.*\b(?:corto|short)|\bstft\b|short term fuel/;
+export const MAP = /\bmap\b|presion absoluta|manifold absolute|presion del (?:colector|multiple)|presion de admision/;
+export const SONDA = /\b(?:o2|oxigeno|oxygen|lambda|ho2s|sonda)\b/;
+export const MAF = /\bmaf\b|flujo de aire|mass air ?flow|caudal de aire/;
+export const CARGA = /carga (?:calculada|del motor)|engine load|calculated load/;
+export const MARIPOSA = /posicion de la mariposa|throttle position|\btps\b/;
 const AIRE_ADMISION = /aire de admision|intake air temp|\biat\b/;
 const AVANCE = /avance del encendido|timing advance|ignition timing/;
-const SONDA_DESPUES = /\bs2\b|sensor 2|b\d\s*s2|\bdownstream\b|despues/;
-const SONDA_ANTES = /\bs1\b|sensor 1|b\d\s*s1|\bupstream\b|antes/;
+export const SONDA_DESPUES = /\bs2\b|sensor 2|b\d\s*s2|\bdownstream\b|despues/;
+export const SONDA_ANTES = /\bs1\b|sensor 1|b\d\s*s1|\bupstream\b|antes/;
 
 const enRango = (n: number, min: number, max: number): EstadoDato => (n >= min && n <= max ? "bien" : "revisar");
 
@@ -409,28 +411,28 @@ export function compararParametros(parametros: ParametroLeido[], combustible = "
     const n = numeroDe(p.valor);
     if (n === null) continue;
     const valor = `${p.valor}${p.unidad && !p.valor.includes(p.unidad) ? ` ${p.unidad}` : ""}`;
-    const fila = (normal: string, estado: EstadoDato) => filas.push({ nombre: p.nombre, valor, normal, estado });
-    if (AJUSTE_LARGO.test(nombre) && unidad.includes("%")) fila("Entre -10 y 10 %", enRango(n, -10, 10));
-    else if (AJUSTE_CORTO.test(nombre) && unidad.includes("%")) fila("Entre -10 y 10 %, cambiando", enRango(n, -10, 10));
-    else if (TEMP_REFRIGERANTE.test(nombre) && /°?\s*c\b|℃/.test(unidad)) fila("85 a 105 °C con el motor caliente", enRango(n, 85, 105));
+    const fila = (normal: string, estado: EstadoDato, limites?: [number, number]) => filas.push({ nombre: p.nombre, valor, normal, estado, ...(limites && { limites }) });
+    if (AJUSTE_LARGO.test(nombre) && unidad.includes("%")) fila("Entre -10 y 10 %", enRango(n, -10, 10), [-10, 10]);
+    else if (AJUSTE_CORTO.test(nombre) && unidad.includes("%")) fila("Entre -10 y 10 %, cambiando", enRango(n, -10, 10), [-10, 10]);
+    else if (TEMP_REFRIGERANTE.test(nombre) && /°?\s*c\b|℃/.test(unidad)) fila("85 a 105 °C con el motor caliente", enRango(n, 85, 105), [85, 105]);
     else if (VOLTAJE.test(nombre) && !SENSOR_VOLTAJE.test(nombre) && /\bv\b|volt/.test(unidad)) {
-      if (rpmLeidas !== null && rpmLeidas > 400) fila("13,2 a 14,8 V con el motor encendido", enRango(n, 13.2, 14.8));
-      else if (rpmLeidas !== null && rpmLeidas < 100) fila("12,4 a 12,8 V con el motor apagado", enRango(n, 12.4, 12.9));
-      else fila("12,4 a 12,8 V apagado; 13,2 a 14,8 V encendido", enRango(n, 12.4, 14.8));
+      if (rpmLeidas !== null && rpmLeidas > 400) fila("13,2 a 14,8 V con el motor encendido", enRango(n, 13.2, 14.8), [13.2, 14.8]);
+      else if (rpmLeidas !== null && rpmLeidas < 100) fila("12,4 a 12,8 V con el motor apagado", enRango(n, 12.4, 12.9), [12.4, 12.9]);
+      else fila("12,4 a 12,8 V apagado; 13,2 a 14,8 V encendido", enRango(n, 12.4, 14.8), [12.4, 14.8]);
     } else if (RPM.test(nombre) && unidad.includes("rpm")) {
       // Solo se juzga si parece ralentí: a más vueltas estaban acelerando.
-      if (n > 0 && n <= 1500) fila("600 a 1000 rpm en ralentí, con el motor caliente", enRango(n, 600, 1000));
+      if (n > 0 && n <= 1500) fila("600 a 1000 rpm en ralentí, con el motor caliente", enRango(n, 600, 1000), [600, 1000]);
     } else if (!diesel && SONDA.test(nombre) && /\bv\b|volt/.test(unidad)) {
-      if (SONDA_DESPUES.test(nombre)) fila("Más estable, entre 0,5 y 0,8 V", n < 0.3 || n > 0.95 ? "revisar" : "bien");
-      else if (SONDA_ANTES.test(nombre)) fila("Debe oscilar entre 0,1 y 0,9 V: mirarla en vivo", n < 0 || n > 1.1 ? "revisar" : "dato");
+      if (SONDA_DESPUES.test(nombre)) fila("Más estable, entre 0,5 y 0,8 V", n < 0.3 || n > 0.95 ? "revisar" : "bien", [0.5, 0.8]);
+      else if (SONDA_ANTES.test(nombre)) fila("Debe oscilar entre 0,1 y 0,9 V: mirarla en vivo", n < 0 || n > 1.1 ? "revisar" : "dato", [0.1, 0.9]);
     } else if (!diesel && MAP.test(nombre) && unidad.includes("kpa") && rpmLeidas !== null && rpmLeidas > 0 && rpmLeidas <= 1000) {
-      fila("25 a 45 kPa en ralentí", enRango(n, 25, 45));
+      fila("25 a 45 kPa en ralentí", enRango(n, 25, 45), [25, 45]);
     } else if (MAF.test(nombre) && /g\/s/.test(unidad) && ralenti) {
-      fila("2 a 7 g/s en ralentí (cerca de 1 g/s por litro de motor)", enRango(n, 1.5, 9));
+      fila("2 a 7 g/s en ralentí (cerca de 1 g/s por litro de motor)", enRango(n, 1.5, 9), [1.5, 9]);
     } else if (CARGA.test(nombre) && unidad.includes("%") && ralenti) {
-      fila("15 a 40 % en ralentí", enRango(n, 10, 45));
+      fila("15 a 40 % en ralentí", enRango(n, 10, 45), [10, 45]);
     } else if (!diesel && MARIPOSA.test(nombre) && unidad.includes("%") && ralenti) {
-      fila("Cerrada en ralentí: bajo 25 %", enRango(n, 0, 25));
+      fila("Cerrada en ralentí: bajo 25 %", enRango(n, 0, 25), [0, 25]);
     } else if (AIRE_ADMISION.test(nombre) && /°?\s*c\b|℃/.test(unidad)) {
       fila("Parecida a la del ambiente (hasta unos 20 °C más con el motor caliente)", n < -30 || n > 70 ? "revisar" : "dato");
     } else if (!diesel && AVANCE.test(nombre) && ralenti) {

@@ -1406,3 +1406,28 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .vivo-normal { font-size: 0.8rem; font-weight: 400; color: #5b6780; }
 .en-vivo { margin-left: 0.5rem; font-size: 0.85rem; color: #d64545; animation: topo-latido 1.2s ease-in-out infinite; }
 .vivo-continuo { border: 2px solid #1b4fd8; }
+
+/* Análisis en tiempo real */
+.analisis-vivo { display: grid; gap: 0.8rem; }
+.estado-vehiculo { padding: 0.8rem 1rem; border-radius: 14px; border: 2px solid #9fd8b3; background: #f3fbf6; }
+.estado-vehiculo.revisar { border-color: #d64545; background: #fff4f4; }
+.estado-vehiculo.atencion { border-color: #e0a100; background: #fffaeb; }
+.estado-vehiculo.falta { border-color: #c9d1de; background: #f7f9fd; }
+.estado-vehiculo h3 { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; font-size: 1.1rem; }
+.estado-vehiculo ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.estado-vehiculo li { display: flex; gap: 0.5rem; align-items: flex-start; line-height: 1.35; }
+.estado-vehiculo li svg { flex: none; margin-top: 0.1rem; }
+.estado-vehiculo li.bien svg { color: #0b6b36; }
+.estado-vehiculo li.atencion svg { color: #a86b00; }
+.estado-vehiculo li.revisar svg { color: #b42318; }
+.estado-vehiculo li.falta { color: #5b6780; }
+.estado-vehiculo p { margin: 0.5rem 0 0; }
+.vivo-tabla.graficas .vivo-fila { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+.vivo-cabeza { display: flex; justify-content: space-between; gap: 0.6rem; align-items: baseline; }
+.vivo-grafica { width: 100%; height: 44px; display: block; background: #fff; border-radius: 6px; }
+.vivo-grafica.vacia { background: repeating-linear-gradient(90deg, #eef1f6 0 6px, #fff 6px 12px); }
+.vivo-franja { fill: #1b8a3e; opacity: 0.13; }
+.vivo-linea { fill: none; stroke: #1b4fd8; stroke-width: 2; }
+.vivo-linea.mal { stroke: #d64545; }
+.vivo-punto { fill: #1b4fd8; }
+.vivo-punto.mal { fill: #d64545; }

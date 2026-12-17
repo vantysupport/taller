@@ -8,7 +8,11 @@ import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothSocket;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -51,7 +55,7 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.6";
+    private static final String VERSION = "1.3.7";
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
@@ -582,6 +586,169 @@ public class LeerAutoActivity extends Activity {
         return new String[] { n >= min && n <= max ? "bien" : "revisar", normal };
     }
 
+    /** La gráfica de un dato en vivo: la línea de los últimos valores y la franja de lo normal en verde. */
+    private static class Grafica extends View {
+        private final float[] datos = new float[120];
+        private int n;
+        private double[] limites;
+        private boolean mal;
+        private final Paint linea = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint franja = new Paint();
+        private final Paint fondoGrafica = new Paint();
+
+        Grafica(Context c, double[] limites) {
+            super(c);
+            this.limites = limites;
+            linea.setStyle(Paint.Style.STROKE);
+            linea.setStrokeWidth(3 * c.getResources().getDisplayMetrics().density);
+            franja.setColor(Color.argb(40, 27, 138, 62));
+            fondoGrafica.setColor(Color.rgb(247, 249, 252));
+        }
+
+        void agregar(double v, boolean mal) {
+            if (Double.isNaN(v)) return;
+            if (n == datos.length) { System.arraycopy(datos, 1, datos, 0, n - 1); n--; }
+            datos[n++] = (float) v;
+            this.mal = mal;
+            postInvalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            c.drawRect(0, 0, w, h, fondoGrafica);
+            if (n < 2) return;
+            float min = Float.MAX_VALUE, max = -Float.MAX_VALUE;
+            for (int i = 0; i < n; i++) { min = Math.min(min, datos[i]); max = Math.max(max, datos[i]); }
+            if (limites != null) { min = Math.min(min, (float) limites[0]); max = Math.max(max, (float) limites[1]); }
+            if (max - min < 1e-6f) { min -= 1; max += 1; }
+            float m = (max - min) * 0.08f;
+            min -= m;
+            max += m;
+            final float bajo = min, rango = max - min;
+            if (limites != null) c.drawRect(0, h - (float) ((limites[1] - bajo) / rango) * h, w, h - (float) ((limites[0] - bajo) / rango) * h, franja);
+            Path p = new Path();
+            for (int i = 0; i < n; i++) {
+                float x = i * w / (n - 1), y = h - (datos[i] - bajo) / rango * h;
+                if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
+            }
+            linea.setColor(mal ? Color.rgb(214, 69, 69) : Color.rgb(27, 79, 216));
+            c.drawPath(p, linea);
+        }
+    }
+
+    /** La franja normal de cada dato para la gráfica (motor caliente), o null. */
+    private static double[] limitesVivo(int p) {
+        switch (p) {
+            case 0x05: return new double[] { 85, 105 };
+            case 0x06: case 0x07: case 0x08: case 0x09: return new double[] { -10, 10 };
+            case 0x0C: return new double[] { 600, 1000 };
+            case 0x0B: return new double[] { 25, 45 };
+            case 0x10: return new double[] { 2, 7 };
+            case 0x04: return new double[] { 15, 40 };
+            case 0x11: return new double[] { 0, 25 };
+            case 0x14: case 0x15: return new double[] { 0.1, 0.9 };
+            case 0x42: return new double[] { 13.2, 14.8 };
+            default: return null;
+        }
+    }
+
+    private static double ultimo(Map<Integer, List<Double>> h, int p) {
+        List<Double> l = h.get(p);
+        return l == null || l.isEmpty() ? Double.NaN : l.get(l.size() - 1);
+    }
+
+    private static String uno1(double v) {
+        return String.format(Locale.ROOT, "%.1f", v).replace('.', ',');
+    }
+
+    /**
+     * El estado del vehículo, sistema por sistema, según los datos en vivo (reglas generales, motor caliente).
+     * Cada fila: { "bien" | "atencion" | "revisar" | "falta", texto }.
+     */
+    private static List<String[]> estadoSistemas(Map<Integer, List<Double>> h) {
+        List<String[]> f = new ArrayList<>();
+        double rpm = ultimo(h, 0x0C), temp = ultimo(h, 0x05), lt = ultimo(h, 0x07), ct = ultimo(h, 0x06);
+        double maf = ultimo(h, 0x10), map = ultimo(h, 0x0B), volt = ultimo(h, 0x42), carga = ultimo(h, 0x04), tps = ultimo(h, 0x11);
+        boolean andando = rpm > 400, ralenti = rpm > 400 && rpm <= 1100, caliente = temp >= 80;
+        // Temperatura
+        if (Double.isNaN(temp)) f.add(new String[] { "falta", "Temperatura: el auto no la entrega." });
+        else if (temp > 105) f.add(new String[] { "revisar", "Temperatura: muy caliente (" + Math.round(temp) + " °C). Revisar refrigerante, electroventilador, termostato y bomba de agua." });
+        else if (temp < 80) f.add(new String[] { "atencion", "Temperatura: aún frío (" + Math.round(temp) + " °C). Espera 85-105 °C para juzgar mezcla y ralentí." });
+        else f.add(new String[] { "bien", "Temperatura: normal (" + Math.round(temp) + " °C)." });
+        // Ralentí
+        if (Double.isNaN(rpm)) f.add(new String[] { "falta", "Ralentí: el auto no entrega las RPM." });
+        else if (!andando) f.add(new String[] { "falta", "Ralentí: motor apagado. Enciéndelo para revisar." });
+        else if (!ralenti) f.add(new String[] { "falta", "Ralentí: acelerado (" + Math.round(rpm) + " rpm). Suelta el acelerador para revisarlo." });
+        else {
+            List<Double> r = h.get(0x0C);
+            double mn = Double.MAX_VALUE, mx = 0;
+            int cuenta = 0;
+            for (int i = Math.max(0, r.size() - 20); i < r.size(); i++) { double x = r.get(i); if (x > 400 && x <= 1100) { mn = Math.min(mn, x); mx = Math.max(mx, x); cuenta++; } }
+            if (rpm < 600 || rpm > 1000) f.add(new String[] { caliente ? "revisar" : "atencion", "Ralentí: " + Math.round(rpm) + " rpm (normal 600 a 1000 caliente)." + (caliente ? " Revisar cuerpo de aceleración y tomas de aire." : " En frío es normal más alto.") });
+            else if (cuenta >= 8 && mx - mn > 200) f.add(new String[] { "revisar", "Ralentí: inestable, sube y baja " + Math.round(mx - mn) + " rpm. Revisar tomas de aire, cuerpo de aceleración, bujías y bobinas." });
+            else f.add(new String[] { "bien", "Ralentí: estable en " + Math.round(rpm) + " rpm." });
+        }
+        // Mezcla
+        if (Double.isNaN(lt) && Double.isNaN(ct)) f.add(new String[] { "falta", "Mezcla: el auto no entrega los ajustes de combustible." });
+        else {
+            double l = Double.isNaN(lt) ? 0 : lt, total = l + (Double.isNaN(ct) ? 0 : ct);
+            if (l > 10 || total > 15) f.add(new String[] { "revisar", "Mezcla: pobre (agrega " + uno1(Math.max(l, total)) + " % de combustible). Revisar tomas de aire, presión de combustible, inyectores y MAF." });
+            else if (l < -10 || total < -15) f.add(new String[] { "revisar", "Mezcla: rica (quita " + uno1(-Math.min(l, total)) + " %). Revisar inyectores que goteen, presión alta y sonda." });
+            else if (Math.abs(l) > 5) f.add(new String[] { "atencion", "Mezcla: algo " + (l > 0 ? "pobre" : "rica") + " (" + uno1(l) + " %). Aceptable, vigílalo." });
+            else f.add(new String[] { "bien", "Mezcla: correcta (" + uno1(l) + " %)." });
+        }
+        // Aire
+        if (Double.isNaN(maf) && Double.isNaN(map)) f.add(new String[] { "falta", "Entrada de aire: el auto no entrega MAF ni MAP." });
+        else if (!ralenti) f.add(new String[] { "falta", "Entrada de aire: se juzga en ralentí." });
+        else if (!Double.isNaN(maf) && (maf < 1.5 || maf > 9)) f.add(new String[] { "revisar", "Entrada de aire: MAF " + uno1(maf) + " g/s en ralentí (normal 2 a 7). " + (maf < 1.5 ? "Sensor sucio o entra aire después del sensor." : "Carga extra o sensor dañado.") });
+        else if (!Double.isNaN(map) && map < 90 && (map < 25 || map > 45)) f.add(new String[] { "revisar", "Entrada de aire: MAP " + Math.round(map) + " kPa en ralentí (normal 25 a 45)." });
+        else f.add(new String[] { "bien", "Entrada de aire: normal en ralentí" + (Double.isNaN(maf) ? "" : " (MAF " + uno1(maf) + " g/s)") + "." });
+        // Sonda delantera
+        List<Double> s = h.get(0x14);
+        if (s != null && !s.isEmpty() && andando && caliente) {
+            if (s.size() < 12) f.add(new String[] { "falta", "Sonda de oxígeno: juntando datos… mantén 2500 rpm unos segundos." });
+            else {
+                double mn = 9, mx = -9;
+                int cruces = 0;
+                for (int i = Math.max(0, s.size() - 30); i < s.size(); i++) {
+                    mn = Math.min(mn, s.get(i)); mx = Math.max(mx, s.get(i));
+                    if (i > 0 && (s.get(i) - 0.45) * (s.get(i - 1) - 0.45) < 0) cruces++;
+                }
+                if (mx - mn < 0.3) f.add(new String[] { "revisar", "Sonda de oxígeno: no oscila (fija en " + uno1(s.get(s.size() - 1)) + " V). Sonda lenta o mezcla muy " + (s.get(s.size() - 1) > 0.45 ? "rica." : "pobre.") });
+                else if (cruces < 2) f.add(new String[] { "atencion", "Sonda de oxígeno: oscila poco." });
+                else f.add(new String[] { "bien", "Sonda de oxígeno: oscila bien." });
+            }
+        }
+        // Carga en ralentí
+        if (ralenti && !Double.isNaN(carga) && carga > 45) f.add(new String[] { "revisar", "Carga del motor: " + Math.round(carga) + " % en ralentí (normal 15 a 40). Motor forzado o MAF que mide de más." });
+        else if (ralenti && !Double.isNaN(tps) && tps > 25) f.add(new String[] { "revisar", "Mariposa: " + Math.round(tps) + " % sin acelerar. Revisar el sensor de la mariposa." });
+        // Batería
+        if (!Double.isNaN(volt)) {
+            if (andando && volt < 13.2) f.add(new String[] { "revisar", "Alternador: " + uno1(volt) + " V con el motor andando, no carga bien (normal 13,2 a 14,8)." });
+            else if (andando && volt > 14.8) f.add(new String[] { "revisar", "Alternador: " + uno1(volt) + " V, sobrecarga. Revisar el regulador." });
+            else if (andando) f.add(new String[] { "bien", "Batería y alternador: carga bien (" + uno1(volt) + " V)." });
+            else if (volt < 12.4) f.add(new String[] { "atencion", "Batería: " + uno1(volt) + " V con el motor apagado, baja." });
+            else f.add(new String[] { "bien", "Batería: buena carga (" + uno1(volt) + " V)." });
+        }
+        return f;
+    }
+
+    private void pintarEstado(TextView vista, List<String[]> filas) {
+        StringBuilder t = new StringBuilder();
+        int malos = 0, ojo = 0;
+        for (String[] f : filas) {
+            if (f[0].equals("revisar")) malos++;
+            if (f[0].equals("atencion")) ojo++;
+        }
+        t.append(malos > 0 ? "❌ Estado del vehículo: " + malos + (malos == 1 ? " cosa" : " cosas") + " a revisar" : ojo > 0 ? "⚠ Estado del vehículo: atención" : "✅ Estado del vehículo: normal").append("\n");
+        for (String[] f : filas) t.append("\n").append(f[0].equals("bien") ? "✅ " : f[0].equals("revisar") ? "❌ " : f[0].equals("atencion") ? "⚠ " : "○ ").append(f[1]);
+        int borde = malos > 0 ? Color.rgb(214, 69, 69) : ojo > 0 ? Color.rgb(224, 161, 0) : Color.rgb(159, 216, 179);
+        int relleno = malos > 0 ? Color.rgb(255, 244, 244) : ojo > 0 ? Color.rgb(255, 250, 235) : Color.rgb(243, 251, 246);
+        vista.setText(t.toString());
+        vista.setBackground(fondo(relleno, borde));
+    }
+
     private void ofrecerVivo() {
         titulo("Lectura lista");
         barra.setVisibility(View.GONE);
@@ -622,7 +789,16 @@ public class LeerAutoActivity extends Activity {
             : "Los valores se actualizan solos y siguen mientras el ELM327 esté conectado. En verde lo normal, en rojo lo que hay que revisar (motor caliente).");
         caja.removeAllViews();
         List<Integer> pids = pidsVivo();
+        // Arriba: el estado del vehículo, que se recalcula con cada vuelta de lectura.
+        TextView estadoAuto = new TextView(this);
+        estadoAuto.setTextSize(17);
+        estadoAuto.setTextColor(Color.BLACK);
+        estadoAuto.setPadding(dp(12), dp(10), dp(12), dp(10));
+        estadoAuto.setText("Estado del vehículo: juntando datos…");
+        estadoAuto.setBackground(fondo(Color.rgb(247, 249, 253), Color.rgb(201, 209, 222)));
+        caja.addView(estadoAuto);
         Map<Integer, TextView> filas = new LinkedHashMap<>();
+        Map<Integer, Grafica> graficas = new LinkedHashMap<>();
         for (int p : pids) {
             TextView t = new TextView(this);
             t.setTextSize(19);
@@ -630,11 +806,16 @@ public class LeerAutoActivity extends Activity {
             t.setPadding(dp(10), dp(6), dp(10), dp(6));
             t.setText(nombreVivo(p) + ": …");
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            l.topMargin = dp(4);
+            l.topMargin = dp(8);
             t.setLayoutParams(l);
             caja.addView(t);
             filas.put(p, t);
+            Grafica g = new Grafica(this, limitesVivo(p));
+            g.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
+            caja.addView(g);
+            graficas.put(p, g);
         }
+        Map<Integer, List<Double>> historia = new LinkedHashMap<>();
         TextView aviso = new TextView(this);
         aviso.setTextSize(16);
         aviso.setTextColor(Color.rgb(27, 79, 216));
@@ -682,6 +863,14 @@ public class LeerAutoActivity extends Activity {
                         String valor = hex.isEmpty() ? "sin dato" : valorVivo(p, hex);
                         if (p == 0x0C && !hex.isEmpty()) rpm = numero(valor);
                         String[] rev = hex.isEmpty() ? null : revisarVivo(p, numero(valor), rpm);
+                        double num = hex.isEmpty() ? Double.NaN : (p == 0x14 || p == 0x15) && hex.length() >= 2 ? Integer.parseInt(hex.substring(0, 2), 16) / 200.0 : numero(valor);
+                        if (!Double.isNaN(num)) {
+                            List<Double> hp = historia.get(p);
+                            if (hp == null) { hp = new ArrayList<>(); historia.put(p, hp); }
+                            hp.add(num);
+                            if (hp.size() > 120) hp.remove(0);
+                            graficas.get(p).agregar(num, rev != null && rev[0].equals("revisar"));
+                        }
                         String texto = nombreVivo(p) + ": " + valor + (rev == null ? "" : (rev[0].equals("bien") ? "  ✓" : "  ⚠") + "\n   normal: " + rev[1]);
                         TextView t = filas.get(p);
                         runOnUiThread(() -> {
@@ -691,6 +880,8 @@ public class LeerAutoActivity extends Activity {
                             else { t.setBackground(fondo(Color.rgb(255, 241, 241), Color.rgb(214, 69, 69))); t.setTextColor(Color.rgb(180, 35, 24)); }
                         });
                     }
+                    List<String[]> sistemas = estadoSistemas(historia);
+                    runOnUiThread(() -> pintarEstado(estadoAuto, sistemas));
                     if (ciclo % paso == 0 && vuelta.size() == pids.size()) {
                         synchronized (candadoVivo) {
                             tiemposVivo.put(System.currentTimeMillis() - inicio);
