@@ -8,7 +8,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { Box, Car, Eye, RotateCcw, ScanLine, Wrench } from "lucide-react";
+import { Box, Car, Eye, Layers, RotateCcw, ScanLine, Wrench } from "lucide-react";
+import { construirPiezas, pintar } from "./piezas3d";
 import { PIEZAS, type Disposicion } from "@/lib/dibujo";
 import { geometria, posiciones, type MarcaAuto, type Medidas, type Punto3 } from "@/lib/auto3d";
 import { NOMBRE_ESTADO_CODIGO } from "@/lib/escaner";
@@ -41,6 +42,7 @@ interface Escena {
   controles: OrbitControls;
   marcadores: { indice: number; halo: THREE.Mesh; punto: THREE.Mesh; toque: THREE.Mesh; posicion: THREE.Vector3 }[];
   irA: (vista: Vista | THREE.Vector3) => void;
+  carroceria: THREE.Group;
   liberar: () => void;
 }
 
@@ -59,7 +61,8 @@ function bloque(grupo: THREE.Group, tam: [number, number, number], pos: THREE.Ve
   return malla;
 }
 
-function construirAuto(m: Medidas, color: string, disposicion: Disposicion) {
+/** La carrocería: perfil con pasos de rueda, vidrios, focos y espejos. Las piezas van aparte (piezas3d). */
+function construirCarroceria(m: Medidas, color: string) {
   const g = geometria(m);
   const auto = new THREE.Group();
   const E = (x: number, y: number, z = 0) => enEscena(m, [x, y, z]);
@@ -99,77 +102,41 @@ function construirAuto(m: Medidas, color: string, disposicion: Disposicion) {
   vidrios.renderOrder = 3;
   auto.add(vidrios);
 
-  // Ruedas con llanta y disco de freno.
-  const ancho = Math.min(0.26, m.rueda * 0.34);
-  for (const eje of [g.ejeDel, g.ejeTras]) for (const lado of [-1, 1]) {
-    const rueda = new THREE.Group();
-    const neumatico = new THREE.Mesh(new THREE.CylinderGeometry(g.radio, g.radio, ancho, 40), material(0x22252b, { roughness: 0.9, metalness: 0 }));
-    const llanta = new THREE.Mesh(new THREE.CylinderGeometry(g.radio * 0.62, g.radio * 0.62, ancho + 0.01, 24), material(0xb9c0ca, { metalness: 0.7, roughness: 0.3 }));
-    const disco = new THREE.Mesh(new THREE.CylinderGeometry(g.radio * 0.5, g.radio * 0.5, 0.03, 24), material(0x8d939c, { metalness: 0.6 }));
-    disco.position.y = -lado * (ancho / 2 + 0.03);
-    rueda.add(neumatico, llanta, disco);
-    rueda.rotation.x = Math.PI / 2;
-    rueda.position.copy(E(eje, g.radio, lado * (m.ancho / 2 - ancho / 2 - 0.02)));
-    auto.add(rueda);
-  }
-
-  // Piezas de referencia adentro, para ubicarse.
-  const interior = new THREE.Group();
-  const vano = (g.cortafuego + 0.08) / 2;
-  const longitudinal = disposicion === "longitudinal";
-  const motorX = longitudinal ? Math.max(vano, g.ejeDel + 0.12) : vano + 0.05;
-  bloque(interior, longitudinal ? [0.7, 0.5, 0.48] : [0.48, 0.5, 0.62], E(motorX, g.altoCapo * 0.52, longitudinal ? 0 : 0.06), 0xb7c0ce);
-  bloque(interior, longitudinal ? [0.75, 0.28, 0.3] : [0.36, 0.32, 0.32], longitudinal ? E(motorX + 0.7, 0.42) : E(motorX, g.altoCapo * 0.38, -0.42), 0xc4ccd8);
-  bloque(interior, [0.04, g.altoCapo * 0.32, m.ancho - 0.5], E(0.14, g.altoCapo * 0.6), 0x5b6472);
   // Focos, luces traseras y espejos: ayudan a ver dónde es adelante.
+  const extras = new THREE.Group();
   const [fx, fy] = g.contorno[2];
   for (const lado of [-1, 1]) {
-    const foco = bloque(interior, [0.08, 0.09, 0.3], E(fx + 0.04, fy - 0.04, lado * (m.ancho / 2 - 0.22)), 0xfff6d5);
+    const foco = bloque(extras, [0.08, 0.09, 0.3], E(fx + 0.04, fy - 0.04, lado * (m.ancho / 2 - 0.22)), 0xfff6d5);
     (foco.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0xfff1b8);
-    const cola = bloque(interior, [0.05, 0.1, 0.26], E(m.largo - 0.03, g.altoCapo * 0.82, lado * (m.ancho / 2 - 0.2)), 0xc0261c);
+    const cola = bloque(extras, [0.05, 0.1, 0.26], E(m.largo - 0.03, g.altoCapo * 0.82, lado * (m.ancho / 2 - 0.2)), 0xc0261c);
     (cola.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x7a0f0a);
-    bloque(interior, [0.1, 0.08, 0.14], E(g.cortafuego + 0.2, g.altoCapo + 0.1, lado * (m.ancho / 2 + 0.06)), color);
+    bloque(extras, [0.1, 0.08, 0.14], E(g.cortafuego + 0.2, g.altoCapo + 0.1, lado * (m.ancho / 2 + 0.06)), color);
   }
-  const [bat] = posiciones("bateria", m, disposicion);
-  if (bat) bloque(interior, [0.24, 0.2, 0.17], enEscena(m, [bat[0], bat[1] - 0.08, bat[2]]), 0x3a404c);
-  const [tanque] = posiciones("estanque", m, disposicion);
-  if (tanque) bloque(interior, [0.55, 0.2, m.ancho * 0.5], enEscena(m, [tanque[0], g.suelo + 0.12, 0]), 0xc9d0dc);
-  // Tablero, volante y asientos.
-  bloque(interior, [0.35, 0.22, m.ancho - 0.2], E(g.cortafuego + 0.3, g.altoCapo + 0.02), 0x9aa3b2);
-  const volante = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 10, 32), material(0x2b3140));
-  volante.position.copy(E(g.cortafuego + 0.62, g.altoCapo + 0.12, -(m.ancho / 2 - 0.45)));
-  volante.rotation.y = Math.PI / 2;
-  volante.rotation.x = -0.35;
-  interior.add(volante);
-  const asientoX = g.cortafuego + 1.05;
-  for (const lado of [-1, 1]) {
-    bloque(interior, [0.5, 0.12, 0.48], E(asientoX, g.suelo + 0.32, lado * (m.ancho / 2 - 0.45)), 0xdfe3ea, 0.55);
-    bloque(interior, [0.12, 0.6, 0.48], E(asientoX + 0.28, g.suelo + 0.65, lado * (m.ancho / 2 - 0.45)), 0xdfe3ea, 0.55);
-  }
-  if (!g.caja && m.carroceria !== "coupe" && asientoX + 0.95 < m.largo - 0.6) {
-    bloque(interior, [0.5, 0.12, m.ancho - 0.4], E(asientoX + 0.9, g.suelo + 0.32), 0xdfe3ea, 0.55);
-    bloque(interior, [0.12, 0.55, m.ancho - 0.4], E(asientoX + 1.18, g.suelo + 0.62), 0xdfe3ea, 0.55);
-  }
-  if (g.caja) bloque(interior, [m.largo - g.caja - 0.08, 0.04, m.ancho - 0.2], E((g.caja + m.largo) / 2, g.altoCapo - 0.25), 0xd3d9e3);
-  // Escape: del motor hacia atrás, por abajo.
-  const escape = new THREE.CatmullRomCurve3([
-    E(motorX - 0.15, g.altoCapo * 0.5, 0.1), E(motorX + 0.15, g.suelo + 0.08, 0.05), E(g.ejeDel + 1.0, g.suelo + 0.02, -0.1), E(m.largo - 0.55, g.suelo + 0.05, -0.2), E(m.largo - 0.05, g.suelo + 0.12, -0.3),
-  ]);
-  interior.add(new THREE.Mesh(new THREE.TubeGeometry(escape, 60, 0.03, 8), material(0x6b4a35, { metalness: 0.5 })));
-  auto.add(interior);
+  auto.add(extras);
   return auto;
 }
 
-export default function Auto3D({ medidas, disposicion, color, marcas }: { medidas: Medidas; disposicion?: Disposicion; color: string; marcas: MarcaAuto[] }) {
+export default function Auto3D({ medidas, disposicion, color, marcas, diesel = false }: { medidas: Medidas; disposicion?: Disposicion; color: string; marcas: MarcaAuto[]; diesel?: boolean }) {
   const caja = useRef<HTMLDivElement>(null);
   const etiquetas = useRef<HTMLDivElement>(null);
   const escena = useRef<Escena | null>(null);
+  const conCarroceriaRef = useRef(true);
   const [elegida, setElegida] = useState<number | null>(marcas.length ? 0 : null);
   const [sinWebgl, setSinWebgl] = useState(false);
   const [vista, setVista] = useState<Vista>("general");
   const disp = disposicion ?? medidas.disposicion;
-  // Las posiciones de cada marca (una pieza puede estar en dos ruedas).
-  const puntos = useMemo(() => marcas.map((m) => posiciones(m.id, medidas, disp).map((p) => enEscena(medidas, p))), [marcas, medidas, disp]);
+  const [conCarroceria, setConCarroceria] = useState(true);
+  // Las piezas con su forma; las que tienen falla, pintadas enteras.
+  const piezas = useMemo(() => {
+    const r = construirPiezas(medidas, disp, diesel, new Set(marcas.map((x) => x.id)));
+    pintar(r.grupo, new Map(marcas.map((x) => [x.id, COLOR[x.nivel]])));
+    return r;
+  }, [medidas, disp, diesel, marcas]);
+  // Dónde va el número de cada marca: sobre la pieza dibujada (una pieza puede estar en dos ruedas).
+  const puntos = useMemo(
+    () => marcas.map((m) => piezas.centros.get(m.id) ?? posiciones(m.id, medidas, disp).map((p) => enEscena(medidas, p))),
+    [marcas, medidas, disp, piezas],
+  );
 
   useEffect(() => {
     const div = caja.current;
@@ -209,7 +176,9 @@ export default function Auto3D({ medidas, disposicion, color, marcas }: { medida
     sombra.scale.set(medidas.largo * 0.58, medidas.ancho * 0.62, 1);
     sombra.position.y = 0.002;
     scene.add(sombra);
-    scene.add(construirAuto(medidas, color, disp));
+    const carroceria = construirCarroceria(medidas, color);
+    carroceria.visible = conCarroceriaRef.current;
+    scene.add(carroceria, piezas.grupo);
 
     // Marcadores: punto, halo que late y una esfera más grande e invisible para tocar fácil con el dedo.
     const marcadores: Escena["marcadores"] = [];
@@ -296,7 +265,7 @@ export default function Auto3D({ medidas, disposicion, color, marcas }: { medida
       controles.update();
       const latido = 1 + 0.35 * Math.sin(reloj.elapsedTime * 4);
       for (const m of marcadores) m.halo.scale.setScalar(latido);
-      sombra.visible = camara.position.y > 0;
+      sombra.visible = piso.visible = camara.position.y > 0;
       renderer.render(scene, camara);
       // Las etiquetas con el número siguen a cada marcador en la pantalla.
       const capa = etiquetas.current;
@@ -315,7 +284,7 @@ export default function Auto3D({ medidas, disposicion, color, marcas }: { medida
     dibujar();
 
     escena.current = {
-      renderer, camara, controles, marcadores, irA,
+      renderer, camara, controles, marcadores, irA, carroceria,
       liberar: () => {
         cancelAnimationFrame(cuadro);
         observador.disconnect();
@@ -332,7 +301,7 @@ export default function Auto3D({ medidas, disposicion, color, marcas }: { medida
       },
     };
     return () => { escena.current?.liberar(); escena.current = null; };
-  }, [medidas, color, disp, marcas, puntos]);
+  }, [medidas, color, disp, marcas, puntos, piezas]);
 
   const elegir = (i: number) => {
     setElegida(i);
@@ -340,6 +309,11 @@ export default function Auto3D({ medidas, disposicion, color, marcas }: { medida
     if (p) escena.current?.irA(p);
   };
   const cambiarVista = (v: Vista) => { setVista(v); escena.current?.irA(v); };
+  const verCarroceria = (si: boolean) => {
+    setConCarroceria(si);
+    conCarroceriaRef.current = si;
+    if (escena.current) escena.current.carroceria.visible = si;
+  };
   const marcaElegida = elegida !== null ? marcas[elegida] : null;
   const etiquetasLista = marcas.flatMap((m, i) => puntos[i].map((_, j) => ({ i, j, m })));
 
@@ -358,6 +332,9 @@ export default function Auto3D({ medidas, disposicion, color, marcas }: { medida
             <Icono size={18} aria-hidden="true" /> {texto}
           </button>
         ))}
+        <button type="button" className="boton claro" aria-pressed={!conCarroceria} onClick={() => verCarroceria(!conCarroceria)}>
+          <Layers size={18} aria-hidden="true" /> {conCarroceria ? "Quitar la carrocería" : "Poner la carrocería"}
+        </button>
       </div>
       <div className="auto3d-lienzo" ref={caja} aria-label={`Auto en 3D con ${marcas.length} piezas marcadas. Gíralo con el dedo; acerca o aleja con dos dedos.`}>
         <div className="auto3d-etiquetas" ref={etiquetas}>

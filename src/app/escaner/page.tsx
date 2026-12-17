@@ -775,7 +775,7 @@ function Contenido() {
           {(lectura.codigos.length > 0 || marcas.length > 0) && (
             <section className="solo-pantalla">
               <h3>El auto en 3D: dónde está cada falla</h3>
-              <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} />
+              <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} diesel={/di[eé]sel|petr/i.test(vehiculo?.combustible ?? "")} />
             </section>
           )}
           {!vehiculo && (datos.marca || datos.modelo) && <p className="suave">Vehículo según el informe: {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}{datos.km && ` · ${datos.km} km`}</p>}
