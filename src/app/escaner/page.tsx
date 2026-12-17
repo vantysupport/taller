@@ -1,10 +1,10 @@
 "use client";
 
-import { Bluetooth, CircuitBoard, FileDown, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, Wrench, X } from "lucide-react";
+import { Bluetooth, Car, CircuitBoard, ClipboardList, FileDown, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, Wrench, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BuscarCodigo } from "@/componentes/BuscarCodigo";
 import { Dictar } from "@/componentes/Dictar";
 import { FilaGuia } from "@/componentes/Guias";
@@ -15,6 +15,9 @@ import { PasosDiagnostico } from "@/componentes/PasosDiagnostico";
 import { LeerConElm, RedVehiculo } from "@/componentes/RedVehiculo";
 import { ObdExtra } from "@/componentes/ObdExtra";
 import { TopologiaInforme } from "@/componentes/Topologia";
+import { CabeceraEscaner, EncabezadoPaso, IndiceResultado, PestanasEscaner, ResumenDiagnostico } from "@/componentes/EscanerDiseno";
+import { SelectorSII } from "@/componentes/SelectorSII";
+import type { DatosModelo } from "@/lib/seleccion";
 import { VivoContinuo, VolverAlVivo } from "@/componentes/VivoContinuo";
 import { FuncionesEspeciales } from "@/componentes/FuncionesEspeciales";
 import { leerResultadoElm, resultadoEnDireccion } from "@/lib/obd";
@@ -40,7 +43,7 @@ import { prepararFoto } from "@/lib/imagen";
 import { leerPdf } from "@/lib/pdf";
 import { fechaHora } from "@/lib/texto";
 import { actualizar, anotar, avisar, borrar, guardarEscaneo, useTaller } from "@/lib/store";
-import { TIPOS_VEHICULO, type Escaneo, type Guia, type TipoVehiculo, type Vehiculo } from "@/lib/tipos";
+import { NOMBRE_TIPO, TIPOS_VEHICULO, type Escaneo, type Guia, type TipoVehiculo, type Vehiculo } from "@/lib/tipos";
 
 /** Lo que dice la base de códigos, para la IA. */
 function baseDe(codigo: string): string {
@@ -85,7 +88,7 @@ function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; 
   const fuera = comparacion.filter((c) => c.estado === "revisar").length;
   return (
     <>
-      <section>
+      <section id="r-codigos" className="apartado">
         <h3>Códigos de falla ({lectura.codigos.length})</h3>
         {lectura.codigos.length === 0 ? (
           <p className="nota">No hay códigos de falla. Si el escáner mostró alguno, escríbelo abajo.</p>
@@ -118,14 +121,14 @@ function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; 
       </section>
 
       {revisiones.length > 0 && (
-        <section>
+        <section className="apartado">
           <h3>Datos que llaman la atención</h3>
           {revisiones.map((r) => <p key={r.nombre} className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> <span><strong>{r.nombre}: {r.valor}.</strong> {r.aviso}</span></p>)}
         </section>
       )}
 
       {comparacion.length > 0 && (
-        <section>
+        <section id="r-datos" className="apartado">
           <h3>Datos en vivo comparados con lo normal{fuera > 0 && <> · <span className="escaner-fuera">{fuera} para revisar</span></>}</h3>
           <div className="tabla-ancha">
             <table className="escaner-comparacion">
@@ -165,7 +168,7 @@ function Analisis({ analisis, codigos, guias, para, vehiculo, comparacion, alUbi
   alUbicacion: (donde: "causa" | "paso", i: number, guia: string) => void;
 }) {
   return (
-    <article className="panel escaner-analisis">
+    <article className="panel escaner-analisis" id="r-analisis">
       <h2><Sparkles size={24} aria-hidden="true" /> Análisis</h2>
       {analisis.resumen && <p className="escaner-resumen">{analisis.resumen}</p>}
       {analisis.ojo.map((o) => <p key={o} className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> {o}</p>)}
@@ -268,10 +271,9 @@ function Historial({ escaneos, alAbrir }: { escaneos: Escaneo[]; alAbrir: (e: Es
 }
 
 /** Los datos del vehículo: los registrados mandan; si no está registrado, los del informe. */
-function datosDe(v: Vehiculo | null, l: LecturaEscaner | null, escrito: string = "") {
+function datosDe(v: Vehiculo | null, l: LecturaEscaner | null, e: DatosModelo = VACIO) {
   if (v) return { marca: v.marca, modelo: v.modelo, anio: v.anio ? String(v.anio) : "", km: v.km ? String(v.km) : "" };
-  // Si el informe no dice el modelo (el ELM327 casi nunca lo dice), vale lo que escribió el mecánico.
-  const e = leerEscrito(escrito);
+  // Si el informe no dice el modelo (el ELM327 casi nunca lo dice), vale lo que eligió el mecánico.
   const l0 = l?.vehiculo;
   const mismoModelo = !!(l0?.modelo);
   return {
@@ -291,15 +293,55 @@ function leerEscrito(texto: string) {
   return { marca: marca.slice(0, 40), modelo: resto.join(" ").slice(0, 60), anio };
 }
 
-/** Lo escrito se recuerda unas horas: al volver de la app del ELM327 la página se abre de nuevo. */
+/** El vehículo elegido antes de leer (marca, modelo, año, versión, motor, combustible y carrocería). */
+const VACIO: DatosModelo = { tipo: "", marca: "", modelo: "", version: "", codigo_sii: null, puertas: null, anio: "", combustible: "", transmision: "", traccion: "", motor: "", potencia: "" };
+
+function limpiarElegido(x: Record<string, unknown>): DatosModelo {
+  const t = (k: keyof DatosModelo, largo = 80) => (typeof x[k] === "string" ? (x[k] as string).slice(0, largo) : "");
+  const tipo = t("tipo", 20);
+  return {
+    tipo: (TIPOS_VEHICULO as readonly string[]).includes(tipo) ? (tipo as TipoVehiculo) : "",
+    marca: t("marca", 40), modelo: t("modelo", 60), version: t("version"), anio: /^\d{4}$/.test(t("anio", 4)) ? t("anio", 4) : "",
+    codigo_sii: typeof x.codigo_sii === "string" ? x.codigo_sii.slice(0, 20) : null,
+    puertas: typeof x.puertas === "number" && Number.isFinite(x.puertas) ? x.puertas : null,
+    combustible: t("combustible", 20), transmision: t("transmision", 20), traccion: t("traccion", 20), motor: t("motor", 20), potencia: t("potencia", 20),
+  };
+}
+
+/** Lo elegido se recuerda unas horas: al volver de la app del ELM327 la página se abre de nuevo. */
 const CLAVE_ESCRITO = "repar-vehiculo-escrito";
-function escritoGuardado(): string {
+function elegidoGuardado(): DatosModelo | null {
   try {
-    const x = JSON.parse(localStorage.getItem(CLAVE_ESCRITO) ?? "null") as { texto?: unknown; hora?: unknown } | null;
-    return x && typeof x.texto === "string" && typeof x.hora === "number" && Date.now() - x.hora < 3 * 3600_000 ? x.texto.slice(0, 100) : "";
+    const x = JSON.parse(localStorage.getItem(CLAVE_ESCRITO) ?? "null") as { texto?: unknown; datos?: unknown; hora?: unknown } | null;
+    if (!x || typeof x.hora !== "number" || Date.now() - x.hora >= 3 * 3600_000) return null;
+    if (x.datos && typeof x.datos === "object") return limpiarElegido(x.datos as Record<string, unknown>);
+    // Versiones anteriores guardaban el texto escrito («Hyundai Porter 2014»).
+    if (typeof x.texto === "string" && x.texto.trim()) return { ...VACIO, ...leerEscrito(x.texto.slice(0, 100)) };
+    return null;
   } catch {
-    return "";
+    return null;
   }
+}
+
+/** «Hyundai Porter 2014 · 2.5 CRDi · 2497 cc · Diésel · Camión». */
+function textoElegido(d: DatosModelo): string {
+  return [[d.marca, d.modelo, d.anio].filter(Boolean).join(" "), d.version, d.motor, d.potencia, d.combustible, d.transmision, d.tipo && NOMBRE_TIPO[d.tipo]].filter(Boolean).join(" · ");
+}
+
+/** Elegir el vehículo con la nómina del SII cuando no está registrado en el taller. */
+function ElegirModelo({ datos, alCambiar, alBorrar }: { datos: DatosModelo; alCambiar: (c: Partial<DatosModelo>) => void; alBorrar: () => void }) {
+  return (
+    <div className="elegir-modelo">
+      <p><strong>O elige tipo, marca, modelo y versión</strong> (si no está registrado). Con la versión se sabe el motor, el combustible y la transmisión.</p>
+      <SelectorSII datos={datos} alCambiar={alCambiar} />
+      {datos.marca && (
+        <p className="nota elegido">
+          <span>Se leerá como: <strong>{textoElegido(datos)}</strong></span>
+          <button type="button" className="boton texto" onClick={alBorrar}>Borrar</button>
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** Primero las guías que coinciden con los códigos; después las campañas y guías del vehículo. */
@@ -342,10 +384,10 @@ async function archivosCompartidos(): Promise<File[]> {
 }
 
 const PESTANAS = [
-  { valor: "escanear", texto: "Analizar un informe", Icono: ScanLine },
-  { valor: "codigos", texto: "Buscar un código", Icono: CircuitBoard },
-  { valor: "conectar", texto: "Conectar directo", Icono: Bluetooth },
-  { valor: "funciones", texto: "Funciones especiales", Icono: Wrench },
+  { valor: "escanear", texto: "Analizar un informe", detalle: "PDF o fotos del escáner", Icono: ScanLine },
+  { valor: "conectar", texto: "Conectar directo", detalle: "ELM327 por Bluetooth o USB", Icono: Bluetooth },
+  { valor: "codigos", texto: "Buscar un código", detalle: "Qué significa y qué revisar", Icono: CircuitBoard },
+  { valor: "funciones", texto: "Funciones especiales", detalle: "Resets y aprendizajes", Icono: Wrench },
 ] as const;
 type Ver = (typeof PESTANAS)[number]["valor"];
 const leerVer = (v: string | null): Ver => (PESTANAS.some((p) => p.valor === v) ? (v as Ver) : "escanear");
@@ -373,20 +415,29 @@ function Contenido() {
   const todasLasGuias = useTaller((s) => s.guias);
   const todos = useTaller((s) => s.escaneos);
   const perfil = useTaller((s) => s.perfil);
-  const [vehiculoEscrito, setVehiculoEscrito] = useState("");
-  const escritoActual = useRef("");
-  escritoActual.current = vehiculoEscrito;
+  const [elegido, setElegido] = useState<DatosModelo>(VACIO);
+  const elegidoActual = useRef<DatosModelo>(VACIO);
+  elegidoActual.current = elegido;
+  const cambiarElegido = useCallback((c: Partial<DatosModelo>) => setElegido((d) => ({ ...d, ...c })), []);
+  const borrarElegido = useCallback(() => {
+    setElegido(VACIO);
+    try {
+      localStorage.removeItem(CLAVE_ESCRITO);
+    } catch {
+      // Sin almacenamiento.
+    }
+  }, []);
   useEffect(() => {
-    const previo = escritoGuardado();
-    if (previo) setVehiculoEscrito((v) => v || previo);
+    const previo = elegidoGuardado();
+    if (previo) setElegido((d) => (d.marca ? d : previo));
   }, []);
   useEffect(() => {
     try {
-      if (vehiculoEscrito.trim()) localStorage.setItem(CLAVE_ESCRITO, JSON.stringify({ texto: vehiculoEscrito, hora: Date.now() }));
+      if (elegido.marca.trim()) localStorage.setItem(CLAVE_ESCRITO, JSON.stringify({ datos: elegido, hora: Date.now() }));
     } catch {
       // Sin almacenamiento: solo no se recuerda.
     }
-  }, [vehiculoEscrito]);
+  }, [elegido]);
   /** El tipo de carrocería según el VIN (base NHTSA), si no hay vehículo registrado. */
   const [tipoVin, setTipoVin] = useState<TipoVehiculo | null>(null);
   /** La lectura llegó de una app de Android antigua (antes de la 1.3). */
@@ -422,11 +473,16 @@ function Contenido() {
   lecturaActual.current = lectura;
   useEffect(() => () => control.current?.abort(), []);
 
-  const datos = datosDe(vehiculo, lectura, vehiculoEscrito);
+  const datos = datosDe(vehiculo, lectura, elegido);
+  /** Bencina o diésel: del vehículo registrado o del elegido antes de leer. */
+  const combustibleAuto = vehiculo ? vehiculo.combustible ?? "" : elegido.combustible;
   const [carroceriaElegida, setCarroceriaElegida] = useState<Carroceria | null>(null);
   const medidas = useMemo(
-    () => medidasDe({ marca: datos.marca, modelo: datos.modelo, anio: datos.anio, tipo: vehiculo?.tipo ?? tipoVin, version: vehiculo?.version }),
-    [datos.marca, datos.modelo, datos.anio, vehiculo?.tipo, vehiculo?.version, tipoVin],
+    () => medidasDe({
+      marca: datos.marca, modelo: datos.modelo, anio: datos.anio,
+      tipo: vehiculo ? vehiculo.tipo ?? tipoVin : elegido.tipo || tipoVin, version: vehiculo ? vehiculo.version : elegido.version || null,
+    }),
+    [datos.marca, datos.modelo, datos.anio, vehiculo, elegido.tipo, elegido.version, tipoVin],
   );
   const marcas = useMemo(() => (lectura ? marcasDe(lectura.codigos, analisis?.causas ?? [], lectura.red) : []), [lectura, analisis]);
   const vinDistinto = !!(vehiculo?.vin && lectura?.vehiculo.vin && vehiculo.vin.toUpperCase() !== lectura.vehiculo.vin);
@@ -527,7 +583,7 @@ function Contenido() {
   };
 
   const guardar = async (l: LecturaEscaner, a: AnalisisEscaner | null, v: Vehiculo | null, id: string | null): Promise<string | null> => {
-    const d = datosDe(v, l, escritoActual.current);
+    const d = datosDe(v, l, elegidoActual.current);
     const fila = {
       vehiculo_id: v?.id ?? null,
       orden_id: v ? ordenActiva(v.id, useTaller.getState().ordenes)?.id ?? null : null,
@@ -552,12 +608,16 @@ function Contenido() {
   const analizarLectura = async (l: LecturaEscaner, v: Vehiculo | null, signal: AbortSignal) => {
     if (!l.codigos.length && !l.parametros.length) return;
     setOcupado("La IA está analizando…");
-    const d = datosDe(v, l, escritoActual.current);
+    const d = datosDe(v, l, elegidoActual.current);
     const s = useTaller.getState();
     const revisiones = revisarParametros(l.parametros).map((r) => `${r.nombre}: ${r.valor}. ${r.aviso}`);
     const ubicaciones = ubicacionesPara(v, d, s.guias);
     const respuesta = await analizarConIA({
-      vehiculo: { ...d, motor: v?.motor ?? "", combustible: v?.combustible ?? "" },
+      vehiculo: {
+        ...d,
+        motor: v ? v.motor ?? "" : [elegidoActual.current.version, elegidoActual.current.motor, elegidoActual.current.potencia].filter(Boolean).join(" · ").slice(0, 80),
+        combustible: v ? v.combustible ?? "" : elegidoActual.current.combustible,
+      },
       codigos: l.codigos.map((c) => ({ ...c, base: baseDe(c.codigo) })),
       parametros: l.parametros,
       revisiones,
@@ -626,7 +686,7 @@ function Contenido() {
     const v = useTaller.getState().vehiculos.find((x) => x.id === pedidoAhora) ?? null;
     if (v) setVehiculoId(v.id);
     // La marca (registrada o escrita) sirve para nombrar los módulos (ABS, airbag, carrocería…).
-    const r = leerResultadoElm(datos, v?.marca ?? leerEscrito(escritoGuardado() || escritoActual.current).marca);
+    const r = leerResultadoElm(datos, v?.marca ?? (elegidoGuardado() ?? elegidoActual.current).marca);
     if (!r) {
       avisar("No se entendió lo que mandó el ELM327. Vuelve a leer el auto.", { error: true });
       return;
@@ -643,7 +703,7 @@ function Contenido() {
     const l: LecturaEscaner = { ...r.lectura, red: r.red, ...(r.vivo && { vivo: r.vivo }) };
     // El ELM327 no dice el modelo: si el mecánico lo escribió antes de leer, se usa ese.
     if (!v) {
-      const e = leerEscrito(escritoGuardado() || escritoActual.current);
+      const e = elegidoGuardado() ?? elegidoActual.current;
       if (e.marca && !l.vehiculo.modelo) l.vehiculo = { ...l.vehiculo, marca: l.vehiculo.marca || e.marca, modelo: e.modelo, anio: l.vehiculo.anio || e.anio };
     }
     lecturaActual.current = l;
@@ -741,8 +801,8 @@ function Contenido() {
   // Para las funciones especiales: el vehículo elegido o el que se escribió («Toyota Yaris 2012»).
   const paraFuncion = useMemo(() => {
     if (vehiculo) return { marca: vehiculo.marca, modelo: vehiculo.modelo, anio: vehiculo.anio ? String(vehiculo.anio) : "", motor: vehiculo.motor ?? "", combustible: vehiculo.combustible ?? "" };
-    return { ...leerEscrito(vehiculoEscrito), motor: "", combustible: "" };
-  }, [vehiculo, vehiculoEscrito]);
+    return { marca: elegido.marca, modelo: elegido.modelo, anio: elegido.anio, motor: [elegido.motor, elegido.version].filter(Boolean).join(" "), combustible: elegido.combustible };
+  }, [vehiculo, elegido]);
   // La silueta de los dibujos: la del vehículo del escaneo, o la del que se escribió para las funciones especiales.
   const carroceriaDibujo = carroceriaElegida
     ?? (vehiculo || datos.marca || datos.modelo ? medidas.carroceria : medidasDe({ marca: paraFuncion.marca, modelo: paraFuncion.modelo, anio: paraFuncion.anio }).carroceria);
@@ -752,15 +812,19 @@ function Contenido() {
   return (
     <CarroceriaDibujo.Provider value={carroceriaDibujo}>
     <div className="escaner-pagina">
-      <Titulo acciones={lectura && ver === "escanear" ? <button type="button" className="boton claro" onClick={nuevo}>Empezar otro</button> : undefined}>Escáner y códigos</Titulo>
-      <div className="solo-pantalla"><Pestanas nombre="Qué hacer" opciones={PESTANAS} actual={ver} alElegir={cambiarVer} /></div>
+      <CabeceraEscaner
+        vehiculo={vehiculo ? `${textoVehiculo(vehiculo)}${vehiculo.anio ? ` ${vehiculo.anio}` : ""}` : textoElegido(elegido) || [datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}
+        estado={lectura ? `Lectura lista: ${lectura.codigos.length} ${lectura.codigos.length === 1 ? "código" : "códigos"}${lectura.red ? ` · ${lectura.red.modulos.length} módulos` : ""}` : ""}
+        acciones={lectura && ver === "escanear" ? <button type="button" className="boton claro" onClick={nuevo}>Empezar otro</button> : undefined}
+      />
+      <div className="solo-pantalla"><PestanasEscaner opciones={PESTANAS} actual={ver} alElegir={cambiarVer} /></div>
 
       {ver === "codigos" && <BuscarCodigo pedido={codigoPedido} />}
 
       {ver === "funciones" && (
         <>
-          <section className="panel">
-            <h2>El vehículo</h2>
+          <section className="panel paso-escaner">
+            <EncabezadoPaso numero={1} titulo="El vehículo" texto="Elige el vehículo: cada marca y modelo tiene su forma de hacer los resets y aprendizajes." />
             {vehiculo ? (
               <div className="fila-botones">
                 <strong className="escaner-vehiculo">{textoVehiculo(vehiculo)}{vehiculo.anio ? ` ${vehiculo.anio}` : ""}</strong>
@@ -769,10 +833,7 @@ function Contenido() {
             ) : (
               <>
                 <ElegirVehiculo alElegir={(v) => setVehiculoId(v.id)} />
-                <label className="campo">
-                  <span>O escribe marca, modelo y año</span>
-                  <input value={vehiculoEscrito} onChange={(e) => setVehiculoEscrito(e.target.value)} placeholder="Ej.: Toyota Yaris 2012" />
-                </label>
+                <ElegirModelo datos={elegido} alCambiar={cambiarElegido} alBorrar={borrarElegido} />
               </>
             )}
           </section>
@@ -785,9 +846,8 @@ function Contenido() {
       {ver === "conectar" && (
         <>
           <p>Lee el auto con un adaptador ELM327 por Bluetooth: desde la tablet o el celular con la app de Android, o desde el computador o notebook con Chrome o Edge.</p>
-          <section className="panel">
-            <h2>1. ¿Qué vehículo es?</h2>
-            <p className="suave">El ELM327 casi nunca dice el modelo: elígelo o escríbelo antes de leer, así el análisis, el 3D y los dibujos son de ese modelo.</p>
+          <section className="panel paso-escaner">
+            <EncabezadoPaso numero={1} titulo="¿Qué vehículo es?" texto="El ELM327 casi nunca dice el modelo: elígelo antes de leer. Así los módulos salen con su nombre, los datos en vivo se revisan según el motor (bencina o diésel) y el análisis, el 3D y los dibujos son de ese modelo." />
             {vehiculo ? (
               <div className="fila-botones">
                 <strong className="escaner-vehiculo">{textoVehiculo(vehiculo)}{vehiculo.anio ? ` ${vehiculo.anio}` : ""}</strong>
@@ -796,14 +856,11 @@ function Contenido() {
             ) : (
               <>
                 <ElegirVehiculo alElegir={(v) => setVehiculoId(v.id)} />
-                <label className="campo">
-                  <span>O escribe marca, modelo y año (si no está registrado)</span>
-                  <input value={vehiculoEscrito} onChange={(e) => setVehiculoEscrito(e.target.value)} placeholder="Ej.: Hyundai Porter 2014" />
-                </label>
+                <ElegirModelo datos={elegido} alCambiar={cambiarElegido} alBorrar={borrarElegido} />
               </>
             )}
           </section>
-          <section className="panel"><h2>2. Leer el auto con el ELM327</h2><LeerConElm vehiculoId={vehiculoId} marca={datos.marca} alLeer={(d) => { recibirElm(d, vehiculoId); cambiarVer("escanear"); }} /></section>
+          <section className="panel paso-escaner"><EncabezadoPaso numero={2} titulo="Leer el auto con el ELM327" texto="Enchufa el ELM327 bajo el volante y pon el contacto. Se ve el avance en vivo y la red del vehículo armándose. Leer no cambia nada en el auto." /><LeerConElm vehiculoId={vehiculoId} marca={datos.marca} combustible={combustibleAuto} alLeer={(d) => { recibirElm(d, vehiculoId); cambiarVer("escanear"); }} /></section>
         </>
       )}
 
@@ -816,8 +873,8 @@ function Contenido() {
         </div>
       )}
 
-      <section className="panel solo-pantalla">
-        <h2>1. El vehículo</h2>
+      <section className="panel paso-escaner solo-pantalla">
+        <EncabezadoPaso numero={1} titulo="El vehículo" texto="Para guardar el escaneo en su ficha y que el análisis, el 3D y los dibujos sean de ese modelo." />
         {vehiculo ? (
           <div className="fila-botones">
             <strong className="escaner-vehiculo">{textoVehiculo(vehiculo)}{vehiculo.anio ? ` ${vehiculo.anio}` : ""}</strong>
@@ -838,22 +895,19 @@ function Contenido() {
               </>
             )}
             {lectura?.red && !datos.modelo && (
-              <p className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> El auto no dijo qué modelo es{datos.marca ? ` (solo la marca: ${datos.marca})` : ""}. Elígelo o escríbelo aquí: el análisis, el 3D y los dibujos se ajustan a ese modelo.</p>
+              <p className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> El auto no dijo qué modelo es{datos.marca ? ` (solo la marca: ${datos.marca})` : ""}. Elígelo aquí: el análisis, el 3D y los dibujos se ajustan a ese modelo.</p>
             )}
             <p className="suave">Búscalo para guardar el escaneo en su ficha. Si el informe trae el VIN, se reconoce solo. Si no está registrado, se usan la marca y el modelo del informe o lo que escribas abajo.</p>
             <ElegirVehiculo alElegir={(v) => setVehiculoId(v.id)} />
-            <label className="campo">
-              <span>O escribe marca, modelo y año (si no está registrado)</span>
-              <input value={vehiculoEscrito} onChange={(e) => setVehiculoEscrito(e.target.value)} placeholder="Ej.: Hyundai Porter 2014" />
-            </label>
+            <ElegirModelo datos={elegido} alCambiar={cambiarElegido} alBorrar={borrarElegido} />
           </>
         )}
         {vinDistinto && <p className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> El VIN del informe ({lectura?.vehiculo.vin}) no es el de este vehículo. Revisa que sea el informe correcto.</p>}
       </section>
 
-      <section className="panel solo-pantalla">
-        <h2>2. El informe del escáner</h2>
-        <LeerConElm vehiculoId={vehiculoId} soloEnAndroid />
+      <section className="panel paso-escaner solo-pantalla">
+        <EncabezadoPaso numero={2} titulo="El informe del escáner" texto="Trae el informe en PDF o fotos de la pantalla del escáner, o escribe los códigos. La IA saca los códigos y los datos." />
+        <LeerConElm vehiculoId={vehiculoId} combustible={combustibleAuto} soloEnAndroid />
         {!iaLista && <p className="nota">La IA no está disponible ahora. Puedes escribir los códigos o traer el PDF: se sacan los códigos, sin análisis.</p>}
         <div className="fila-botones">
           <label className={`boton subir ${ocupado ? "inactivo" : ""}`}>
@@ -893,21 +947,32 @@ function Contenido() {
           <p>{fechaHora(new Date().toISOString())} · {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ") || "Vehículo"}{vehiculo?.placa && ` · Patente ${vehiculo.placa}`}{lectura.vehiculo.vin && ` · VIN ${lectura.vehiculo.vin}`}{datos.km && ` · ${datos.km} km`}</p>
         </header>
       )}
-      <VivoContinuo combustible={vehiculo?.combustible ?? ""} />
+      <VivoContinuo combustible={combustibleAuto} />
       {vivoEnApp && lectura && <VolverAlVivo />}
       {lectura && (
-        <section className="panel">
-          <h2>3. Lo que se leyó</h2>
-          {lectura.red ? <RedVehiculo red={lectura.red} codigos={lectura.codigos} marca={datos.marca} /> : <TopologiaInforme codigos={lectura.codigos} />}
-          {lectura.red && <ObdExtra red={lectura.red} vivo={lectura.vivo} appAntigua={appAntigua} />}
+        <section className="panel paso-escaner resultado-diagnostico" id="resultado">
+          <EncabezadoPaso numero={3} titulo="Resultado del diagnóstico" texto={lectura.red ? `Leído con el ELM327 · ${lectura.red.nombreRed}` : "Según el informe del escáner"} />
+          <ResumenDiagnostico lectura={lectura} combustible={combustibleAuto} />
+          <IndiceResultado
+            apartados={[
+              { id: "r-red", texto: "Topología de la red" },
+              { id: "r-codigos", texto: "Códigos de falla" },
+              ...(lectura.parametros.length ? [{ id: "r-datos", texto: "Datos leídos" }] : []),
+              ...(lectura.red ? [{ id: "r-pruebas", texto: "Monitores y pruebas" }] : []),
+              ...(lectura.codigos.length > 0 || marcas.length > 0 ? [{ id: "r-3d", texto: "Vehículo en 3D" }] : []),
+              ...(analisis ? [{ id: "r-analisis", texto: "Análisis y qué hacer" }] : []),
+            ]}
+          />
+          <div id="r-red" className="apartado">{lectura.red ? <RedVehiculo red={lectura.red} codigos={lectura.codigos} marca={datos.marca} /> : <TopologiaInforme codigos={lectura.codigos} />}</div>
+          {lectura.red && <div id="r-pruebas" className="apartado"><ObdExtra red={lectura.red} vivo={lectura.vivo} appAntigua={appAntigua} /></div>}
           {(lectura.codigos.length > 0 || marcas.length > 0) && (
-            <section className="solo-pantalla">
+            <section id="r-3d" className="apartado solo-pantalla">
               <h3>El auto en 3D: dónde está cada falla</h3>
-              <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} diesel={/di[eé]sel|petr/i.test(vehiculo?.combustible ?? "")} conocido={!!(datos.marca || datos.modelo)} alElegir={setCarroceriaElegida} />
+              <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} diesel={/di[eé]sel|petr/i.test(combustibleAuto)} conocido={!!(datos.marca || datos.modelo)} alElegir={setCarroceriaElegida} />
             </section>
           )}
           {!vehiculo && (datos.marca || datos.modelo) && <p className="suave">Vehículo según el informe: {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}{datos.km && ` · ${datos.km} km`}</p>}
-          <Lectura lectura={lectura} combustible={vehiculo?.combustible ?? ""} alQuitar={analisis ? undefined : quitar} />
+          <Lectura lectura={lectura} combustible={combustibleAuto} alQuitar={analisis ? undefined : quitar} />
           {hayAlgo && (
             <div className="fila-botones">
               {!analisis && (
@@ -930,7 +995,7 @@ function Contenido() {
         </div>
       )}
 
-      {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} para={para} vehiculo={[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")} comparacion={compararParametros(lectura.parametros, vehiculo?.combustible ?? "")} alUbicacion={ubicacionGuardada} />}
+      {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} para={para} vehiculo={[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")} comparacion={compararParametros(lectura.parametros, combustibleAuto)} alUbicacion={ubicacionGuardada} />}
 
       {lectura && guardado && orden && (
         <div className="fila-botones">

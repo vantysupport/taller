@@ -1431,3 +1431,75 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .vivo-linea.mal { stroke: #d64545; }
 .vivo-punto { fill: #1b4fd8; }
 .vivo-punto.mal { fill: #d64545; }
+
+/* Elegir el vehículo antes de leer */
+.elegir-modelo { display: grid; gap: 0.6rem; margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px dashed #c9d1de; }
+.elegir-modelo > p { margin: 0; }
+.nota.elegido { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
+
+/* ===== Escáner: diseño profesional ===== */
+.escaner-cabecera { display: flex; align-items: center; gap: 1rem; padding: 1.1rem 1.3rem; border-radius: 18px; background: linear-gradient(120deg, #00165c 0%, #0a39b0 62%, #0f4be0 100%); color: #fff; box-shadow: var(--sombra-alta); }
+.escaner-cabecera-icono { flex: none; display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: 14px; background: rgb(255 255 255 / 14%); border: 1px solid rgb(255 255 255 / 25%); }
+.escaner-cabecera-texto { flex: 1; min-width: 0; display: grid; gap: 0.25rem; }
+.escaner-cabecera h1 { margin: 0; font-size: 1.6rem; color: #fff; }
+.escaner-cabecera p { margin: 0; color: rgb(255 255 255 / 85%); }
+.escaner-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.35rem; }
+.escaner-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.7rem; border-radius: 999px; background: #fff; color: var(--marino); font-weight: 700; font-size: 0.9rem; }
+.escaner-chip.vacio { background: rgb(255 255 255 / 15%); color: #fff; font-weight: 600; }
+.escaner-chip.estado { background: #e4f6eb; color: var(--verde); }
+.escaner-cabecera-acciones .boton { background: #fff; }
+.escaner-pestanas { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.6rem; }
+.escaner-pestanas button { display: flex; align-items: center; gap: 0.7rem; padding: 0.75rem 0.9rem; border: 2px solid var(--linea); border-radius: 14px; background: #fff; color: var(--marino); text-align: left; box-shadow: var(--sombra); cursor: pointer; }
+.escaner-pestanas button span { display: grid; gap: 0.1rem; }
+.escaner-pestanas button small { color: var(--suave); font-size: 0.85rem; }
+.escaner-pestanas button svg { flex: none; padding: 0.4rem; width: 2.3rem; height: 2.3rem; border-radius: 10px; background: var(--azul-claro); color: var(--azul); }
+.escaner-pestanas button:hover { border-color: #b9c8ea; }
+.escaner-pestanas button[aria-pressed="true"] { border-color: var(--azul); background: var(--azul-claro); }
+.escaner-pestanas button[aria-pressed="true"] svg { background: var(--azul); color: #fff; }
+.paso-escaner { display: grid; gap: 0.8rem; }
+.paso-cabecera { display: flex; gap: 0.8rem; align-items: flex-start; padding-bottom: 0.7rem; border-bottom: 1px solid var(--linea); }
+.paso-numero { flex: none; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--azul); color: #fff; font-weight: 800; font-size: 1.05rem; }
+.paso-cabecera h2 { margin: 0; font-size: 1.3rem; }
+.paso-cabecera p { margin: 0.2rem 0 0; color: var(--suave); }
+.resultado-diagnostico { border-top: 5px solid var(--azul); }
+.diag-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.6rem; }
+.diag-cifra { display: grid; gap: 0.1rem; padding: 0.7rem 0.85rem; border: 1px solid var(--linea); border-left: 5px solid #8fa3c8; border-radius: 12px; background: #f7f9fd; }
+.diag-cifra svg { color: #5b6780; }
+.diag-cifra-titulo { font-size: 0.85rem; color: var(--suave); font-weight: 600; }
+.diag-cifra strong { font-size: 1.55rem; line-height: 1.15; color: var(--marino); }
+.diag-cifra small { color: var(--suave); }
+.diag-cifra.bien { border-left-color: var(--verde); }
+.diag-cifra.bien svg, .diag-cifra.bien strong { color: var(--verde); }
+.diag-cifra.mal { border-left-color: var(--rojo); background: #fff6f5; }
+.diag-cifra.mal svg, .diag-cifra.mal strong { color: var(--rojo); }
+.diag-cifra.ojo { border-left-color: #e0a100; background: #fffaeb; }
+.diag-cifra.ojo svg, .diag-cifra.ojo strong { color: var(--ambar); }
+.diag-indice { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.5rem; border-radius: 12px; background: var(--fondo); position: sticky; top: 0.5rem; z-index: 5; }
+.diag-indice a { padding: 0.3rem 0.8rem; border-radius: 999px; background: #fff; border: 1px solid var(--linea); color: var(--marino); font-weight: 700; font-size: 0.9rem; text-decoration: none; }
+.diag-indice a:hover { border-color: var(--azul); color: var(--azul); }
+.apartado { scroll-margin-top: 4.5rem; padding-top: 0.9rem; border-top: 1px solid var(--linea); }
+.apartado > h3, .apartado > .red-vehiculo > h3, .apartado h3:first-child { display: flex; align-items: center; gap: 0.5rem; margin-top: 0; font-size: 1.15rem; color: var(--marino); }
+#r-analisis { scroll-margin-top: 4.5rem; border-top: 5px solid var(--violeta); }
+@media (max-width: 640px) {
+  .escaner-cabecera { flex-wrap: wrap; padding: 0.9rem; }
+  .escaner-cabecera-icono { display: none; }
+  .escaner-chip { border-radius: 12px; }
+  .escaner-cabecera h1 { font-size: 1.35rem; }
+  .escaner-pestanas { grid-template-columns: 1fr 1fr; }
+  .escaner-pestanas button small { display: none; }
+}
+@media print { .resultado-diagnostico { border-top: 0; } .apartado { border-top: 0; } }
+
+/* Ficha de un código de falla */
+.ficha-codigo { display: grid; gap: 1rem; border-top: 5px solid var(--rojo); }
+.ficha-codigo-cabecera { display: flex; gap: 0.9rem; align-items: center; }
+.ficha-codigo-numero { flex: none; padding: 0.45rem 0.8rem; border-radius: 12px; background: var(--negro); color: #fff; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 1.55rem; font-weight: 800; letter-spacing: 0.06em; }
+.ficha-codigo-cabecera h2 { margin: 0 0 0.3rem; font-size: 1.3rem; }
+.codigo-partes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
+.codigo-partes span { display: grid; gap: 0.15rem; padding: 0.5rem 0.6rem; border: 1px solid var(--linea); border-radius: 10px; background: #f7f9fd; text-align: center; }
+.codigo-partes strong { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 1.35rem; color: var(--azul-oscuro); }
+.codigo-partes small { color: var(--suave); font-size: 0.82rem; line-height: 1.25; }
+.ficha-apartado { padding-top: 0.8rem; border-top: 1px solid var(--linea); }
+.ficha-apartado h3 { display: flex; align-items: center; gap: 0.5rem; margin-top: 0; color: var(--marino); }
+.ficha-apartado h3 svg { color: var(--azul); }
+@media (max-width: 640px) { .codigo-partes { grid-template-columns: 1fr 1fr; } .ficha-codigo-numero { font-size: 1.2rem; } }

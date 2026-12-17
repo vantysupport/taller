@@ -118,10 +118,16 @@ export function Topologia({ red, nodos, sinLeer = [], porQue = "", buscando }: {
 }
 
 /** La topología armada con los sistemas de un informe del escáner (PDF o fotos), cuando no hay lectura del ELM327. */
+/** Si el informe no dice el módulo, el sistema sale de la letra del código. */
+const POR_LETRA: Record<string, string> = { P: "Motor y transmisión", B: "Carrocería", C: "Chasis (frenos, dirección)", U: "Red de comunicación" };
+export function sistemaDelCodigo(c: CodigoLeido): string {
+  return c.modulo.trim() || POR_LETRA[c.codigo.trim().charAt(0).toUpperCase()] || "Sistema sin nombre";
+}
+
 export function TopologiaInforme({ codigos }: { codigos: CodigoLeido[] }) {
   const porSistema = new Map<string, CodigoLeido[]>();
   for (const c of codigos) {
-    const m = c.modulo.trim() || "Sistema sin nombre";
+    const m = sistemaDelCodigo(c);
     porSistema.set(m, [...(porSistema.get(m) ?? []), c]);
   }
   if (!porSistema.size) return null;

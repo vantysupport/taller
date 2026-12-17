@@ -55,7 +55,9 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.7";
+    private static final String VERSION = "1.3.8";
+    /** El vehículo es diésel (lo dice el Escáner): no se juzgan el MAP, la mariposa ni la sonda como en bencina. */
+    private static volatile boolean diesel;
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
@@ -171,6 +173,7 @@ public class LeerAutoActivity extends Activity {
         if (pedido != null) {
             String v = pedido.getQueryParameter("vehiculo");
             if (v != null && v.matches("[0-9a-fA-F-]{36}")) vehiculo = v;
+            if (!soloVivo) diesel = "diesel".equals(pedido.getQueryParameter("comb"));
         }
         titulo(soloVivo ? "Datos en vivo" : "Leer el auto con el ELM327");
         if (borrar) confirmarBorrado();
@@ -568,6 +571,7 @@ public class LeerAutoActivity extends Activity {
     private static String[] revisarVivo(int p, double n, double rpm) {
         if (Double.isNaN(n)) return null;
         boolean ralenti = rpm > 400 && rpm <= 1100;
+        if (diesel && (p == 0x0B || p == 0x11 || p == 0x14 || p == 0x15)) return null;
         switch (p) {
             case 0x05: return n > 105 ? new String[] { "revisar", "85 a 105 °C caliente" } : n >= 85 ? new String[] { "bien", "85 a 105 °C caliente" } : null;
             case 0x06: case 0x07: case 0x08: case 0x09: return rango(n, -10, 10, "entre -10 y 10 %");
@@ -702,11 +706,11 @@ public class LeerAutoActivity extends Activity {
         if (Double.isNaN(maf) && Double.isNaN(map)) f.add(new String[] { "falta", "Entrada de aire: el auto no entrega MAF ni MAP." });
         else if (!ralenti) f.add(new String[] { "falta", "Entrada de aire: se juzga en ralentí." });
         else if (!Double.isNaN(maf) && (maf < 1.5 || maf > 9)) f.add(new String[] { "revisar", "Entrada de aire: MAF " + uno1(maf) + " g/s en ralentí (normal 2 a 7). " + (maf < 1.5 ? "Sensor sucio o entra aire después del sensor." : "Carga extra o sensor dañado.") });
-        else if (!Double.isNaN(map) && map < 90 && (map < 25 || map > 45)) f.add(new String[] { "revisar", "Entrada de aire: MAP " + Math.round(map) + " kPa en ralentí (normal 25 a 45)." });
+        else if (!diesel && !Double.isNaN(map) && map < 90 && (map < 25 || map > 45)) f.add(new String[] { "revisar", "Entrada de aire: MAP " + Math.round(map) + " kPa en ralentí (normal 25 a 45)." });
         else f.add(new String[] { "bien", "Entrada de aire: normal en ralentí" + (Double.isNaN(maf) ? "" : " (MAF " + uno1(maf) + " g/s)") + "." });
         // Sonda delantera
         List<Double> s = h.get(0x14);
-        if (s != null && !s.isEmpty() && andando && caliente) {
+        if (!diesel && s != null && !s.isEmpty() && andando && caliente) {
             if (s.size() < 12) f.add(new String[] { "falta", "Sonda de oxígeno: juntando datos… mantén 2500 rpm unos segundos." });
             else {
                 double mn = 9, mx = -9;
@@ -722,7 +726,7 @@ public class LeerAutoActivity extends Activity {
         }
         // Carga en ralentí
         if (ralenti && !Double.isNaN(carga) && carga > 45) f.add(new String[] { "revisar", "Carga del motor: " + Math.round(carga) + " % en ralentí (normal 15 a 40). Motor forzado o MAF que mide de más." });
-        else if (ralenti && !Double.isNaN(tps) && tps > 25) f.add(new String[] { "revisar", "Mariposa: " + Math.round(tps) + " % sin acelerar. Revisar el sensor de la mariposa." });
+        else if (!diesel && ralenti && !Double.isNaN(tps) && tps > 25) f.add(new String[] { "revisar", "Mariposa: " + Math.round(tps) + " % sin acelerar. Revisar el sensor de la mariposa." });
         // Batería
         if (!Double.isNaN(volt)) {
             if (andando && volt < 13.2) f.add(new String[] { "revisar", "Alternador: " + uno1(volt) + " V con el motor andando, no carga bien (normal 13,2 a 14,8)." });

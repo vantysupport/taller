@@ -6,7 +6,7 @@ const CLAVE = "repar-en-app-android";
 /** El paquete de la app de Android (ver public/.well-known/assetlinks.json). */
 export const PAQUETE_ANDROID = "cl.reparmecanic.taller";
 /** La versión actual de la app de Android: va en el nombre del archivo para saber cuál es. */
-export const VERSION_APK = "1.3.7";
+export const VERSION_APK = "1.3.8";
 export const ARCHIVO_APK = `repar-mecanic-${VERSION_APK}.apk`;
 export const ENLACE_APK = `/descargas/${ARCHIVO_APK}`;
 

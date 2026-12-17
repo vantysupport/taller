@@ -100,7 +100,7 @@ export function RedVehiculo({ red, codigos, marca = "" }: { red: RedLeida; codig
 const APP_ANDROID = "cl.reparmecanic.taller";
 
 /** El botón que abre el lector ELM327 de la app de Android. */
-export function LeerConElm({ vehiculoId, soloEnAndroid = false, alLeer, marca = "" }: { vehiculoId: string | null; soloEnAndroid?: boolean; alLeer?: (datos: string) => void; marca?: string }) {
+export function LeerConElm({ vehiculoId, soloEnAndroid = false, alLeer, marca = "", combustible = "" }: { vehiculoId: string | null; soloEnAndroid?: boolean; alLeer?: (datos: string) => void; marca?: string; combustible?: string }) {
   const donde = useDondeEstoy();
   if (donde === null) return null;
   if (donde !== "app" && donde !== "android") {
@@ -112,12 +112,14 @@ export function LeerConElm({ vehiculoId, soloEnAndroid = false, alLeer, marca = 
     }
     return (
       <>
-        <LeerElmPc alLeer={alLeer} marca={marca} />
+        <LeerElmPc alLeer={alLeer} marca={marca} combustible={combustible} />
         <p className="suave">En la tablet o el celular Android se usa la app: <Link href="/android">ver cómo instalarla</Link>.</p>
       </>
     );
   }
-  const consulta = vehiculoId && /^[0-9a-f-]{36}$/i.test(vehiculoId) ? `?vehiculo=${vehiculoId}` : "";
+  // La app recibe el vehículo y si es diésel (para revisar bien los datos en vivo).
+  const partes = [vehiculoId && /^[0-9a-f-]{36}$/i.test(vehiculoId) && `vehiculo=${vehiculoId}`, /di[eé]sel|petr/i.test(combustible) && "comb=diesel"].filter(Boolean);
+  const consulta = partes.length ? `?${partes.join("&")}` : "";
   const respaldo = encodeURIComponent(`${window.location.origin}/android?actualizar=1`);
   const enlace = (que: "leer" | "borrar") => `intent://${que}${consulta}#Intent;scheme=reparmecanic;package=${APP_ANDROID};S.browser_fallback_url=${respaldo};end`;
   return (
