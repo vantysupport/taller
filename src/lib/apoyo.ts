@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { leerProcedimiento, type PeticionFuncion, type ProcedimientoFuncion } from "./funciones";
 import type { Contexto } from "./acciones";
 import { contextoParaIA, leerFoto, leerRespuestaPregunta, leerSalida, leerTextoResumen, MAX_AUDIO, MAX_FOTO, MAX_TEXTO, type ErrorIA, type LecturaFoto, type PeticionResumen, type RespuestaPregunta, type SalidaIA, type TextoResumen } from "./protocolo";
 import { leerAnalisis, leerLectura, MAX_TEXTO_INFORME, type AnalisisEscaner, type LecturaEscaner, type PeticionAnalisis } from "./escaner";
@@ -159,6 +160,12 @@ export async function analizarConIA(peticion: Omit<PeticionAnalisis, "internet">
   const analisis = leerAnalisis(await pedir("escaner", "application/json", JSON.stringify({ analizar: { ...peticion, internet: useApoyo.getState().internet } }), signal));
   if (!analisis) throw new SinApoyo("servicio");
   return analisis;
+}
+
+export async function funcionConIA(peticion: PeticionFuncion, signal: AbortSignal): Promise<ProcedimientoFuncion> {
+  const p = leerProcedimiento(await pedir("escaner", "application/json", JSON.stringify({ funcion: peticion }), signal));
+  if (!p) throw new SinApoyo("servicio");
+  return p;
 }
 
 export async function resumirConIA(peticion: PeticionResumen, signal: AbortSignal): Promise<TextoResumen> {

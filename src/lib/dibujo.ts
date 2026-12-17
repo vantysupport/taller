@@ -22,6 +22,8 @@ interface Pieza {
   l?: Punto;
   /** Su lugar cambia mucho entre modelos: manda la zona que diga la IA o el taller. */
   variable?: boolean;
+  /** Se marca una zona entera (por ejemplo, las cuatro ruedas), no un punto. */
+  zonaFija?: Zona;
 }
 
 export const PIEZAS = {
@@ -63,7 +65,12 @@ export const PIEZAS = {
   estanque: { corto: "Estanque de combustible", nombre: "Estanque de combustible", vista: "bajo", t: [244, 160] },
   bomba_combustible: { corto: "Bomba de combustible", nombre: "Bomba de combustible (dentro del estanque)", vista: "bajo", t: [244, 148] },
   canister: { corto: "Cánister (EVAP)", nombre: "Cánister del sistema EVAP", vista: "bajo", t: [288, 152] },
-  sensor_abs: { corto: "Sensor de rueda (ABS)", nombre: "Sensor de velocidad de rueda (ABS)", vista: "auto", t: [0, 0] },
+  sensor_abs: { corto: "Sensor de rueda (ABS)", nombre: "Sensor de velocidad de rueda (ABS)", vista: "auto", t: [0, 0], zonaFija: "ruedas_delanteras" },
+  freno_estacionamiento: { corto: "Freno de mano eléctrico (calipers traseros)", nombre: "Freno de estacionamiento eléctrico (motores en los calipers traseros)", vista: "auto", t: [0, 0], zonaFija: "ruedas_traseras" },
+  sensor_tpms: { corto: "Sensores TPMS (en las válvulas)", nombre: "Sensores de presión de neumáticos TPMS (en las válvulas)", vista: "auto", t: [0, 0], zonaFija: "ruedas_delanteras" },
+  sensor_angulo_direccion: { corto: "Sensor de ángulo de dirección", nombre: "Sensor de ángulo de dirección (SAS, en la columna bajo el volante)", vista: "cabina", t: [110, 150] },
+  unidad_abs: { corto: "Unidad del ABS", nombre: "Unidad hidráulica y módulo del ABS", vista: "motor", t: [104, 200], variable: true },
+  filtro_dpf: { corto: "Filtro de partículas (DPF)", nombre: "Filtro de partículas diésel (DPF)", vista: "bajo", t: [204, 182] },
 } as const satisfies Record<string, Pieza>;
 
 export type IdPieza = keyof typeof PIEZAS;
@@ -128,15 +135,70 @@ export interface Marca {
 /** Dónde marcar: la pieza en su lugar habitual o, si su lugar cambia según el modelo, en la zona indicada. */
 export function dondeMarcar(componente: IdPieza | null | undefined, zona: Zona | null | undefined, disposicion: Disposicion = "transversal"): Marca | null {
   const z = zona ? ZONA_EN_VISTA[zona] : null;
-  if (componente && componente !== "sensor_abs") {
+  const fija = componente ? (PIEZAS[componente] as Pieza).zonaFija : undefined;
+  if (componente && !fija) {
     const p: Pieza = PIEZAS[componente];
     if (p.variable && z) return { vista: z.vista, punto: centro(z.areas[0]), areas: z.areas };
     return { vista: p.vista, punto: disposicion === "longitudinal" && p.l ? p.l : p.t, areas: z && z.vista === p.vista ? z.areas : [] };
   }
   if (z) return { vista: z.vista, punto: centro(z.areas[0]), areas: z.areas };
-  if (componente === "sensor_abs") {
-    const a = ZONA_EN_VISTA.ruedas_delanteras.areas;
+  if (fija) {
+    const a = ZONA_EN_VISTA[fija].areas;
     return { vista: "auto", punto: centro(a[0]), areas: a };
   }
   return null;
+}
+
+/** Palabras con que se nombra cada pieza en un paso escrito a mano. La más específica va primero. */
+const PALABRAS_PIEZA: [IdPieza, RegExp][] = [
+  ["sonda_despues", /\b(?:sonda|sensor (?:de )?(?:o2|oxigeno)|lambda)\b.*\b(?:despues|post|s2|trasera)\b|\bb\d ?s2\b/],
+  ["sonda_antes", /\b(?:sonda|sensor (?:de )?(?:o2|oxigeno)|lambda)\b|\bb\d ?s1\b/],
+  ["freno_estacionamiento", /freno (?:de )?(?:mano|estacionamiento) electrico|\bepb\b/],
+  ["sensor_tpms", /\btpms\b|sensor(?:es)? de presion de (?:los )?neumaticos/],
+  ["sensor_angulo_direccion", /angulo de (?:la )?direccion|\bsas\b|sensor de giro del volante/],
+  ["unidad_abs", /(?:unidad|modulo|bomba) (?:hidraulica )?(?:del )?abs\b|\bpurga(?:r)? (?:del )?abs\b/],
+  ["sensor_abs", /sensor (?:de )?(?:velocidad de )?rueda|sensor (?:del )?abs\b/],
+  ["filtro_dpf", /\bdpf\b|filtro de particulas/],
+  ["modulo_airbag", /\bairbag\b|\bsrs\b/],
+  ["conector_obd", /conector (?:obd|de diagnostico)|\bobd ?2?\b/],
+  ["caja_fusibles_cabina", /fusibles? (?:de (?:la )?)?(?:cabina|interior|bajo el tablero)/],
+  ["caja_fusibles_motor", /fusibles?|reles?\b|relay/],
+  ["tablero_instrumentos", /tablero de instrumentos|cluster|cuadro de instrumentos|odometro|\btrip\b/],
+  ["modulo_carroceria", /\bbcm\b|\bgem\b|modulo de carroceria/],
+  ["pcm", /\b(?:pcm|ecm|ecu)\b|computador del motor/],
+  ["pedal_acelerador", /pedal (?:del )?acelerador/],
+  ["cuerpo_aceleracion", /cuerpo de aceleracion|mariposa|\betc\b|\bets\b/],
+  ["bateria", /bateria|borne/],
+  ["alternador", /alternador/],
+  ["motor_arranque", /motor de arranque|burro de arranque/],
+  ["radiador", /radiador/],
+  ["ventilador", /electroventilador|ventilador/],
+  ["deposito_refrigerante", /deposito (?:de )?(?:refrigerante|agua)|deposito de expansion/],
+  ["termostato", /termostato/],
+  ["sensor_temperatura", /sensor (?:de )?temperatura (?:del )?(?:refrigerante|motor|agua)|\bect\b/],
+  ["filtro_aire", /filtro (?:de )?aire/],
+  ["maf", /\bmaf\b|flujo de aire|caudalimetro/],
+  ["map", /\bmap\b|presion (?:absoluta )?del multiple/],
+  ["valvula_egr", /\begr\b/],
+  ["bobinas", /bobinas?|bujias?/],
+  ["inyectores", /inyector(?:es)?/],
+  ["multiple_admision", /multiple de admision/],
+  ["multiple_escape", /multiple de escape/],
+  ["sensor_ckp", /\bckp\b|sensor (?:de )?(?:posicion del )?cig[uü]enal/],
+  ["sensor_cmp", /\bcmp\b|sensor (?:de )?(?:posicion del )?arbol de levas/],
+  ["caja_cambios", /caja (?:de )?cambios|transmision/],
+  ["bomba_freno", /bomba de freno|liquido de frenos|deposito (?:del )?liquido/],
+  ["carter", /carter|tapon de (?:vaciado|aceite)/],
+  ["catalizador", /catalizador/],
+  ["silenciador", /silenciador|tubo de escape/],
+  ["bomba_combustible", /bomba de (?:combustible|bencina)/],
+  ["estanque", /estanque|tanque de combustible/],
+  ["canister", /canister|\bevap\b/],
+  ["antena_inmovilizador", /inmovilizador/],
+];
+
+/** La pieza que nombra un texto, para mostrar dónde está. null si no nombra ninguna conocida. */
+export function piezaEnTexto(texto: string): IdPieza | null {
+  const t = texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return PALABRAS_PIEZA.find(([, r]) => r.test(t))?.[0] ?? null;
 }

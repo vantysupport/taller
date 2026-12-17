@@ -1,6 +1,6 @@
 "use client";
 
-import { Bluetooth, CircuitBoard, FileDown, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { Bluetooth, CircuitBoard, FileDown, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { Pestanas, Titulo } from "@/componentes/Piezas";
 import { PasosDiagnostico } from "@/componentes/PasosDiagnostico";
 import { ProbarThinkDiag } from "@/componentes/ProbarThinkDiag";
 import { LeerConElm, RedVehiculo } from "@/componentes/RedVehiculo";
+import { FuncionesEspeciales } from "@/componentes/FuncionesEspeciales";
 import { leerResultadoElm, resultadoEnDireccion } from "@/lib/obd";
 import { BotonesFoto } from "@/componentes/TomarFoto";
 import { UbicacionPieza, type ParaVehiculo } from "@/componentes/UbicacionPieza";
@@ -288,6 +289,7 @@ const PESTANAS = [
   { valor: "escanear", texto: "Analizar un informe", Icono: ScanLine },
   { valor: "codigos", texto: "Buscar un código", Icono: CircuitBoard },
   { valor: "conectar", texto: "Conectar directo", Icono: Bluetooth },
+  { valor: "funciones", texto: "Funciones especiales", Icono: Wrench },
 ] as const;
 type Ver = (typeof PESTANAS)[number]["valor"];
 const leerVer = (v: string | null): Ver => (PESTANAS.some((p) => p.valor === v) ? (v as Ver) : "escanear");
@@ -315,6 +317,7 @@ function Contenido() {
   const todasLasGuias = useTaller((s) => s.guias);
   const todos = useTaller((s) => s.escaneos);
   const perfil = useTaller((s) => s.perfil);
+  const [vehiculoEscrito, setVehiculoEscrito] = useState("");
   const iaLista = useApoyo((s) => s.disponible === true && s.activa);
   const iaConsultada = useApoyo((s) => s.disponible !== null);
 
@@ -625,6 +628,14 @@ function Contenido() {
     if (guardado) void actualizar("escaneos", guardado, { analisis: nuevo });
   };
 
+  // Para las funciones especiales: el vehículo elegido o el que se escribió («Toyota Yaris 2012»).
+  const paraFuncion = useMemo(() => {
+    if (vehiculo) return { marca: vehiculo.marca, modelo: vehiculo.modelo, anio: vehiculo.anio ? String(vehiculo.anio) : "", motor: vehiculo.motor ?? "", combustible: vehiculo.combustible ?? "" };
+    const anio = vehiculoEscrito.match(/\b(19[5-9]\d|20\d{2})\b/)?.[1] ?? "";
+    const [marca = "", ...resto] = vehiculoEscrito.replace(anio, " ").trim().split(/\s+/);
+    return { marca: marca.slice(0, 40), modelo: resto.join(" ").slice(0, 60), anio, motor: "", combustible: "" };
+  }, [vehiculo, vehiculoEscrito]);
+
   const hayAlgo = !!lectura && (lectura.codigos.length > 0 || lectura.parametros.length > 0);
 
   return (
@@ -633,6 +644,31 @@ function Contenido() {
       <div className="solo-pantalla"><Pestanas nombre="Qué hacer" opciones={PESTANAS} actual={ver} alElegir={cambiarVer} /></div>
 
       {ver === "codigos" && <BuscarCodigo pedido={codigoPedido} />}
+
+      {ver === "funciones" && (
+        <>
+          <section className="panel">
+            <h2>El vehículo</h2>
+            {vehiculo ? (
+              <div className="fila-botones">
+                <strong className="escaner-vehiculo">{textoVehiculo(vehiculo)}{vehiculo.anio ? ` ${vehiculo.anio}` : ""}</strong>
+                <button type="button" className="boton texto" onClick={() => setVehiculoId(null)}>Cambiar</button>
+              </div>
+            ) : (
+              <>
+                <ElegirVehiculo alElegir={(v) => setVehiculoId(v.id)} />
+                <label className="campo">
+                  <span>O escribe marca, modelo y año</span>
+                  <input value={vehiculoEscrito} onChange={(e) => setVehiculoEscrito(e.target.value)} placeholder="Ej.: Toyota Yaris 2012" />
+                </label>
+              </>
+            )}
+          </section>
+          {paraFuncion.marca && paraFuncion.modelo
+            ? <section className="panel"><FuncionesEspeciales key={`${paraFuncion.marca}|${paraFuncion.modelo}|${paraFuncion.anio}`} vehiculo={paraFuncion} /></section>
+            : <p className="nota">Elige el vehículo o escribe su marca y modelo para ver las funciones.</p>}
+        </>
+      )}
 
       {ver === "conectar" && (
         <>

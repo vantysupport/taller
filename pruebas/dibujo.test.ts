@@ -113,3 +113,21 @@ describe("cifras inventadas en kilo ohmios", () => {
     expect(sinCifrasInventadas(a, "").detalle![0].como).toEqual(["Desconectar el conector"]);
   });
 });
+
+describe("pieza nombrada en un paso de guía", () => {
+  it("reconoce piezas por su nombre o sigla", async () => {
+    const { piezaEnTexto } = await import("../src/lib/dibujo");
+    expect(piezaEnTexto("Medir la sonda B1S2 con el motor caliente")).toBe("sonda_despues");
+    expect(piezaEnTexto("Desconectar el borne negativo de la batería")).toBe("bateria");
+    expect(piezaEnTexto("Limpiar la mariposa con limpiador")).toBe("cuerpo_aceleracion");
+    expect(piezaEnTexto("Revisar alimentación en el BCM")).toBe("modulo_carroceria");
+    expect(piezaEnTexto("Abrir los calipers con el freno de mano eléctrico en modo servicio")).toBe("freno_estacionamiento");
+    expect(piezaEnTexto("Apretar las tuercas de la rueda")).toBeNull();
+    expect(piezaEnTexto("Mantén presionado el botón del odómetro")).toBe("tablero_instrumentos");
+  });
+  it("las piezas de zona entera marcan las ruedas", async () => {
+    const { dondeMarcar } = await import("../src/lib/dibujo");
+    expect(dondeMarcar("freno_estacionamiento", null)?.vista).toBe("auto");
+    expect(dondeMarcar("sensor_abs", null)?.vista).toBe("auto");
+  });
+});

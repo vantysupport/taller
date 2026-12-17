@@ -1,7 +1,8 @@
 import { leerPeticionAnalisis, MAX_TEXTO_INFORME } from "@/lib/escaner";
 import { MAX_FOTO } from "@/lib/protocolo";
 import { autorizar, leerCuerpo, responder, responderFalla } from "@/lib/servidor/acceso";
-import { analizarEscaneo, FallaIA, leerCapturaEscaner, leerTextoEscaner } from "@/lib/servidor/groq";
+import { analizarEscaneo, explicarFuncion, FallaIA, leerCapturaEscaner, leerTextoEscaner } from "@/lib/servidor/groq";
+import { leerPeticionFuncion } from "@/lib/funciones";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -10,7 +11,8 @@ export const maxDuration = 60;
  * Escáner automotriz. Recibe una de tres cosas:
  * - una captura JPG de la pantalla del escáner: devuelve los códigos y datos que se leen;
  * - { texto }: el texto de un informe en PDF, con el mismo resultado;
- * - { analizar }: los códigos y datos ya revisados, para analizarlos.
+ * - { analizar }: los códigos y datos ya revisados, para analizarlos;
+ * - { funcion }: cómo hacer una función especial (reset, aprendizaje) en un vehículo.
  * Nada se guarda en el servidor.
  */
 export async function POST(req: Request) {
@@ -35,6 +37,11 @@ export async function POST(req: Request) {
       const texto = d.texto.replace(/[^\S\n]+/g, " ").trim();
       if (texto.length < 5 || texto.length > MAX_TEXTO_INFORME) throw new FallaIA(texto.length < 5 ? "entrada" : "tamano", texto.length < 5 ? 400 : 413);
       return responder(await leerTextoEscaner(texto));
+    }
+    if (d.funcion !== undefined) {
+      const pf = leerPeticionFuncion(d.funcion);
+      if (!pf) throw new FallaIA("entrada", 400);
+      return responder(await explicarFuncion(pf));
     }
     const peticion = leerPeticionAnalisis(d.analizar);
     if (!peticion) throw new FallaIA("entrada", 400);

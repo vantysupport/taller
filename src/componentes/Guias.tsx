@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenText, Check, ChevronRight, FileText, Clock, Copy, MessageCircle, Package, Pencil, Pin, PinOff, Plus, Square, Trash2, TriangleAlert, Volume2, Wrench, X } from "lucide-react";
+import { BookOpenText, Check, Image as Imagen, MapPin, Video, ChevronRight, FileText, Clock, Copy, MessageCircle, Package, Pencil, Pin, PinOff, Plus, Square, Trash2, TriangleAlert, Volume2, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -19,7 +19,8 @@ import { Combo } from "./Combo";
 import { Dictar } from "./Dictar";
 import { useArchivo } from "./Medios";
 import { BotonesFoto } from "./TomarFoto";
-import { DiagramaZona } from "./DiagramaZona";
+import { DiagramaPieza, DiagramaZona } from "./DiagramaZona";
+import { PIEZAS, piezaEnTexto } from "@/lib/dibujo";
 import { NOMBRE_ZONA, ZONAS, type Zona } from "@/lib/zonas";
 
 const OPCIONES_ZONA = [{ valor: "", texto: "Sin zona" }, ...ZONAS.map((z) => ({ valor: z, texto: NOMBRE_ZONA[z] }))];
@@ -127,6 +128,26 @@ export function VerGuia({ guia: g, alEditar, alCopiar, alBorrar }: { guia: Guia;
   const [hechos, setHechos] = useState<Set<number>>(new Set());
   useEffect(() => setHechos(new Set()), [g.id]);
   const numerados = pasos.filter((p) => !p.aviso).length;
+  // La pieza que nombra cada paso, para mostrar dónde está. Si varios pasos nombran la misma, el dibujo va solo en el primero.
+  const piezas = useMemo(() => {
+    const vistas = new Set<string>();
+    return pasos.map((p) => {
+      // «Antes:» y «Comprobar:» son condiciones, no lugares.
+      const id = p.aviso || /^(?:antes|comprobar)\s*:/i.test(p.texto) ? null : piezaEnTexto(p.texto);
+      if (!id || vistas.has(id)) return null;
+      vistas.add(id);
+      return id;
+    });
+  }, [pasos]);
+  const [dibujos, setDibujos] = useState<Set<number>>(new Set());
+  const verDibujo = (i: number) => setDibujos((d) => {
+    const nuevo = new Set(d);
+    if (nuevo.has(i)) nuevo.delete(i);
+    else nuevo.add(i);
+    return nuevo;
+  });
+  const vehiculoGuia = [g.marca, g.modelo].filter(Boolean).join(" ");
+  const consulta = encodeURIComponent([vehiculoGuia, g.titulo.replace(/\(.*?\)/g, "")].filter(Boolean).join(" "));
   const cambiar = (i: number) => setHechos((h) => {
     const nuevo = new Set(h);
     if (nuevo.has(i)) nuevo.delete(i);
@@ -188,16 +209,30 @@ export function VerGuia({ guia: g, alEditar, alCopiar, alBorrar }: { guia: Guia;
                 {p.aviso ? (
                   <p className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> {p.texto}</p>
                 ) : (
-                  <button type="button" className="paso" aria-pressed={hechos.has(i)} onClick={() => cambiar(i)}>
-                    <span className="paso-numero" aria-hidden="true">{p.numero}</span>
-                    <span className="paso-texto">{p.texto}</span>
-                  </button>
+                  <>
+                    <button type="button" className="paso" aria-pressed={hechos.has(i)} onClick={() => cambiar(i)}>
+                      <span className="paso-numero" aria-hidden="true">{p.numero}</span>
+                      <span className="paso-texto">{p.texto}</span>
+                    </button>
+                    {piezas[i] && (
+                      <button type="button" className="boton texto paso-donde" aria-expanded={dibujos.has(i)} onClick={() => verDibujo(i)}>
+                        <MapPin size={18} aria-hidden="true" /> {dibujos.has(i) ? "Ocultar el dibujo" : `Ver dónde está: ${PIEZAS[piezas[i]!].corto}`}
+                      </button>
+                    )}
+                    {piezas[i] && dibujos.has(i) && <DiagramaPieza componente={piezas[i]} compacto />}
+                  </>
                 )}
               </li>
             ))}
           </ol>
         )}
         {hechos.size > 0 && <button type="button" className="boton texto" onClick={() => setHechos(new Set())}>Desmarcar todos</button>}
+        {pasos.length > 0 && (
+          <div className="fila-botones guia-buscar">
+            <a className="boton claro" href={`https://www.youtube.com/results?search_query=${consulta}`} target="_blank" rel="noopener noreferrer"><Video size={20} /> Videos de este trabajo</a>
+            <a className="boton claro" href={`https://www.google.com/search?tbm=isch&q=${consulta}`} target="_blank" rel="noopener noreferrer"><Imagen size={20} /> Fotos y diagramas</a>
+          </div>
+        )}
       </section>
 
       {g.archivos.length > 0 && (
