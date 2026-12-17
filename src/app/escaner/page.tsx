@@ -1,6 +1,6 @@
 "use client";
 
-import { Bluetooth, CircuitBoard, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { Bluetooth, CircuitBoard, FileDown, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -10,6 +10,8 @@ import { FilaGuia } from "@/componentes/Guias";
 import { Pestanas, Titulo } from "@/componentes/Piezas";
 import { PasosDiagnostico } from "@/componentes/PasosDiagnostico";
 import { ProbarThinkDiag } from "@/componentes/ProbarThinkDiag";
+import { LeerConElm, RedVehiculo } from "@/componentes/RedVehiculo";
+import { leerResultadoElm, resultadoEnDireccion } from "@/lib/obd";
 import { BotonesFoto } from "@/componentes/TomarFoto";
 import { UbicacionPieza, type ParaVehiculo } from "@/componentes/UbicacionPieza";
 import { useDondeEstoy } from "@/lib/android";
@@ -312,6 +314,7 @@ function Contenido() {
   const trabajos = useTaller((s) => s.trabajos);
   const todasLasGuias = useTaller((s) => s.guias);
   const todos = useTaller((s) => s.escaneos);
+  const perfil = useTaller((s) => s.perfil);
   const iaLista = useApoyo((s) => s.disponible === true && s.activa);
   const iaConsultada = useApoyo((s) => s.disponible !== null);
 
@@ -448,6 +451,7 @@ function Contenido() {
       codigos: l.codigos,
       parametros: l.parametros,
       analisis: a,
+      red: l.red ?? null,
     };
     if (id) return (await actualizar("escaneos", id, fila)) ? id : null;
     const nuevoId = await guardarEscaneo(fila);
@@ -514,6 +518,55 @@ function Contenido() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compartido, iaConsultada]);
 
+  // Lo que leyó la app de Android con el ELM327 llega en la dirección (#obd=…): se muestra, se analiza y se guarda.
+  useEffect(() => {
+    if (!iaConsultada) return;
+    // Si el Escáner ya estaba abierto, la app solo cambia el #: no se recarga la página.
+    const revisar = () => {
+      const datos = resultadoEnDireccion(window.location.hash);
+      if (datos) recibirElm(datos);
+    };
+    revisar();
+    window.addEventListener("hashchange", revisar);
+    return () => window.removeEventListener("hashchange", revisar);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [iaConsultada]);
+
+  const recibirElm = (datos: string) => {
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    const pedidoAhora = new URLSearchParams(window.location.search).get("vehiculo");
+    const v = useTaller.getState().vehiculos.find((x) => x.id === pedidoAhora) ?? null;
+    if (v) setVehiculoId(v.id);
+    const r = leerResultadoElm(datos, v?.marca ?? "");
+    if (!r) {
+      avisar("No se entendió lo que mandó el ELM327. Vuelve a leer el auto.", { error: true });
+      return;
+    }
+    if (r.sinRespuesta) {
+      avisar("El auto no contestó. Revisa que el contacto esté puesto y que el ELM327 esté bien enchufado.", { error: true });
+      return;
+    }
+    control.current?.abort();
+    const l: LecturaEscaner = { ...r.lectura, red: r.red };
+    lecturaActual.current = l;
+    setLectura(l);
+    setAnalisis(null);
+    setGuardado(null);
+    setAnotado(false);
+    avisar(`Leído: ${l.codigos.length} ${l.codigos.length === 1 ? "código" : "códigos"} en ${r.red.modulos.length} ${r.red.modulos.length === 1 ? "módulo" : "módulos"}.`);
+    void conIA(async (signal) => {
+      const veh = reconocer(l, v);
+      if (iaDisponible() && l.codigos.length) await analizarLectura(l, veh, signal);
+      else await guardar(l, null, veh, null);
+    });
+  };
+
+  /** El informe para imprimir o guardar en PDF, con todo abierto. */
+  const informePdf = () => {
+    document.querySelectorAll<HTMLDetailsElement>(".escaner-pagina details").forEach((d) => (d.open = true));
+    window.print();
+  };
+
   // Si se elige el vehículo después de guardar, el escaneo pasa a su ficha.
   useEffect(() => {
     if (!guardado || !vehiculo || !lectura) return;
@@ -545,7 +598,7 @@ function Contenido() {
     control.current?.abort();
     setOcupado(null);
     if (e.vehiculo_id) setVehiculoId(e.vehiculo_id);
-    const l = { vehiculo: { marca: e.marca ?? "", modelo: e.modelo ?? "", anio: e.anio ? String(e.anio) : "", vin: "", km: e.km ? String(e.km) : "" }, codigos: e.codigos, parametros: e.parametros };
+    const l: LecturaEscaner = { vehiculo: { marca: e.marca ?? "", modelo: e.modelo ?? "", anio: e.anio ? String(e.anio) : "", vin: "", km: e.km ? String(e.km) : "" }, codigos: e.codigos, parametros: e.parametros, ...(e.red && { red: e.red }) };
     lecturaActual.current = l;
     setLectura(l);
     setAnalisis(e.analisis);
@@ -575,30 +628,31 @@ function Contenido() {
   const hayAlgo = !!lectura && (lectura.codigos.length > 0 || lectura.parametros.length > 0);
 
   return (
-    <>
+    <div className="escaner-pagina">
       <Titulo acciones={lectura && ver === "escanear" ? <button type="button" className="boton claro" onClick={nuevo}>Empezar otro</button> : undefined}>Escáner y códigos</Titulo>
-      <Pestanas nombre="Qué hacer" opciones={PESTANAS} actual={ver} alElegir={cambiarVer} />
+      <div className="solo-pantalla"><Pestanas nombre="Qué hacer" opciones={PESTANAS} actual={ver} alElegir={cambiarVer} /></div>
 
       {ver === "codigos" && <BuscarCodigo pedido={codigoPedido} />}
 
       {ver === "conectar" && (
         <>
           <p>Para leer el auto sin la app del escáner, conectando la tablet directo al conector OBD2 por Bluetooth.</p>
-          <p className="nota">El ThinkDiag no acepta conexión directa (ya se probó): con él, usa su app y trae aquí el informe. La conexión directa será con un adaptador ELM327; se agregará a la app de Android.</p>
-          <ProbarThinkDiag />
+          <p className="nota">El ThinkDiag no acepta conexión directa (ya se probó): con él, usa su app y trae aquí el informe. La conexión directa es con un adaptador ELM327, desde la app de Android.</p>
+          <section className="panel"><h2>Con un adaptador ELM327 (Bluetooth)</h2><LeerConElm vehiculoId={vehiculoId} /></section>
+          <details className="panel"><summary>Probar otro equipo Bluetooth</summary><ProbarThinkDiag /></details>
         </>
       )}
 
       {ver === "escanear" && (<>
-      <p>Haz el diagnóstico con el escáner en su app. Después trae aquí el informe en PDF o fotos de la pantalla: la IA lee los códigos y los datos, y te dice qué revisar.</p>
+      <p className="solo-pantalla">Haz el diagnóstico con el escáner en su app. Después trae aquí el informe en PDF o fotos de la pantalla: la IA lee los códigos y los datos, y te dice qué revisar.</p>
       {donde !== "app" && donde !== null && (
-        <div className="panel escaner-app">
+        <div className="panel escaner-app solo-pantalla">
           <p><Smartphone size={22} aria-hidden="true" /> <strong>Lo más rápido es la app de Android:</strong> en la app del escáner tocas <strong>Compartir → repar.mecanic</strong> y el informe llega solo.</p>
           <Link href="/android" className="boton claro">{donde === "android" ? "Instalar la app" : "Instalarla en la tablet"}</Link>
         </div>
       )}
 
-      <section className="panel">
+      <section className="panel solo-pantalla">
         <h2>1. El vehículo</h2>
         {vehiculo ? (
           <div className="fila-botones">
@@ -626,8 +680,9 @@ function Contenido() {
         {vinDistinto && <p className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> El VIN del informe ({lectura?.vehiculo.vin}) no es el de este vehículo. Revisa que sea el informe correcto.</p>}
       </section>
 
-      <section className="panel">
+      <section className="panel solo-pantalla">
         <h2>2. El informe del escáner</h2>
+        <LeerConElm vehiculoId={vehiculoId} soloEnAndroid />
         {!iaLista && <p className="nota">La IA no está disponible ahora. Puedes escribir los códigos o traer el PDF: se sacan los códigos, sin análisis.</p>}
         <div className="fila-botones">
           <label className={`boton subir ${ocupado ? "inactivo" : ""}`}>
@@ -661,8 +716,16 @@ function Contenido() {
       </section>
 
       {lectura && (
+        <header className="solo-papel escaner-portada">
+          <h1>Informe de diagnóstico</h1>
+          <p><strong>{perfil.nombre_taller || "repar.mecanic"}</strong>{perfil.telefono && ` · ${perfil.telefono}`}{perfil.direccion && ` · ${perfil.direccion}`}</p>
+          <p>{fechaHora(new Date().toISOString())} · {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ") || "Vehículo"}{vehiculo?.placa && ` · Patente ${vehiculo.placa}`}{lectura.vehiculo.vin && ` · VIN ${lectura.vehiculo.vin}`}{datos.km && ` · ${datos.km} km`}</p>
+        </header>
+      )}
+      {lectura && (
         <section className="panel">
           <h2>3. Lo que se leyó</h2>
+          {lectura.red && <RedVehiculo red={lectura.red} codigos={lectura.codigos} />}
           {!vehiculo && (datos.marca || datos.modelo) && <p className="suave">Vehículo según el informe: {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}{datos.km && ` · ${datos.km} km`}</p>}
           <Lectura lectura={lectura} combustible={vehiculo?.combustible ?? ""} alQuitar={analisis ? undefined : quitar} />
           {hayAlgo && (
@@ -673,6 +736,7 @@ function Contenido() {
                 </button>
               )}
               {!guardado && <button type="button" className="boton claro" disabled={!!ocupado} onClick={() => lectura && void guardar(lectura, analisis, vehiculo, null)}>Guardar sin analizar</button>}
+              <button type="button" className="boton claro" onClick={informePdf}><FileDown size={22} /> Informe en PDF</button>
             </div>
           )}
         </section>
@@ -704,9 +768,9 @@ function Contenido() {
         </div>
       )}
 
-      <Historial escaneos={escaneos} alAbrir={abrir} />
+      <div className="solo-pantalla"><Historial escaneos={escaneos} alAbrir={abrir} /></div>
       </>)}
-    </>
+    </div>
   );
 }
 

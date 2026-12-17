@@ -1,0 +1,93 @@
+"use client";
+
+import { Bluetooth, Cable, Eraser, CircleAlert, CircleCheck, CircleHelp } from "lucide-react";
+import Link from "next/link";
+import { useDondeEstoy } from "@/lib/android";
+import { NOMBRE_ESTADO_CODIGO, type CodigoLeido } from "@/lib/escaner";
+import { esCan, type RedLeida } from "@/lib/obd";
+
+/** El árbol de la red: del conector OBD2 a cada módulo que contestó, con sus fallas. */
+export function RedVehiculo({ red, codigos }: { red: RedLeida; codigos: CodigoLeido[] }) {
+  const conFallas = red.modulos.filter((m) => m.fallas > 0).length;
+  const can = esCan(red.protocolo);
+  return (
+    <div className="red-vehiculo">
+      <h3><Cable size={22} aria-hidden="true" /> Red del vehículo</h3>
+      <p className="suave">
+        {red.nombreRed}{red.bateria && ` · Batería ${red.bateria} V`} · {red.modulos.length} {red.modulos.length === 1 ? "módulo respondió" : "módulos respondieron"}
+        {red.modulos.length > 0 && (conFallas ? `, ${conFallas} con fallas` : ", ninguno con fallas")}
+      </p>
+      {red.borrado && (
+        <p className={red.borrado.aceptado ? "paso-aviso borrado-ok" : "paso-aviso"}>
+          {red.borrado.aceptado
+            ? <>Se borraron los códigos del motor{red.borrado.antes.length > 0 && <> (había: {red.borrado.antes.join(", ")})</>}. {red.borrado.volvieron.length
+                ? <strong>Volvieron enseguida: {red.borrado.volvieron.join(", ")}. La falla sigue.</strong>
+                : "Por ahora no volvió ninguno: prueba el auto andando para confirmar."}</>
+            : "El auto no aceptó el borrado. Revisa que el contacto esté puesto con el motor apagado y vuelve a intentar."}
+        </p>
+      )}
+      <ul className="red-arbol">
+        <li>
+          <span className="red-nodo red-raiz">Conector OBD2 {can ? "· red CAN (pines 6 y 14)" : "· línea K (pin 7)"}</span>
+          <ul>
+            {red.modulos.map((m) => {
+              const suyos = codigos.filter((c) => c.modulo === m.nombre);
+              const clase = m.fallas ? "con-fallas" : m.sinLectura ? "sin-lectura" : "bien";
+              const Icono = m.fallas ? CircleAlert : m.sinLectura ? CircleHelp : CircleCheck;
+              return (
+                <li key={m.direccion} className={`red-modulo ${clase}`}>
+                  <span className="red-nodo">
+                    <Icono size={24} aria-hidden="true" />
+                    <span className="red-texto">
+                      <strong>{m.nombre}</strong>{m.probable && <span className="suave"> (nombre probable)</span>}
+                      <span className="suave">Dirección {m.direccion}{m.pieza && ` · ${m.pieza}`}</span>
+                    </span>
+                    <span className="red-estado">{m.fallas ? `${m.fallas} ${m.fallas === 1 ? "falla" : "fallas"}` : m.sinLectura ? "No dejó leer" : "Sin fallas"}</span>
+                  </span>
+                  {suyos.length > 0 && (
+                    <ul className="red-codigos">
+                      {suyos.map((c) => <li key={c.codigo}><strong>{c.codigo}</strong>{c.estado && <span className="suave"> · {NOMBRE_ESTADO_CODIGO[c.estado]}</span>}</li>)}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </li>
+      </ul>
+      {red.buscoModulos
+        ? <p className="nota">Se revisaron todas las direcciones de la red CAN. Los módulos que van en otra red (a veces puertas, radio o la carrocería) no se ven desde el conector con un ELM327: si falta alguno, revísalo con el escáner.</p>
+        : <p className="nota">Este auto usa {red.nombreRed}: con el ELM327 se leen el motor y la transmisión por OBD2. ABS, airbag y carrocería se revisan con el escáner.</p>}
+    </div>
+  );
+}
+
+const APP_ANDROID = "cl.reparmecanic.taller";
+
+/** El botón que abre el lector ELM327 de la app de Android. */
+export function LeerConElm({ vehiculoId, soloEnAndroid = false }: { vehiculoId: string | null; soloEnAndroid?: boolean }) {
+  const donde = useDondeEstoy();
+  if (donde === null) return null;
+  if (donde !== "app" && donde !== "android") {
+    if (soloEnAndroid) return null;
+    return (
+      <p className="nota">
+        <Bluetooth size={20} aria-hidden="true" /> Para leer el auto con el <strong>ELM327</strong> se usa la app de Android en la tablet. <Link href="/android">Ver cómo instalarla</Link>.
+      </p>
+    );
+  }
+  const consulta = vehiculoId && /^[0-9a-f-]{36}$/i.test(vehiculoId) ? `?vehiculo=${vehiculoId}` : "";
+  const respaldo = encodeURIComponent(`${window.location.origin}/android?actualizar=1`);
+  const enlace = (que: "leer" | "borrar") => `intent://${que}${consulta}#Intent;scheme=reparmecanic;package=${APP_ANDROID};S.browser_fallback_url=${respaldo};end`;
+  return (
+    <div className="leer-elm">
+      <a className="boton" href={enlace("leer")}><Bluetooth size={22} aria-hidden="true" /> Leer el auto con el ELM327</a>
+      <p className="suave">Enchufa el ELM327 bajo el volante y pon el contacto. Se leen las fallas de todos los módulos, los datos en vivo y el cuadro congelado. <strong>Leer no cambia nada en el auto.</strong></p>
+      <details className="leer-elm-borrar">
+        <summary>Después de reparar: borrar los códigos del motor</summary>
+        <p>Borra los códigos guardados del motor, el cuadro congelado y los monitores de emisiones. Hazlo solo después de reparar, con el contacto puesto y el motor apagado. La app pide confirmar y después vuelve a leer para ver si algún código regresa.</p>
+        <a className="boton claro" href={enlace("borrar")}><Eraser size={22} aria-hidden="true" /> Borrar códigos del motor</a>
+      </details>
+    </div>
+  );
+}

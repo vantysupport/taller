@@ -1159,3 +1159,40 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .paso-diag-resultado .bien svg { color: #2e8b57; }
 .paso-diag-resultado .mal { background: #fdf0ec; }
 .paso-diag-resultado .mal svg { color: #c0392b; }
+
+/* Red del vehículo (lectura directa con ELM327) */
+.escaner-pagina { display: contents; }
+.solo-papel { display: none; }
+.leer-elm { display: grid; gap: 0.4rem; margin-bottom: 0.8rem; justify-items: start; }
+.red-vehiculo { display: grid; gap: 0.5rem; margin-bottom: 1rem; padding: 0.9rem 1rem; border: 1px solid var(--borde, #d6dbe6); border-radius: 14px; background: #f7f9fd; }
+.red-vehiculo h3 { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 1.15rem; }
+.red-vehiculo p { margin: 0; }
+.red-arbol, .red-arbol ul { list-style: none; margin: 0; padding: 0; }
+.red-arbol > li > ul { margin-left: 1.1rem; padding-left: 1.1rem; border-left: 3px solid #8fa3c8; display: grid; gap: 0.45rem; padding-top: 0.5rem; }
+.red-modulo { position: relative; }
+.red-modulo::before { content: ""; position: absolute; left: -1.1rem; top: 1.35rem; width: 1rem; border-top: 3px solid #8fa3c8; }
+.red-nodo { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.75rem; border-radius: 12px; background: #fff; border: 2px solid #d6dbe6; }
+.red-raiz { font-weight: 700; background: #00165c; color: #fff; border-color: #00165c; display: inline-flex; }
+.red-texto { display: grid; flex: 1; min-width: 0; }
+.red-estado { font-weight: 700; white-space: nowrap; }
+.red-modulo.bien .red-nodo { border-color: #9fd8b3; }
+.red-modulo.bien svg, .red-modulo.bien .red-estado { color: #0b6b36; }
+.red-modulo.con-fallas .red-nodo { border-color: #e7a0a0; background: #fff4f4; }
+.red-modulo.con-fallas svg, .red-modulo.con-fallas .red-estado { color: #b42318; }
+.red-modulo.sin-lectura svg, .red-modulo.sin-lectura .red-estado { color: #8a5a00; }
+.red-codigos { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.35rem 0 0 2.6rem !important; }
+.red-codigos li { padding: 0.15rem 0.55rem; border-radius: 999px; background: #fde2e2; color: #7a1010; }
+@media print {
+  .solo-papel { display: block !important; }
+  .escaner-portada { padding-bottom: 8pt; border-bottom: 2pt solid #000; }
+  .escaner-portada h1 { margin: 0 0 4pt; font-size: 18pt; color: #000; }
+  .escaner-portada p { margin: 0; }
+  .escaner-pagina button, .escaner-pagina .boton, .escaner-pagina summary svg { display: none !important; }
+  .escaner-pagina .panel, .red-vehiculo, .paso-diag { break-inside: avoid-page; box-shadow: none; }
+  .paso-diag { break-inside: avoid; }
+}
+.borrado-ok { background: #e7f6ec; border-color: #9fd8b3; }
+.leer-elm-borrar { width: 100%; }
+.leer-elm-borrar summary { cursor: pointer; font-weight: 700; color: var(--azul, #1f4fd1); padding: 0.4rem 0; }
+.leer-elm-borrar p { margin: 0.3rem 0 0.6rem; }
+.android-nueva { border-left: 5px solid #1f4fd1; }

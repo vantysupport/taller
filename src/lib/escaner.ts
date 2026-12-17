@@ -1,4 +1,5 @@
 import { leerDisposicion, leerPieza, type Disposicion, type IdPieza } from "./dibujo";
+import type { RedLeida } from "@/lib/obd";
 import { direccionSegura, MAX_FUENTES, type Fuente } from "./fuentes";
 import { fechaCorta, normalizar } from "./texto";
 import type { Escaneo, Orden, Trabajo, Vehiculo } from "./tipos";
@@ -48,6 +49,8 @@ export interface LecturaEscaner {
   vehiculo: VehiculoInforme;
   codigos: CodigoLeido[];
   parametros: ParametroLeido[];
+  /** Solo si se leyó directo con el ELM327: la red y sus módulos. */
+  red?: RedLeida;
 }
 
 export const ORIGENES = ["base", "guia", "internet", "general"] as const;
@@ -241,7 +244,8 @@ export function juntarLecturas(a: LecturaEscaner, b: LecturaEscaner): LecturaEsc
   }
   const parametros = [...a.parametros];
   for (const p of b.parametros) if (!parametros.some((y) => normalizar(y.nombre) === normalizar(p.nombre) && normalizar(y.modulo) === normalizar(p.modulo))) parametros.push(p);
-  return { vehiculo, codigos: codigos.slice(0, MAX_CODIGOS), parametros: parametros.slice(0, MAX_PARAMETROS) };
+  const red = a.red ?? b.red;
+  return { vehiculo, codigos: codigos.slice(0, MAX_CODIGOS), parametros: parametros.slice(0, MAX_PARAMETROS), ...(red && { red }) };
 }
 
 /**

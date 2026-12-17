@@ -1,4 +1,5 @@
 import type { AnalisisEscaner, CodigoLeido, ParametroLeido } from "./escaner";
+import type { RedLeida } from "@/lib/obd";
 import type { Zona } from "./zonas";
 export const TIPOS_VEHICULO = [
   "sedan", "hatchback", "station", "coupe", "convertible", "suv", "todoterreno", "pickup", "minivan", "furgon", "van", "camion", "tracto", "bus",
@@ -328,6 +329,8 @@ export interface Escaneo {
   codigos: CodigoLeido[];
   parametros: ParametroLeido[];
   analisis: AnalisisEscaner | null;
+  /** La red y sus módulos, si se leyó directo con el ELM327. */
+  red?: RedLeida | null;
   creado_en: string;
 }
 

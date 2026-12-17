@@ -10,12 +10,24 @@ import { ENLACE_APK, useDondeEstoy } from "@/lib/android";
 export default function Pagina() {
   const donde = useDondeEstoy();
   const [direccion, setDireccion] = useState("");
-  useEffect(() => setDireccion(`${location.host}/android`), []);
+  const [actualizar, setActualizar] = useState(false);
+  useEffect(() => {
+    setDireccion(`${location.host}/android`);
+    setActualizar(new URLSearchParams(location.search).has("actualizar"));
+  }, []);
 
   return (
     <>
       <Titulo>App de Android</Titulo>
       <p>Con la app instalada, <strong>repar.mecanic</strong> aparece al tocar <strong>Compartir</strong> en la app del escáner, en Fotos o en Archivos. El informe llega directo al Escáner, se lee, se analiza y queda en la ficha del vehículo.</p>
+
+      {(donde === "app" || actualizar) && (
+        <section className="panel android-nueva">
+          <h2>Versión nueva 1.1: lee el auto con el ELM327</h2>
+          <p>{actualizar ? "Tu app es de antes y todavía no trae el lector ELM327." : "Si «Leer el auto con el ELM327» no abre nada, tu app es de antes."} Descarga la nueva e instálala <strong>encima</strong>: no se pierde nada.</p>
+          <a href={ENLACE_APK} className="boton" download>Descargar la versión 1.1</a>
+        </section>
+      )}
 
       {donde === "app" && (
         <section className="panel android-lista">
