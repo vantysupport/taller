@@ -14,11 +14,12 @@ const config: NextConfig = {
       { source: "/gastos", destination: "/cobros?ver=gastos", permanent: false },
       { source: "/codigos", destination: "/escaner?ver=codigos", permanent: false },
       // El enlace antiguo de la app de Android lleva siempre a la versión actual (el archivo lleva su versión en el nombre).
-      { source: "/descargas/repar-mecanic.apk", destination: "/descargas/repar-mecanic-1.3.4.apk", permanent: false },
-      { source: "/descargas/repar-mecanic-1.3.3.apk", destination: "/descargas/repar-mecanic-1.3.4.apk", permanent: false },
-      { source: "/descargas/repar-mecanic-1.3.2.apk", destination: "/descargas/repar-mecanic-1.3.4.apk", permanent: false },
-      { source: "/descargas/repar-mecanic-1.3.1.apk", destination: "/descargas/repar-mecanic-1.3.4.apk", permanent: false },
-      { source: "/descargas/repar-mecanic-1.3.0.apk", destination: "/descargas/repar-mecanic-1.3.4.apk", permanent: false },
+      { source: "/descargas/repar-mecanic.apk", destination: "/descargas/repar-mecanic-1.3.5.apk", permanent: false },
+      { source: "/descargas/repar-mecanic-1.3.4.apk", destination: "/descargas/repar-mecanic-1.3.5.apk", permanent: false },
+      { source: "/descargas/repar-mecanic-1.3.3.apk", destination: "/descargas/repar-mecanic-1.3.5.apk", permanent: false },
+      { source: "/descargas/repar-mecanic-1.3.2.apk", destination: "/descargas/repar-mecanic-1.3.5.apk", permanent: false },
+      { source: "/descargas/repar-mecanic-1.3.1.apk", destination: "/descargas/repar-mecanic-1.3.5.apk", permanent: false },
+      { source: "/descargas/repar-mecanic-1.3.0.apk", destination: "/descargas/repar-mecanic-1.3.5.apk", permanent: false },
     ];
   },
   async headers() {

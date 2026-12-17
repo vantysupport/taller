@@ -72,7 +72,7 @@ interface ModuloCrudo { software?: unknown; serie?: unknown; id: string; present
 interface CrudoVivo { pids?: unknown; t?: unknown; m?: unknown }
 interface Crudo { corte?: string; app?: string; vivo?: CrudoVivo; v?: number; elm?: string; bateria?: string; protocolo?: string; obd?: Par[]; sin_respuesta?: boolean; modulos?: ModuloCrudo[]; borrado?: boolean; despues?: Par[] }
 
-const PROTOCOLOS: Record<string, string> = {
+export const PROTOCOLOS: Record<string, string> = {
   "1": "SAE J1850 PWM",
   "2": "SAE J1850 VPW",
   "3": "ISO 9141-2 (línea K)",

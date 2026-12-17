@@ -1379,3 +1379,19 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .topo-ayuda { margin: 0; }
 .red-lista summary { cursor: pointer; font-weight: 700; padding: 0.3rem 0; }
 @media print { .topo-ayuda, .red-lista { display: none; } }
+
+/* Escaneo en vivo */
+.topo-bus.activo .topo-bus-h, .topo-bus.activo .topo-bus-l { background-size: 200% 100%; animation: topo-datos 1.1s linear infinite; }
+.topo-bus.activo .topo-bus-h { background-image: linear-gradient(90deg, #e07b00 0 40%, #ffd08a 50%, #e07b00 60% 100%); }
+.topo-bus.activo .topo-bus-l { background-image: linear-gradient(90deg, #1b8a3e 0 40%, #9be3b3 50%, #1b8a3e 60% 100%); }
+@keyframes topo-datos { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.topo-buscando { margin-left: 0.6rem; font-weight: 600; color: #1b4fd8; }
+.topo-nodo.fantasma { border-style: dashed; border-color: #8fa3c8; color: #5b6780; animation: topo-latido 1s ease-in-out infinite; cursor: default; }
+.topo-nodo { animation: topo-aparece 0.35s ease-out; }
+@keyframes topo-latido { 50% { opacity: 0.35; } }
+@keyframes topo-aparece { from { transform: scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
+.escaneo-pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.escaneo-pasos li { display: flex; align-items: center; gap: 0.45rem; color: #5b6780; }
+.escaneo-pasos li.hecho { color: #0b6b36; }
+.escaneo-pasos li.ahora { color: #0b2a5b; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .topo-bus.activo span, .topo-nodo, .topo-nodo.fantasma { animation: none; } }

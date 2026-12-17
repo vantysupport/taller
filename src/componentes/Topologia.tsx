@@ -52,7 +52,7 @@ const TEXTO_ESTADO: Record<EstadoNodo, (n: number) => string> = {
  * La topología de la red, como en un escáner: el conector OBD2, la línea de la red y cada módulo colgando de ella,
  * con su color (rojo con fallas, verde sin fallas, gris sin leer). Al tocar un módulo se ven sus códigos.
  */
-export function Topologia({ red, nodos, sinLeer = [], porQue = "" }: { red: string; nodos: NodoRed[]; sinLeer?: NodoRed[]; porQue?: string }) {
+export function Topologia({ red, nodos, sinLeer = [], porQue = "", buscando }: { red: string; nodos: NodoRed[]; sinLeer?: NodoRed[]; porQue?: string; buscando?: string }) {
   const [elegido, setElegido] = useState<string | null>(() => nodos.find((n) => n.estado === "fallas")?.clave ?? null);
   const visto = [...nodos, ...sinLeer].find((n) => n.clave === elegido) ?? null;
   const mitad = Math.ceil(nodos.length / 2);
@@ -77,11 +77,17 @@ export function Topologia({ red, nodos, sinLeer = [], porQue = "" }: { red: stri
       <div className="topo-conector"><Plug size={22} aria-hidden="true" /> Conector OBD2</div>
       <div className="topo-red">
         {nodos.length > 1 && <div className="topo-fila arriba">{nodos.slice(0, mitad).map(nodo)}</div>}
-        <div className="topo-bus" role="img" aria-label={red}>
+        <div className={`topo-bus${buscando !== undefined ? " activo" : ""}`} role="img" aria-label={red}>
           <span className="topo-bus-h" /><span className="topo-bus-l" />
-          <span className="topo-bus-nombre"><Network size={16} aria-hidden="true" /> {red}</span>
+          <span className="topo-bus-nombre">
+            <Network size={16} aria-hidden="true" /> {red}
+            {buscando && <span className="topo-buscando">Preguntando a la dirección {buscando}…</span>}
+          </span>
         </div>
-        <div className="topo-fila abajo">{(nodos.length > 1 ? nodos.slice(mitad) : nodos).map(nodo)}</div>
+        <div className="topo-fila abajo">
+          {(nodos.length > 1 ? nodos.slice(mitad) : nodos).map(nodo)}
+          {buscando !== undefined && <span className="topo-nodo fantasma" aria-hidden="true"><Cpu size={26} /><strong>Buscando…</strong></span>}
+        </div>
       </div>
       {sinLeer.length > 0 && (
         <div className="topo-red topo-sin-leer">
@@ -106,7 +112,7 @@ export function Topologia({ red, nodos, sinLeer = [], porQue = "" }: { red: stri
           )}
         </div>
       )}
-      <p className="suave topo-ayuda">Toca un módulo para ver sus códigos.</p>
+      {buscando === undefined && <p className="suave topo-ayuda">Toca un módulo para ver sus códigos.</p>}
     </div>
   );
 }

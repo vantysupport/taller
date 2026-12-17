@@ -799,7 +799,7 @@ function Contenido() {
               </>
             )}
           </section>
-          <section className="panel"><h2>2. Leer el auto con el ELM327</h2><LeerConElm vehiculoId={vehiculoId} alLeer={(d) => { recibirElm(d, vehiculoId); cambiarVer("escanear"); }} /></section>
+          <section className="panel"><h2>2. Leer el auto con el ELM327</h2><LeerConElm vehiculoId={vehiculoId} marca={datos.marca} alLeer={(d) => { recibirElm(d, vehiculoId); cambiarVer("escanear"); }} /></section>
         </>
       )}
 

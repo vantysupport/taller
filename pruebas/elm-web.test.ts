@@ -68,7 +68,7 @@ describe("leer con el ELM327 desde el navegador", () => {
     expect(r._soportados).toContain("010C");
     expect(elm.enviados).toContain("020500"); // cuadro congelado completo
     const l = leerResultadoElm(empaquetar(r))!;
-    expect(l.app).toBe("web-1.3.4");
+    expect(l.app).toBe("web-1.3.5");
     expect(l.lectura.codigos.map((c) => c.codigo)).toContain("P0133");
     expect(l.lectura.vehiculo.vin).toBe("KMFWBX7HAEU123456");
     expect(l.lectura.parametros.find((p) => p.nombre === "RPM del motor")?.valor).toBe("750");
@@ -100,8 +100,38 @@ describe("leer con el ELM327 desde el navegador", () => {
     const g = await grabarVivo(elm, pidsVivo(["010C", "0105"]), "A6", () => { if (++vueltas >= 3) parar.abort(); }, parar.signal);
     expect(g.pids).toEqual(["0C", "05"]);
     expect(g.m["0C"][0]).toBe("0BB8");
-    const l = leerResultadoElm(empaquetar({ v: 1, app: "web-1.3.4", elm: "", bateria: "", protocolo: "6", obd: [{ c: "0100", r: AUTO["0100"] }], _soportados: [], vivo: g }))!;
+    const l = leerResultadoElm(empaquetar({ v: 1, app: "web-1.3.5", elm: "", bateria: "", protocolo: "6", obd: [{ c: "0100", r: AUTO["0100"] }], _soportados: [], vivo: g }))!;
     expect(l.vivo?.[0].v[0]).toBe(750);
     expect(datosPid("7E9 04 41 0C 00 00\n7E8 04 41 0C 0B B8", 0x0c)).toBe("0BB8");
+  });
+});
+
+describe("escaneo en vivo", () => {
+  it("avisa cada paso y cada módulo apenas contesta", async () => {
+    const { aplicarEvento, VISTA_INICIAL } = await import("@/componentes/EscaneoEnVivo");
+    let cab = "";
+    const elm: Elm = {
+      canal: { nombre: "prueba", escribir: async () => undefined, cerrar: async () => undefined },
+      cmd: async (c) => {
+        if (c.startsWith("ATSH")) cab = c.slice(4);
+        if (c === "ATZ") return "ELM327 v1.5";
+        if (c === "ATDPN") return "A6";
+        if (c.startsWith("AT")) return "OK";
+        if (c === "0100") return "7E8 06 41 00 98 18 80 13";
+        if (cab === "7E0" && c === "3E00") return "7E8 02 7E 00";
+        if (cab === "7D1" && c === "3E00") return "7D9 02 7E 00";
+        if (cab === "7D1" && c === "1902FF") return "7D9 07 59 02 FF 41 41 00 09";
+        return "NO DATA";
+      },
+    };
+    const pasos: string[] = [];
+    let vista = VISTA_INICIAL;
+    await escanear(elm, () => undefined, new AbortController().signal, (e) => {
+      if (e.tipo === "paso") pasos.push(e.paso);
+      vista = aplicarEvento(vista, e);
+    });
+    expect(pasos).toEqual(["conectar", "protocolo", "datos", "congelado", "modulos", "pruebas"]);
+    expect(vista.protocolo).toBe("6");
+    expect(vista.modulos.map((m) => m.id)).toEqual(["7E0", "7D1"]);
   });
 });

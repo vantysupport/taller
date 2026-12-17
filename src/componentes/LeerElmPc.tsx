@@ -3,12 +3,14 @@
 import { Activity, Bluetooth, LoaderCircle, Plug, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { datoVivo } from "@/lib/obd";
+import { aplicarEvento, EscaneoEnVivo, VISTA_INICIAL, type VistaEscaneo } from "@/componentes/EscaneoEnVivo";
 import { abrirBle, abrirPuerto, empaquetar, escanear, grabarVivo, hayBle, hayPuertoSerie, pidsVivo, type Elm, type ResultadoWeb } from "@/lib/elmWeb";
 
 type Etapa = { tipo: "inicio" } | { tipo: "leyendo"; texto: string; avance: number } | { tipo: "leido"; r: ResultadoWeb } | { tipo: "vivo"; r: ResultadoWeb; valores: Map<number, string> };
 
 /** Leer el auto con el ELM327 desde el navegador del computador (o de una tablet sin la app). */
-export function LeerElmPc({ alLeer }: { alLeer: (datos: string) => void }) {
+export function LeerElmPc({ alLeer, marca = "" }: { alLeer: (datos: string) => void; marca?: string }) {
+  const [vista, setVista] = useState<VistaEscaneo>(VISTA_INICIAL);
   const [apoyo, setApoyo] = useState<{ puerto: boolean; ble: boolean } | null>(null);
   const [etapa, setEtapa] = useState<Etapa>({ tipo: "inicio" });
   const [error, setError] = useState("");
@@ -40,9 +42,10 @@ export function LeerElmPc({ alLeer }: { alLeer: (datos: string) => void }) {
     const c = new AbortController();
     control.current = c;
     try {
+      setVista(VISTA_INICIAL);
       setEtapa({ tipo: "leyendo", texto: "Conectando con el ELM327…", avance: 2 });
       elm.current = como === "puerto" ? await abrirPuerto(c.signal) : await abrirBle(c.signal);
-      const r = await escanear(elm.current, (texto, avance) => setEtapa({ tipo: "leyendo", texto, avance }), c.signal);
+      const r = await escanear(elm.current, (texto, avance) => setEtapa({ tipo: "leyendo", texto, avance }), c.signal, (e) => setVista((v) => aplicarEvento(v, e)));
       if (r.sin_respuesta) {
         await cerrar();
         setEtapa({ tipo: "inicio" });
@@ -89,6 +92,7 @@ export function LeerElmPc({ alLeer }: { alLeer: (datos: string) => void }) {
       <div className="leer-elm-pc">
         <p className="estado-lectura"><LoaderCircle className="girando" size={22} aria-hidden="true" /> {etapa.texto}</p>
         <progress max={100} value={etapa.avance} />
+        <EscaneoEnVivo vista={vista} marca={marca} />
         <button type="button" className="boton claro" onClick={() => { control.current?.abort(); }}><X size={20} aria-hidden="true" /> Cancelar</button>
       </div>
     );

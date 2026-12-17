@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -50,7 +51,7 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.4";
+    private static final String VERSION = "1.3.5";
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
@@ -167,6 +168,192 @@ public class LeerAutoActivity extends Activity {
         return b;
     }
 
+    // ===== El escaneo en vivo: los pasos y la red del vehículo, con cada módulo apareciendo cuando contesta. =====
+    private static final String[] PASOS_VIVO = {
+        "Conectar con el ELM327", "Reconocer cómo habla el auto (protocolo)", "Fallas del motor y datos en vivo",
+        "Cuadro congelado", "Buscar los módulos de la red", "Pruebas del computador (modo 06)" };
+    private final String[] extraPaso = new String[PASOS_VIVO.length];
+    private TextView[] pasosVista;
+    private TextView redVista, buscandoVista;
+    private LinearLayout modulosVista;
+    private int modulosVistos;
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable fondo(int relleno, int borde) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(relleno);
+        g.setCornerRadius(dp(12));
+        g.setStroke(dp(2), borde);
+        return g;
+    }
+
+    /** Arma la vista en vivo (en el hilo de la pantalla). */
+    private void mostrarEscaneoVivo() {
+        caja.removeAllViews();
+        modulosVistos = 0;
+        java.util.Arrays.fill(extraPaso, "");
+        pasosVista = new TextView[PASOS_VIVO.length];
+        for (int i = 0; i < PASOS_VIVO.length; i++) {
+            TextView t = new TextView(this);
+            t.setTextSize(17);
+            t.setPadding(0, dp(3), 0, dp(3));
+            pasosVista[i] = t;
+            caja.addView(t);
+        }
+        LinearLayout red = new LinearLayout(this);
+        red.setOrientation(LinearLayout.VERTICAL);
+        red.setPadding(dp(12), dp(12), dp(12), dp(12));
+        red.setBackground(fondo(Color.rgb(247, 249, 253), Color.rgb(214, 219, 230)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        red.setLayoutParams(lp);
+        TextView conector = new TextView(this);
+        conector.setText("🔌 Conector OBD2");
+        conector.setTextColor(Color.WHITE);
+        conector.setTypeface(Typeface.DEFAULT_BOLD);
+        conector.setTextSize(16);
+        conector.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable c = new GradientDrawable();
+        c.setColor(Color.rgb(11, 42, 91));
+        c.setCornerRadius(dp(10));
+        conector.setBackground(c);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        conector.setLayoutParams(cl);
+        red.addView(conector);
+        // Los dos cables de la red CAN (CAN-H naranja y CAN-L verde).
+        for (int color : new int[] { Color.rgb(224, 123, 0), Color.rgb(27, 138, 62) }) {
+            View cable = new View(this);
+            cable.setBackgroundColor(color);
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(4));
+            l.topMargin = dp(6);
+            cable.setLayoutParams(l);
+            red.addView(cable);
+        }
+        redVista = new TextView(this);
+        redVista.setTextSize(15);
+        redVista.setTypeface(Typeface.DEFAULT_BOLD);
+        redVista.setTextColor(Color.rgb(60, 74, 99));
+        redVista.setPadding(0, dp(4), 0, 0);
+        redVista.setText("Red del vehículo");
+        red.addView(redVista);
+        buscandoVista = new TextView(this);
+        buscandoVista.setTextSize(15);
+        buscandoVista.setTextColor(Color.rgb(27, 79, 216));
+        red.addView(buscandoVista);
+        modulosVista = new LinearLayout(this);
+        modulosVista.setOrientation(LinearLayout.VERTICAL);
+        red.addView(modulosVista);
+        caja.addView(red);
+        pintarPasos(0);
+    }
+
+    private void pintarPasos(int ahora) {
+        if (pasosVista == null) return;
+        for (int i = 0; i < pasosVista.length; i++) {
+            String extra = extraPaso[i].isEmpty() ? "" : " · " + extraPaso[i];
+            pasosVista[i].setText((i < ahora ? "✅ " : i == ahora ? "▶ " : "○ ") + PASOS_VIVO[i] + extra);
+            pasosVista[i].setTextColor(i < ahora ? Color.rgb(11, 107, 54) : i == ahora ? Color.rgb(0, 22, 92) : Color.GRAY);
+            pasosVista[i].setTypeface(i == ahora ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        }
+    }
+
+    private void pasoVivo(int i) {
+        runOnUiThread(() -> pintarPasos(i));
+    }
+
+    private void extraVivo(int i, String texto) {
+        extraPaso[i] = texto;
+    }
+
+    private void redVivo(String texto) {
+        runOnUiThread(() -> { if (redVista != null) redVista.setText(texto); });
+    }
+
+    private void buscandoVivo(String texto) {
+        runOnUiThread(() -> { if (buscandoVista != null) buscandoVista.setText(texto); });
+    }
+
+    private static String nombreRed(String p) {
+        switch (p) {
+            case "1": return "J1850 PWM (Ford antiguo)";
+            case "2": return "J1850 VPW (GM antiguo)";
+            case "3": return "ISO 9141-2 (línea K)";
+            case "4": return "KWP2000 lento (línea K)";
+            case "5": return "KWP2000 rápido (línea K)";
+            case "6": return "Red CAN · 11 bits, 500 kbps";
+            case "7": return "Red CAN · 29 bits, 500 kbps";
+            case "8": return "Red CAN · 11 bits, 250 kbps";
+            case "9": return "Red CAN · 29 bits, 250 kbps";
+            default: return "Red del vehículo";
+        }
+    }
+
+    /** Nombre corto del módulo por su dirección estándar; el nombre exacto según la marca se ve en el Escáner. */
+    private static String nombreVivo(String id) {
+        if (id.equals("7E0") || id.matches("18DA1[0-7]F1")) return "Motor";
+        if (id.equals("7E1") || id.matches("18DA1[89A-F]F1")) return "Transmisión";
+        return "Módulo " + id;
+    }
+
+    /** Une los datos de las tramas CAN (11 o 29 bits) de una respuesta ISO-TP. */
+    private static List<Integer> datosCan(String r) {
+        List<Integer> d = new ArrayList<>();
+        int largo = -1;
+        for (String linea : r.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
+            String[] t = linea.trim().split("\\s+");
+            int k;
+            if (t.length >= 2 && t[0].length() == 3) k = 1;
+            else if (t.length >= 5 && t[0].length() == 2 && t[0].equals("18")) k = 4;
+            else continue;
+            try {
+                int pci = Integer.parseInt(t[k], 16);
+                int desde = k + 1;
+                if ((pci >> 4) == 0) { largo = pci & 0xF; d.clear(); }
+                else if ((pci >> 4) == 1) { largo = ((pci & 0xF) << 8) | Integer.parseInt(t[k + 1], 16); desde = k + 2; d.clear(); }
+                else if ((pci >> 4) != 2) continue;
+                for (int x = desde; x < t.length; x++) d.add(Integer.parseInt(t[x], 16));
+            } catch (Exception e) {
+                // trama rara: se ignora
+            }
+        }
+        if (largo >= 0 && d.size() > largo) return new ArrayList<>(d.subList(0, largo));
+        return d;
+    }
+
+    /** Cuántas fallas tiene un módulo (UDS 59 02 o KWP 58), o -1 si no dejó leerlas. */
+    private static int contarFallas(String dtc, String kwp) {
+        List<Integer> u = datosCan(dtc);
+        if (u.size() >= 3 && u.get(0) == 0x59 && u.get(1) == 0x02) return (u.size() - 3) / 4;
+        List<Integer> k = datosCan(kwp == null ? "" : kwp);
+        if (k.size() >= 2 && k.get(0) == 0x58) return k.get(1);
+        return -1;
+    }
+
+    private void moduloVivo(String id, String dtc, String kwp) {
+        int fallas = contarFallas(dtc, kwp);
+        runOnUiThread(() -> {
+            if (modulosVista == null) return;
+            modulosVistos++;
+            TextView m = new TextView(this);
+            m.setTextSize(17);
+            m.setPadding(dp(12), dp(8), dp(12), dp(8));
+            String estadoTexto = fallas > 0 ? fallas + (fallas == 1 ? " falla" : " fallas") : fallas == 0 ? "Sin fallas" : "No dejó leer";
+            m.setText("● " + nombreVivo(id) + "  (" + id + ")\n     " + estadoTexto);
+            int borde = fallas > 0 ? Color.rgb(214, 69, 69) : fallas == 0 ? Color.rgb(159, 216, 179) : Color.rgb(224, 161, 0);
+            int relleno = fallas > 0 ? Color.rgb(255, 241, 241) : fallas == 0 ? Color.WHITE : Color.rgb(255, 248, 230);
+            m.setTextColor(fallas > 0 ? Color.rgb(180, 35, 24) : fallas == 0 ? Color.rgb(11, 107, 54) : Color.rgb(138, 90, 0));
+            m.setBackground(fondo(relleno, borde));
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            l.topMargin = dp(8);
+            l.leftMargin = dp(16);
+            m.setLayoutParams(l);
+            modulosVista.addView(m);
+        });
+    }
+
     private void decir(String texto, int avance) {
         runOnUiThread(() -> {
             estado.setText(texto);
@@ -261,7 +448,7 @@ public class LeerAutoActivity extends Activity {
     }
 
     private void leer(BluetoothDevice equipo) {
-        caja.removeAllViews();
+        mostrarEscaneoVivo();
         cancelado = false;
         new Thread(() -> {
             try {
@@ -688,6 +875,7 @@ public class LeerAutoActivity extends Activity {
         r.put("elm", cmd("ATZ", 4000));
         for (String c : new String[] { "ATE0", "ATL0", "ATS1", "ATH1", "ATAT1", "ATSP0" }) cmd(c, 1500);
         r.put("bateria", cmd("ATRV", 2000));
+        pasoVivo(1);
         decir("Buscando cómo habla el auto (puede tardar)…", 10);
         String inicio = cmd("0100", 20000);
         // Algunos ELM327 no reconocen solos el protocolo: se prueban uno por uno.
@@ -703,6 +891,8 @@ public class LeerAutoActivity extends Activity {
         protoActual = proto.toUpperCase(Locale.ROOT).trim();
         if (protoActual.length() == 2 && protoActual.charAt(0) == 'A') protoActual = protoActual.substring(1);
         if (!protoActual.matches("[1-9A-C]")) protoActual = "";
+        extraVivo(1, nombreRed(protoActual));
+        redVivo(nombreRed(protoActual));
         if (!respondio(inicio)) {
             r.put("obd", obd);
             r.put("sin_respuesta", true);
@@ -711,6 +901,8 @@ public class LeerAutoActivity extends Activity {
         // El auto dice qué datos en vivo tiene (0100, 0120, 0140…: 32 por respuesta) y se leen todos.
         decir("Viendo qué datos en vivo tiene el auto…", 11);
         soportados = pidsSoportados("41", inicio, obd);
+        if (!soportados.isEmpty()) extraVivo(2, "el auto ofrece " + soportados.size() + " datos");
+        pasoVivo(2);
         String[] datos = soportados.isEmpty() ? DATOS : soportados.toArray(new String[0]);
         // Códigos, monitores, identificación (VIN, calibración, CVN y nombre del computador) y los datos en vivo.
         String[] base = { "0101", "03", "07", "0A", "0902", "0904", "0906", "090A" };
@@ -728,6 +920,7 @@ public class LeerAutoActivity extends Activity {
         }
         // Lo leído queda guardado desde ya: si el ELM327 se corta más adelante, se envía igual.
         r.put("obd", obd);
+        pasoVivo(3);
         try {
             cuadroCongelado(obd);
         } catch (Exception e) {
@@ -753,6 +946,7 @@ public class LeerAutoActivity extends Activity {
         if (p.equals("6") || p.equals("8") || p.equals("7") || p.equals("9")) {
             JSONArray modulos = new JSONArray();
             r.put("modulos", modulos);
+            pasoVivo(4);
             try {
                 buscarModulos(modulos, p.equals("7") || p.equals("9"));
             } catch (Exception e) {
@@ -763,6 +957,7 @@ public class LeerAutoActivity extends Activity {
         }
         // Modo 06 al final: algunos ELM327 baratos se cortan con estas respuestas largas. Si pasa, lo demás ya está leído.
         if (p.equals("6") || p.equals("7") || p.equals("8") || p.equals("9")) {
+            pasoVivo(5);
             try {
                 pruebasDelComputador(obd);
             } catch (Exception e) {
@@ -828,6 +1023,7 @@ public class LeerAutoActivity extends Activity {
             String h = ext ? String.format(Locale.ROOT, "%02X", id) : String.format(Locale.ROOT, "%03X", id);
             String respuesta = ext ? "18DAF1" + h : String.format(Locale.ROOT, "%03X", id + 8);
             decir("Buscando módulos del auto… (" + (i + 1) + " de " + direcciones.size() + ", encontrados " + modulos.length() + ")", 45 + (i * 43 / direcciones.size()));
+            buscandoVivo("Preguntando a la dirección " + (ext ? "18DA" + h + "F1" : h) + "…  (encontrados " + modulos.length() + ")");
             cmdSeguro(ext ? "ATSHDA" + h + "F1" : "ATSH" + h, 1000, q);
             cmdSeguro("ATCRA" + respuesta, 1000, q);
             // Se pregunta de tres formas, todas de lectura: los módulos nuevos contestan a la primera (UDS) y los más
@@ -851,7 +1047,9 @@ public class LeerAutoActivity extends Activity {
             m.put("dtc", dtc);
             if (dtc.replace(" ", "").contains("7F19") || !respondio(dtc)) m.put("dtc_kwp", cmdSeguro("1800FF00", 4000, q));
             modulos.put(m);
+            moduloVivo(m.getString("id"), dtc, m.optString("dtc_kwp", ""));
         }
+        buscandoVivo("Búsqueda terminada: " + modulos.length() + (modulos.length() == 1 ? " módulo contestó." : " módulos contestaron."));
         cmdSeguro("ATCRA", 1000, "terminar");
         cmdSeguro(ext ? "ATSHDB33F1" : "ATSH7DF", 1000, "terminar");
     }

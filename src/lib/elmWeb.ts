@@ -7,7 +7,7 @@
  */
 import { numeroProtocolo, PRIORIDAD_VIVO, tramas } from "@/lib/obd";
 
-export const VERSION_WEB = "web-1.3.4";
+export const VERSION_WEB = "web-1.3.5";
 
 /** Un canal de texto con el ELM327 (puerto serie o BLE). */
 export interface Canal {
@@ -238,12 +238,22 @@ export interface ResultadoWeb {
   _soportados: string[];
 }
 
-export async function escanear(elm: Elm, avisar: Avisar, senal: AbortSignal): Promise<ResultadoWeb> {
+/** Lo que va pasando durante la lectura, para dibujar el escaneo en vivo (pasos y topología). */
+export type PasoEscaneo = "conectar" | "protocolo" | "datos" | "congelado" | "modulos" | "pruebas";
+export type EventoEscaneo =
+  | { tipo: "paso"; paso: PasoEscaneo }
+  | { tipo: "protocolo"; protocolo: string; ofrece: number }
+  | { tipo: "direccion"; direccion: string; ext: boolean }
+  | { tipo: "modulo"; modulo: Record<string, string>; ext: boolean };
+
+export async function escanear(elm: Elm, avisar: Avisar, senal: AbortSignal, alEvento: (e: EventoEscaneo) => void = () => undefined): Promise<ResultadoWeb> {
   const obd: Par[] = [];
+  alEvento({ tipo: "paso", paso: "conectar" });
   avisar("Preparando el ELM327…", 5);
   const r: ResultadoWeb = { v: 1, app: VERSION_WEB, elm: await elm.cmd("ATZ", 4000), bateria: "", protocolo: "", obd, _soportados: [] };
   for (const c of ["ATE0", "ATL0", "ATS1", "ATH1", "ATAT1", "ATSP0"]) await elm.cmd(c, 1500);
   r.bateria = await elm.cmd("ATRV", 2000);
+  alEvento({ tipo: "paso", paso: "protocolo" });
   avisar("Buscando cómo habla el auto (puede tardar)…", 10);
   let inicio = await elm.cmd("0100", 20000);
   const protocolos = ["6", "8", "7", "9", "5", "4", "3", "1", "2"];
@@ -259,6 +269,8 @@ export async function escanear(elm: Elm, avisar: Avisar, senal: AbortSignal): Pr
   avisar("Viendo qué datos en vivo tiene el auto…", 11);
   const sop = await soportados(elm, "41", inicio, obd, senal);
   r._soportados = sop;
+  alEvento({ tipo: "protocolo", protocolo: r.protocolo, ofrece: sop.length });
+  alEvento({ tipo: "paso", paso: "datos" });
   const todos = ["0101", "03", "07", "0A", "0902", "0904", "0906", "090A", ...(sop.length ? sop : DATOS)];
   // Si el ELM327 se corta a mitad, se entrega lo que alcanzó a leer.
   const seguro = async (parte: NonNullable<ResultadoWeb["corte"]>, paso: () => Promise<void>) => {
@@ -277,12 +289,18 @@ export async function escanear(elm: Elm, avisar: Avisar, senal: AbortSignal): Pr
       obd.push({ c: todos[i], r: await elm.cmd(todos[i], todos[i].startsWith("09") ? 5000 : 3000) });
     }
   });
-  if (!ok || !(await seguro("congelado", () => congelado(elm, sop, obd, avisar)))) return r;
+  if (!ok) return r;
+  alEvento({ tipo: "paso", paso: "congelado" });
+  if (!(await seguro("congelado", () => congelado(elm, sop, obd, avisar)))) return r;
   const p = r.protocolo.toUpperCase().trim().replace(/^A(?=.$)/, "");
   const ext = p === "7" || p === "9";
-  if (["6", "7", "8", "9"].includes(p) && !(await seguro("modulos", async () => { r.modulos = []; await buscarModulos(elm, r.modulos, avisar, senal, ext); }))) return r;
+  if (["6", "7", "8", "9"].includes(p)) alEvento({ tipo: "paso", paso: "modulos" });
+  if (["6", "7", "8", "9"].includes(p) && !(await seguro("modulos", async () => { r.modulos = []; await buscarModulos(elm, r.modulos, avisar, senal, ext, alEvento); }))) return r;
   // Modo 06 al final: algunos ELM327 baratos se cortan con estas respuestas largas.
-  if (["6", "7", "8", "9"].includes(p)) await seguro("pruebas", () => pruebas(elm, obd, avisar, senal));
+  if (["6", "7", "8", "9"].includes(p)) {
+    alEvento({ tipo: "paso", paso: "pruebas" });
+    await seguro("pruebas", () => pruebas(elm, obd, avisar, senal));
+  }
   return r;
 }
 
@@ -311,7 +329,7 @@ async function pruebas(elm: Elm, obd: Par[], avisar: Avisar, senal: AbortSignal)
   }
 }
 
-async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar: Avisar, senal: AbortSignal, ext = false) {
+async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar: Avisar, senal: AbortSignal, ext = false, alEvento: (e: EventoEscaneo) => void = () => undefined) {
   await elm.cmd("ATCAF1", 1000);
   await elm.cmd("ATST19", 1000);
   if (ext) await elm.cmd("ATCP18", 1000);
@@ -321,6 +339,7 @@ async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar
     const h = dirs[i].toString(16).toUpperCase().padStart(ext ? 2 : 3, "0");
     const respuesta = ext ? `18DAF1${h}` : (dirs[i] + 8).toString(16).toUpperCase();
     avisar(`Buscando módulos del auto… (${i + 1} de ${dirs.length}, encontrados ${modulos.length})`, 45 + Math.round((i * 43) / dirs.length));
+    alEvento({ tipo: "direccion", direccion: ext ? `18DA${h}F1` : h, ext });
     await elm.cmd(ext ? `ATSHDA${h}F1` : `ATSH${h}`, 1000);
     await elm.cmd(`ATCRA${respuesta}`, 1000);
     // Tres formas de preguntar, todas de lectura: UDS (módulos nuevos) y KWP sobre CAN (más antiguos).
@@ -339,6 +358,7 @@ async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar
     m.dtc = await elm.cmd("1902FF", 4000);
     if (m.dtc.replace(/\s/g, "").includes("7F19") || !respondio(m.dtc)) m.dtc_kwp = await elm.cmd("1800FF00", 4000);
     modulos.push(m);
+    alEvento({ tipo: "modulo", modulo: m, ext });
   }
   await elm.cmd("ATCRA", 1000);
   await elm.cmd(ext ? "ATSHDB33F1" : "ATSH7DF", 1000);

@@ -100,7 +100,7 @@ export function RedVehiculo({ red, codigos, marca = "" }: { red: RedLeida; codig
 const APP_ANDROID = "cl.reparmecanic.taller";
 
 /** El botón que abre el lector ELM327 de la app de Android. */
-export function LeerConElm({ vehiculoId, soloEnAndroid = false, alLeer }: { vehiculoId: string | null; soloEnAndroid?: boolean; alLeer?: (datos: string) => void }) {
+export function LeerConElm({ vehiculoId, soloEnAndroid = false, alLeer, marca = "" }: { vehiculoId: string | null; soloEnAndroid?: boolean; alLeer?: (datos: string) => void; marca?: string }) {
   const donde = useDondeEstoy();
   if (donde === null) return null;
   if (donde !== "app" && donde !== "android") {
@@ -112,7 +112,7 @@ export function LeerConElm({ vehiculoId, soloEnAndroid = false, alLeer }: { vehi
     }
     return (
       <>
-        <LeerElmPc alLeer={alLeer} />
+        <LeerElmPc alLeer={alLeer} marca={marca} />
         <p className="suave">En la tablet o el celular Android se usa la app: <Link href="/android">ver cómo instalarla</Link>.</p>
       </>
     );
