@@ -31,6 +31,9 @@ export interface RedLeida {
   buscoModulos: boolean;
   /** La búsqueda de módulos empezó pero el ELM327 se desconectó a mitad. */
   busquedaCortada?: boolean;
+  /** Con qué app se leyó y si el ELM327 se cortó (queda guardado para revisar el escaneo después). */
+  app?: string;
+  corte?: string;
   modulos: ModuloLeido[];
   /** Si se pidió borrar los códigos del motor: si el auto lo aceptó y qué códigos había antes. */
   borrado?: { aceptado: boolean; antes: string[]; volvieron: string[] };
@@ -565,6 +568,8 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
       adaptador: texto(crudo.elm, 60).replace(/[\r\n>]+/g, " ").trim(),
       buscoModulos: Array.isArray(crudo.modulos) && crudo.corte !== "modulos",
       ...(crudo.corte === "modulos" && { busquedaCortada: true }),
+      ...(texto(crudo.app, 12) && { app: texto(crudo.app, 12) }),
+      ...(["datos", "congelado", "modulos", "pruebas"].includes(texto(crudo.corte, 12)) && { corte: texto(crudo.corte, 12) }),
       modulos,
       ...(ofrecidos.size && { ofrece: ofrecidos.size }),
       ...(monitores?.lista.length && { monitores }),

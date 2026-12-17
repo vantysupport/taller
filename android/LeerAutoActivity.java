@@ -50,7 +50,7 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.2";
+    private static final String VERSION = "1.3.3";
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
@@ -659,13 +659,13 @@ public class LeerAutoActivity extends Activity {
         }
     }
 
-    /** El módulo contestó con su propia dirección de respuesta (la suya + 8), no el motor u otro por él. */
+    /** El módulo contestó con su propia dirección de respuesta (la suya + 8), no el motor u otro por él. Cualquier respuesta vale. */
     private static boolean contestoElMismo(String r, int id) {
         if (!respondio(r)) return false;
         String esperado = String.format(Locale.ROOT, "%03X", id + 8);
         for (String linea : r.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
             String l = " " + linea.trim().replaceAll("\\s+", " ") + " ";
-            if (l.startsWith(" " + esperado + " ") && (l.contains(" 7E ") || l.contains(" 7F 3E "))) return true;
+            if (l.startsWith(" " + esperado + " ") && l.trim().split(" ").length >= 3) return true;
         }
         return false;
     }
@@ -814,8 +814,14 @@ public class LeerAutoActivity extends Activity {
             String q = "los módulos";
             cmdSeguro("ATSH" + h, 1000, q);
             cmdSeguro("ATCRA" + String.format(Locale.ROOT, "%03X", id + 8), 1000, q);
-            String presente = cmdSeguro("3E00", 600, q);
-            if (!contestoElMismo(presente, id)) continue;
+            // Se pregunta de tres formas, todas de lectura: los módulos nuevos contestan a la primera (UDS) y los más
+            // antiguos (KWP sobre CAN) a la segunda o la tercera. Cualquier respuesta suya, aunque sea «no sé», vale.
+            String presente = "";
+            for (String prueba : new String[] { "3E00", "22F190", "1800FF00" }) {
+                String r = cmdSeguro(prueba, 600, q);
+                if (contestoElMismo(r, id)) { presente = r; break; }
+            }
+            if (presente.isEmpty()) continue;
             JSONObject m = new JSONObject();
             m.put("id", h);
             m.put("presente", presente);

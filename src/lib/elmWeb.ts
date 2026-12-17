@@ -7,7 +7,7 @@
  */
 import { numeroProtocolo, PRIORIDAD_VIVO, tramas } from "@/lib/obd";
 
-export const VERSION_WEB = "web-1.3.0";
+export const VERSION_WEB = "web-1.3.3";
 
 /** Un canal de texto con el ELM327 (puerto serie o BLE). */
 export interface Canal {
@@ -319,8 +319,13 @@ async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar
     avisar(`Buscando módulos del auto… (${i + 1} de ${dirs.length}, encontrados ${modulos.length})`, 45 + Math.round((i * 43) / dirs.length));
     await elm.cmd(`ATSH${h}`, 1000);
     await elm.cmd(`ATCRA${(dirs[i] + 8).toString(16).toUpperCase()}`, 1000);
-    const presente = await elm.cmd("3E00", 600);
-    if (!contestoElMismo(presente, dirs[i])) continue;
+    // Tres formas de preguntar, todas de lectura: UDS (módulos nuevos) y KWP sobre CAN (más antiguos).
+    let presente = "";
+    for (const prueba of ["3E00", "22F190", "1800FF00"]) {
+      const r = await elm.cmd(prueba, 600);
+      if (contestoElMismo(r, dirs[i])) { presente = r; break; }
+    }
+    if (!presente) continue;
     const m: Record<string, string> = { id: h, presente, nombre: await elm.cmd("22F197", 2000), pieza: await elm.cmd("22F187", 2000) };
     m.dtc = await elm.cmd("1902FF", 4000);
     if (m.dtc.replace(/\s/g, "").includes("7F19")) m.dtc_kwp = await elm.cmd("1800FF00", 4000);
@@ -340,7 +345,7 @@ export function direccionesModulos(): number[] {
 export function contestoElMismo(respuesta: string, id: number): boolean {
   if (!respondio(respuesta)) return false;
   const esperado = (id + 8).toString(16).toUpperCase();
-  return tramas(respuesta, "6").some((t) => t.ecu === esperado && (t.datos[0] === 0x7e || (t.datos[0] === 0x7f && t.datos[1] === 0x3e)));
+  return tramas(respuesta, "6").some((t) => t.ecu === esperado && t.datos.length > 0);
 }
 
 /**

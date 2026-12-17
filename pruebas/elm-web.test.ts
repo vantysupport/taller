@@ -12,13 +12,20 @@ const AUTO: Record<string, string> = {
 };
 function autoSimulado(): Elm & { enviados: string[] } {
   const enviados: string[] = [];
+  let cabecera = "7DF";
   return {
     enviados,
     canal: { nombre: "prueba", escribir: async () => undefined, cerrar: async () => undefined },
     cmd: async (c) => {
       enviados.push(c);
+      if (c.startsWith("ATSH")) cabecera = c.slice(4);
       if (c.startsWith("AT")) return AUTO[c] ?? "OK";
-      if (c === "3E00") return "NO DATA";
+      // El motor contesta a todo; un ABS antiguo (760) no contesta a 3E00 pero sí dice «no sé» a 22F190.
+      if (cabecera === "7E0" && c === "3E00") return "7E8 02 7E 00";
+      if (cabecera === "760" && c === "22F190") return "768 03 7F 22 11";
+      if (cabecera === "760" && c === "1902FF") return "768 03 7F 19 11";
+      if (cabecera === "760" && c === "1800FF00") return "768 05 58 01 41 41 E0";
+      if (/^(3E00|22F1|1902|1800)/.test(c)) return "NO DATA";
       return AUTO[c] ?? "NO DATA";
     },
   };
@@ -33,10 +40,13 @@ describe("leer con el ELM327 desde el navegador", () => {
     expect(r._soportados).toContain("010C");
     expect(elm.enviados).toContain("020500"); // cuadro congelado completo
     const l = leerResultadoElm(empaquetar(r))!;
-    expect(l.app).toBe("web-1.3.0");
+    expect(l.app).toBe("web-1.3.3");
     expect(l.lectura.codigos.map((c) => c.codigo)).toContain("P0133");
     expect(l.lectura.vehiculo.vin).toBe("KMFWBX7HAEU123456");
     expect(l.lectura.parametros.find((p) => p.nombre === "RPM del motor")?.valor).toBe("750");
+    // El ABS antiguo se encontró aunque no contestó a la primera pregunta, con su falla.
+    expect(l.red.modulos.map((m) => m.direccion)).toEqual(["7E0", "760"]);
+    expect(l.lectura.codigos.some((c) => c.codigo.startsWith("C0141"))).toBe(true);
   });
 
   it("si el ELM327 se corta en las pruebas (broken pipe), entrega lo leído", async () => {
@@ -62,7 +72,7 @@ describe("leer con el ELM327 desde el navegador", () => {
     const g = await grabarVivo(elm, pidsVivo(["010C", "0105"]), "A6", () => { if (++vueltas >= 3) parar.abort(); }, parar.signal);
     expect(g.pids).toEqual(["0C", "05"]);
     expect(g.m["0C"][0]).toBe("0BB8");
-    const l = leerResultadoElm(empaquetar({ v: 1, app: "web-1.3.0", elm: "", bateria: "", protocolo: "6", obd: [{ c: "0100", r: AUTO["0100"] }], _soportados: [], vivo: g }))!;
+    const l = leerResultadoElm(empaquetar({ v: 1, app: "web-1.3.3", elm: "", bateria: "", protocolo: "6", obd: [{ c: "0100", r: AUTO["0100"] }], _soportados: [], vivo: g }))!;
     expect(l.vivo?.[0].v[0]).toBe(750);
     expect(datosPid("7E9 04 41 0C 00 00\n7E8 04 41 0C 0B B8", 0x0c)).toBe("0BB8");
   });
