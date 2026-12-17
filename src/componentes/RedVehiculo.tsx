@@ -21,7 +21,8 @@ const SISTEMAS: { nombre: string; re: RegExp }[] = [
 ];
 
 /** El árbol de la red: del conector OBD2 a cada módulo que contestó, con sus fallas, y los sistemas que no se pudieron leer. */
-export function RedVehiculo({ red, codigos }: { red: RedLeida; codigos: CodigoLeido[] }) {
+export function RedVehiculo({ red, codigos, marca = "" }: { red: RedLeida; codigos: CodigoLeido[]; marca?: string }) {
+  const segundaRed = /\b(?:ford|mazda|lincoln|mercury)\b/i.test(marca);
   const conFallas = red.modulos.filter((m) => m.fallas > 0).length;
   const can = esCan(red.protocolo);
   const faltan = SISTEMAS.filter((s) => !red.modulos.some((m) => s.re.test(m.nombre)));
@@ -60,7 +61,7 @@ export function RedVehiculo({ red, codigos }: { red: RedLeida; codigos: CodigoLe
                     <Icono size={24} aria-hidden="true" />
                     <span className="red-texto">
                       <strong>{m.nombre}</strong>{m.probable && <span className="suave"> (nombre probable)</span>}
-                      <span className="suave">Dirección {m.direccion}{m.pieza && ` · ${m.pieza}`}</span>
+                      <span className="suave">Dirección {m.direccion}{m.pieza && ` · Pieza ${m.pieza}`}{m.software && ` · Software ${m.software}`}{m.serie && ` · Serie ${m.serie}`}</span>
                     </span>
                     <span className="red-estado">{m.fallas ? `${m.fallas} ${m.fallas === 1 ? "falla" : "fallas"}` : m.sinLectura ? "No dejó leer" : "Sin fallas"}</span>
                   </span>
@@ -84,6 +85,9 @@ export function RedVehiculo({ red, codigos }: { red: RedLeida; codigos: CodigoLe
           </ul>
         </li>
       </ul>
+      {segundaRed && esCan(red.protocolo) && (
+        <p className="nota">{marca} tiene una segunda red (MS-CAN, pines 3 y 11 del conector) donde suelen ir la carrocería, el tablero, la radio y la climatización. Un ELM327 común no llega ahí: se necesita uno con selector HS/MS-CAN (por ejemplo vLinker FS o OBDLink EX).</p>
+      )}
       {red.busquedaCortada && <p className="paso-aviso">La búsqueda de módulos se cortó porque el ELM327 se desconectó. Lo que alcanzó a encontrar está arriba; vuelve a leer para completarla.</p>}
       {red.buscoModulos
         ? <p className="nota">Se revisaron todas las direcciones de la red CAN. Los módulos que van en otra red (a veces puertas, radio o la carrocería) no se ven desde el conector con un ELM327: si falta alguno, revísalo con el escáner.</p>

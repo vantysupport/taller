@@ -890,7 +890,7 @@ function Contenido() {
       {lectura && (
         <section className="panel">
           <h2>3. Lo que se leyó</h2>
-          {lectura.red && <RedVehiculo red={lectura.red} codigos={lectura.codigos} />}
+          {lectura.red && <RedVehiculo red={lectura.red} codigos={lectura.codigos} marca={datos.marca} />}
           {lectura.red && <ObdExtra red={lectura.red} vivo={lectura.vivo} appAntigua={appAntigua} />}
           {(lectura.codigos.length > 0 || marcas.length > 0) && (
             <section className="solo-pantalla">

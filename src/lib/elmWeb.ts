@@ -7,7 +7,7 @@
  */
 import { numeroProtocolo, PRIORIDAD_VIVO, tramas } from "@/lib/obd";
 
-export const VERSION_WEB = "web-1.3.3";
+export const VERSION_WEB = "web-1.3.4";
 
 /** Un canal de texto con el ELM327 (puerto serie o BLE). */
 export interface Canal {
@@ -279,7 +279,8 @@ export async function escanear(elm: Elm, avisar: Avisar, senal: AbortSignal): Pr
   });
   if (!ok || !(await seguro("congelado", () => congelado(elm, sop, obd, avisar)))) return r;
   const p = r.protocolo.toUpperCase().trim().replace(/^A(?=.$)/, "");
-  if ((p === "6" || p === "8") && !(await seguro("modulos", async () => { r.modulos = []; await buscarModulos(elm, r.modulos, avisar, senal); }))) return r;
+  const ext = p === "7" || p === "9";
+  if (["6", "7", "8", "9"].includes(p) && !(await seguro("modulos", async () => { r.modulos = []; await buscarModulos(elm, r.modulos, avisar, senal, ext); }))) return r;
   // Modo 06 al final: algunos ELM327 baratos se cortan con estas respuestas largas.
   if (["6", "7", "8", "9"].includes(p)) await seguro("pruebas", () => pruebas(elm, obd, avisar, senal));
   return r;
@@ -310,29 +311,37 @@ async function pruebas(elm: Elm, obd: Par[], avisar: Avisar, senal: AbortSignal)
   }
 }
 
-async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar: Avisar, senal: AbortSignal) {
+async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar: Avisar, senal: AbortSignal, ext = false) {
   await elm.cmd("ATCAF1", 1000);
   await elm.cmd("ATST19", 1000);
-  const dirs = direccionesModulos();
+  if (ext) await elm.cmd("ATCP18", 1000);
+  const dirs = ext ? direcciones29() : direccionesModulos();
+  const conTres = ext ? PRIMERO_29.length : dirs.length;
   for (let i = 0; i < dirs.length && !senal.aborted; i++) {
-    const h = dirs[i].toString(16).toUpperCase();
+    const h = dirs[i].toString(16).toUpperCase().padStart(ext ? 2 : 3, "0");
+    const respuesta = ext ? `18DAF1${h}` : (dirs[i] + 8).toString(16).toUpperCase();
     avisar(`Buscando módulos del auto… (${i + 1} de ${dirs.length}, encontrados ${modulos.length})`, 45 + Math.round((i * 43) / dirs.length));
-    await elm.cmd(`ATSH${h}`, 1000);
-    await elm.cmd(`ATCRA${(dirs[i] + 8).toString(16).toUpperCase()}`, 1000);
+    await elm.cmd(ext ? `ATSHDA${h}F1` : `ATSH${h}`, 1000);
+    await elm.cmd(`ATCRA${respuesta}`, 1000);
     // Tres formas de preguntar, todas de lectura: UDS (módulos nuevos) y KWP sobre CAN (más antiguos).
     let presente = "";
-    for (const prueba of ["3E00", "22F190", "1800FF00"]) {
+    for (const prueba of i < conTres ? ["3E00", "22F190", "1800FF00"] : ["3E00"]) {
       const r = await elm.cmd(prueba, 600);
-      if (contestoElMismo(r, dirs[i])) { presente = r; break; }
+      if (contestoElMismo(r, respuesta, ext)) { presente = r; break; }
     }
     if (!presente) continue;
-    const m: Record<string, string> = { id: h, presente, nombre: await elm.cmd("22F197", 2000), pieza: await elm.cmd("22F187", 2000) };
+    // Identificación estándar (ISO 14229): nombre, número de pieza, versión de software y serie.
+    const m: Record<string, string> = {
+      id: ext ? `18DA${h}F1` : h, presente,
+      nombre: await elm.cmd("22F197", 2000), pieza: await elm.cmd("22F187", 2000),
+      software: await elm.cmd("22F189", 2000), serie: await elm.cmd("22F18C", 2000),
+    };
     m.dtc = await elm.cmd("1902FF", 4000);
-    if (m.dtc.replace(/\s/g, "").includes("7F19")) m.dtc_kwp = await elm.cmd("1800FF00", 4000);
+    if (m.dtc.replace(/\s/g, "").includes("7F19") || !respondio(m.dtc)) m.dtc_kwp = await elm.cmd("1800FF00", 4000);
     modulos.push(m);
   }
   await elm.cmd("ATCRA", 1000);
-  await elm.cmd("ATSH7DF", 1000);
+  await elm.cmd(ext ? "ATSHDB33F1" : "ATSH7DF", 1000);
 }
 
 /** Las direcciones CAN de diagnóstico, primero las de los sistemas más comunes (motor, ABS, airbag, carrocería, tablero). */
@@ -341,11 +350,17 @@ export function direccionesModulos(): number[] {
   return grupos.flatMap((g) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => g + i));
 }
 
-/** El módulo contestó con su propia dirección de respuesta (la suya + 8), no otro computador. */
-export function contestoElMismo(respuesta: string, id: number): boolean {
+/** Red de 29 bits: primero motor, transmisión y las direcciones más usadas; después todas las demás. */
+const PRIMERO_29 = [0x10, 0x11, 0x18, 0x19, 0x17, 0x1e, 0x28, 0x29, 0x2a, 0x58, 0x40, 0x60, 0x30, 0x50, 0x98];
+export function direcciones29(): number[] {
+  const resto = Array.from({ length: 256 }, (_, i) => i).filter((x) => x !== 0xf1 && !PRIMERO_29.includes(x));
+  return [...PRIMERO_29, ...resto];
+}
+
+/** El módulo contestó con su propia dirección de respuesta (la suya + 8, o 18DAF1xx), no otro computador. Cualquier respuesta vale. */
+export function contestoElMismo(respuesta: string, esperado: string, ext = false): boolean {
   if (!respondio(respuesta)) return false;
-  const esperado = (id + 8).toString(16).toUpperCase();
-  return tramas(respuesta, "6").some((t) => t.ecu === esperado && t.datos.length > 0);
+  return tramas(respuesta, ext ? "7" : "6").some((t) => t.ecu === esperado && t.datos.length > 0);
 }
 
 /**

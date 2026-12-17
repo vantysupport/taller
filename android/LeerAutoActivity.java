@@ -50,7 +50,7 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.3";
+    private static final String VERSION = "1.3.4";
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
@@ -660,12 +660,16 @@ public class LeerAutoActivity extends Activity {
     }
 
     /** El módulo contestó con su propia dirección de respuesta (la suya + 8), no el motor u otro por él. Cualquier respuesta vale. */
-    private static boolean contestoElMismo(String r, int id) {
+    private static boolean contestoElMismo(String r, String esperado) {
         if (!respondio(r)) return false;
-        String esperado = String.format(Locale.ROOT, "%03X", id + 8);
         for (String linea : r.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
-            String l = " " + linea.trim().replaceAll("\\s+", " ") + " ";
-            if (l.startsWith(" " + esperado + " ") && l.trim().split(" ").length >= 3) return true;
+            String[] t = linea.trim().split("\\s+");
+            String cabeza;
+            int resto;
+            if (t.length >= 3 && t[0].length() == 3) { cabeza = t[0]; resto = t.length - 1; }
+            else if (t.length >= 6) { cabeza = t[0] + t[1] + t[2] + t[3]; resto = t.length - 4; }
+            else continue;
+            if (cabeza.equals(esperado) && resto >= 2) return true;
         }
         return false;
     }
@@ -745,11 +749,12 @@ public class LeerAutoActivity extends Activity {
         // Topología: en autos con red CAN de 11 bits se buscan todos los módulos (ABS, airbag, carrocería, tablero…).
         String p = proto.toUpperCase(Locale.ROOT).trim();
         if (p.length() == 2 && p.charAt(0) == 'A') p = p.substring(1);
-        if (p.equals("6") || p.equals("8")) {
+        // Redes CAN de 11 bits (autos) y de 29 bits (camiones y algunas marcas).
+        if (p.equals("6") || p.equals("8") || p.equals("7") || p.equals("9")) {
             JSONArray modulos = new JSONArray();
             r.put("modulos", modulos);
             try {
-                buscarModulos(modulos);
+                buscarModulos(modulos, p.equals("7") || p.equals("9"));
             } catch (Exception e) {
                 if (cancelado) throw e;
                 r.put("corte", "modulos");
@@ -800,40 +805,55 @@ public class LeerAutoActivity extends Activity {
         }
     }
 
-    private void buscarModulos(JSONArray modulos) throws Exception {
-        cmd("ATCAF1", 1000);
-        cmd("ATST19", 1000);
-        // Primero las direcciones de los sistemas más comunes (motor, ABS, airbag, carrocería, tablero).
+    private void buscarModulos(JSONArray modulos, boolean ext) throws Exception {
+        String q = "los módulos";
+        cmdSeguro("ATCAF1", 1000, q);
+        cmdSeguro("ATST19", 1000, q);
+        if (ext) cmdSeguro("ATCP18", 1000, q);
         List<Integer> direcciones = new ArrayList<>();
-        for (int g : new int[] { 0x7E0, 0x7D0, 0x7C0, 0x7B0, 0x7A0, 0x770, 0x760, 0x750, 0x740, 0x730, 0x720, 0x710, 0x700, 0x790, 0x780 })
-            for (int k = 0; k < 8; k++) direcciones.add(g + k);
+        int conTresPreguntas;
+        if (ext) {
+            // 29 bits: primero motor (10-17), transmisión (18-1F) y las direcciones más usadas; después todas las demás.
+            for (int x : new int[] { 0x10, 0x11, 0x18, 0x19, 0x17, 0x1E, 0x28, 0x29, 0x2A, 0x58, 0x40, 0x60, 0x30, 0x50, 0x98 }) direcciones.add(x);
+            conTresPreguntas = direcciones.size();
+            for (int x = 0; x <= 0xFF; x++) if (x != 0xF1 && !direcciones.contains(x)) direcciones.add(x);
+        } else {
+            // Primero las direcciones de los sistemas más comunes (motor, ABS, airbag, carrocería, tablero).
+            for (int g : new int[] { 0x7E0, 0x7D0, 0x7C0, 0x7B0, 0x7A0, 0x770, 0x760, 0x750, 0x740, 0x730, 0x720, 0x710, 0x700, 0x790, 0x780 })
+                for (int k = 0; k < 8; k++) direcciones.add(g + k);
+            conTresPreguntas = direcciones.size();
+        }
         for (int i = 0; i < direcciones.size(); i++) {
             int id = direcciones.get(i);
-            String h = String.format(Locale.ROOT, "%03X", id);
+            String h = ext ? String.format(Locale.ROOT, "%02X", id) : String.format(Locale.ROOT, "%03X", id);
+            String respuesta = ext ? "18DAF1" + h : String.format(Locale.ROOT, "%03X", id + 8);
             decir("Buscando módulos del auto… (" + (i + 1) + " de " + direcciones.size() + ", encontrados " + modulos.length() + ")", 45 + (i * 43 / direcciones.size()));
-            String q = "los módulos";
-            cmdSeguro("ATSH" + h, 1000, q);
-            cmdSeguro("ATCRA" + String.format(Locale.ROOT, "%03X", id + 8), 1000, q);
+            cmdSeguro(ext ? "ATSHDA" + h + "F1" : "ATSH" + h, 1000, q);
+            cmdSeguro("ATCRA" + respuesta, 1000, q);
             // Se pregunta de tres formas, todas de lectura: los módulos nuevos contestan a la primera (UDS) y los más
             // antiguos (KWP sobre CAN) a la segunda o la tercera. Cualquier respuesta suya, aunque sea «no sé», vale.
+            String[] pruebas = i < conTresPreguntas ? new String[] { "3E00", "22F190", "1800FF00" } : new String[] { "3E00" };
             String presente = "";
-            for (String prueba : new String[] { "3E00", "22F190", "1800FF00" }) {
+            for (String prueba : pruebas) {
                 String r = cmdSeguro(prueba, 600, q);
-                if (contestoElMismo(r, id)) { presente = r; break; }
+                if (contestoElMismo(r, respuesta)) { presente = r; break; }
             }
             if (presente.isEmpty()) continue;
             JSONObject m = new JSONObject();
-            m.put("id", h);
+            m.put("id", ext ? "18DA" + h + "F1" : h);
             m.put("presente", presente);
+            // Identificación estándar de cada módulo (ISO 14229): nombre, número de pieza, versión de software y serie.
             m.put("nombre", cmdSeguro("22F197", 2000, q));
             m.put("pieza", cmdSeguro("22F187", 2000, q));
+            m.put("software", cmdSeguro("22F189", 2000, q));
+            m.put("serie", cmdSeguro("22F18C", 2000, q));
             String dtc = cmdSeguro("1902FF", 4000, q);
             m.put("dtc", dtc);
-            if (dtc.replace(" ", "").contains("7F19")) m.put("dtc_kwp", cmdSeguro("1800FF00", 4000, q));
+            if (dtc.replace(" ", "").contains("7F19") || !respondio(dtc)) m.put("dtc_kwp", cmdSeguro("1800FF00", 4000, q));
             modulos.put(m);
         }
         cmdSeguro("ATCRA", 1000, "terminar");
-        cmdSeguro("ATSH7DF", 1000, "terminar");
+        cmdSeguro(ext ? "ATSHDB33F1" : "ATSH7DF", 1000, "terminar");
     }
 
     /**

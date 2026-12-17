@@ -20,6 +20,9 @@ export interface ModuloLeido {
   fallas: number;
   /** El módulo no dejó leer sus fallas (contestó, pero no a esa pregunta). */
   sinLectura: boolean;
+  /** Versión de software y número de serie, si el módulo los dice. */
+  software?: string;
+  serie?: string;
 }
 
 export interface RedLeida {
@@ -29,6 +32,8 @@ export interface RedLeida {
   adaptador: string;
   /** Se buscaron todos los módulos (solo en redes CAN de 11 bits). */
   buscoModulos: boolean;
+  /** La red es CAN de 29 bits (camiones y algunas marcas). */
+  redExtendida?: boolean;
   /** La búsqueda de módulos empezó pero el ELM327 se desconectó a mitad. */
   busquedaCortada?: boolean;
   /** Con qué app se leyó y si el ELM327 se cortó (queda guardado para revisar el escaneo después). */
@@ -63,7 +68,7 @@ export interface LecturaObd {
 }
 
 interface Par { c: string; r: string }
-interface ModuloCrudo { id: string; presente?: string; nombre?: string; pieza?: string; dtc?: string; dtc_kwp?: string }
+interface ModuloCrudo { software?: unknown; serie?: unknown; id: string; presente?: string; nombre?: string; pieza?: string; dtc?: string; dtc_kwp?: string }
 interface CrudoVivo { pids?: unknown; t?: unknown; m?: unknown }
 interface Crudo { corte?: string; app?: string; vivo?: CrudoVivo; v?: number; elm?: string; bateria?: string; protocolo?: string; obd?: Par[]; sin_respuesta?: boolean; modulos?: ModuloCrudo[]; borrado?: boolean; despues?: Par[] }
 
@@ -373,8 +378,23 @@ const POR_MARCA: { marcas: RegExp; nombres: Record<string, string> }[] = [
 ];
 const GENERALES: Record<string, string> = { "7E0": "Motor (PCM/ECM)", "7E1": "Transmisión (TCM)", "7E2": "Sistema híbrido", "7E8": "Motor (PCM/ECM)", "7E9": "Transmisión (TCM)" };
 
+/** La dirección con que contesta un módulo: la suya + 8 (11 bits) o 18DAF1xx (29 bits). */
+export function respuestaDe(direccion: string): string {
+  const d = direccion.toUpperCase();
+  const ext = /^18DA([0-9A-F]{2})F1$/.exec(d);
+  return ext ? `18DAF1${ext[1]}` : (parseInt(d, 16) + 8).toString(16).toUpperCase();
+}
+
 export function nombreModulo(direccion: string, marca: string): { nombre: string; probable: boolean } {
   const d = direccion.toUpperCase();
+  // Red de 29 bits: el estándar fija motor (10-17) y transmisión (18-1F); el resto depende de la marca.
+  const ext = /^18DA([0-9A-F]{2})F1$/.exec(d);
+  if (ext) {
+    const n = parseInt(ext[1], 16);
+    if (n >= 0x10 && n <= 0x17) return { nombre: "Motor (PCM/ECM)", probable: false };
+    if (n >= 0x18 && n <= 0x1f) return { nombre: "Transmisión (TCM)", probable: false };
+    return { nombre: `Módulo ${ext[1]}`, probable: false };
+  }
   if (GENERALES[d]) return { nombre: GENERALES[d], probable: false };
   const m = normalizar(marca);
   for (const g of POR_MARCA) if (g.marcas.test(m) && g.nombres[d]) return { nombre: g.nombres[d], probable: true };
@@ -435,13 +455,13 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
   // Los módulos encontrados, con su nombre.
   const crudos = (Array.isArray(crudo.modulos) ? crudo.modulos : []).filter(esObjeto).slice(0, 60)
     .map((m) => ({ m, direccion: texto(m.id, 8).toUpperCase() }))
-    .filter(({ direccion }) => /^[0-9A-F]{3}$/.test(direccion))
+    .filter(({ direccion }) => /^[0-9A-F]{3}$/.test(direccion) || /^18DA[0-9A-F]{2}F1$/.test(direccion))
     // Solo vale si contestó con su propia dirección de respuesta (la suya + 8). Algunos ELM327 dejan pasar al
     // motor contestando por otro, y eso inventaba módulos (por ejemplo, «Módulo 700» con las fallas del motor).
     .filter(({ m, direccion }) => {
       const presente = texto(m.presente);
       if (!presente) return true;
-      const esperado = (parseInt(direccion, 16) + 8).toString(16).toUpperCase();
+      const esperado = respuestaDe(direccion);
       return tramas(presente, protocolo).some((t) => t.ecu === esperado);
     })
     .map(({ m, direccion }) => {
@@ -452,7 +472,8 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
   // Motor por OBD2: códigos guardados, pendientes y permanentes. Es el mismo computador que el módulo 7E0 (o 7E1).
   const nombreEcu = (ecu: string) => {
     const transmision = ecu === "7E9" || ecu.endsWith("18");
-    return crudos.find((x) => x.direccion === (transmision ? "7E1" : "7E0"))?.nombre ?? (transmision ? "Transmisión (OBD2)" : "Motor (OBD2)");
+    const propia = crudos.find((x) => respuestaDe(x.direccion) === ecu) ?? crudos.find((x) => x.direccion === (transmision ? "7E1" : "7E0"));
+    return propia?.nombre ?? (transmision ? "Transmisión (OBD2)" : "Motor (OBD2)");
   };
   for (const { codigo, ecu } of codigosObd(de("03"), protocolo, 0x03)) agregar(codigo, "actual", nombreEcu(ecu));
   for (const { codigo, ecu } of codigosObd(de("07"), protocolo, 0x07)) agregar(codigo, "pendiente", nombreEcu(ecu));
@@ -513,7 +534,10 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
     const fallas = codigosModulo(texto(m.dtc), texto(m.dtc_kwp), protocolo);
     const sinLectura = !tramas(texto(m.dtc), protocolo).some((t) => t.datos[0] === 0x59) && !tramas(texto(m.dtc_kwp), protocolo).some((t) => t.datos[0] === 0x58);
     for (const f of fallas) agregar(f.codigo, f.estado, nombre);
-    modulos.push({ direccion, nombre, probable, pieza: textoUds(texto(m.pieza), protocolo, 0xf187), fallas: 0, sinLectura });
+    modulos.push({
+      direccion, nombre, probable, pieza: textoUds(texto(m.pieza), protocolo, 0xf187), fallas: 0, sinLectura,
+      software: textoUds(texto(m.software), protocolo, 0xf189), serie: textoUds(texto(m.serie), protocolo, 0xf18c),
+    });
   }
   for (const m of modulos) m.fallas = codigos.filter((c) => c.modulo === m.nombre).length;
   // Los computadores que contestaron por OBD2 (motor, transmisión) siempre van en el árbol.
@@ -522,8 +546,8 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
   for (const ecu of ecus) {
     const nombre = nombreEcu(ecu);
     if (modulos.some((m) => m.nombre === nombre) || porObd.some((m) => m.nombre === nombre)) continue;
-    const direccion = /^7E[89A-F]$/.test(ecu) ? (parseInt(ecu, 16) - 8).toString(16).toUpperCase() : ecu;
-    porObd.push({ direccion, nombre, probable: false, pieza: "", fallas: codigos.filter((c) => c.modulo === nombre).length, sinLectura: false });
+    const direccion = /^7E[89A-F]$/.test(ecu) ? (parseInt(ecu, 16) - 8).toString(16).toUpperCase() : /^18DAF1[0-9A-F]{2}$/.test(ecu) ? `18DA${ecu.slice(6)}F1` : ecu;
+    porObd.push({ direccion, nombre, probable: false, pieza: "", software: "", serie: "", fallas: codigos.filter((c) => c.modulo === nombre).length, sinLectura: false });
   }
   modulos.unshift(...porObd.sort((x, y) => x.direccion.localeCompare(y.direccion)));
 
@@ -567,6 +591,7 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
       bateria,
       adaptador: texto(crudo.elm, 60).replace(/[\r\n>]+/g, " ").trim(),
       buscoModulos: Array.isArray(crudo.modulos) && crudo.corte !== "modulos",
+      ...(Array.isArray(crudo.modulos) && esCan(protocolo) && { redExtendida: protocolo === "7" || protocolo === "9" }),
       ...(crudo.corte === "modulos" && { busquedaCortada: true }),
       ...(texto(crudo.app, 12) && { app: texto(crudo.app, 12) }),
       ...(["datos", "congelado", "modulos", "pruebas"].includes(texto(crudo.corte, 12)) && { corte: texto(crudo.corte, 12) }),
