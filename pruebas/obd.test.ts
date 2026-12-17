@@ -115,3 +115,26 @@ describe("borrar códigos", () => {
     expect(r.lectura.parametros.find((p) => p.nombre === "Luz de falla (MIL)")?.valor).toBe("Apagada");
   });
 });
+
+describe("todos los datos en vivo", () => {
+  it("traduce los datos que el auto ofrece más allá de los 22 de antes, y la marca sale del VIN", () => {
+    const l = leerResultadoElm(b64({
+      v: 1, protocolo: "6", obd: [
+        { c: "0100", r: "7E8 06 41 00 BE 3F A8 13" },
+        { c: "0103", r: "7E8 04 41 03 02 00" },
+        { c: "0151", r: "7E8 03 41 51 04" },
+        { c: "013C", r: "7E8 04 41 3C 1F 40" },
+        { c: "01A6", r: "7E8 06 41 A6 00 1E 84 80" },
+        { c: "0144", r: "7E8 04 41 44 80 00" },
+        { c: "0902", r: "7E8 10 14 49 02 01 4B 4D 46\n7E8 21 5A 43 5A 37 4B 41\n7E8 22 45 55 31 32 33 34\n7E8 23 35 36 00 00 00 00" },
+      ],
+    }));
+    const v = (n: string) => l?.lectura.parametros.find((p) => p.nombre === n)?.valor;
+    expect(v("Estado del sistema de combustible")).toBe("Lazo cerrado (usa la sonda)");
+    expect(v("Tipo de combustible")).toBe("Diésel");
+    expect(v("Temperatura del catalizador B1S1")).toBe("760");
+    expect(v("Odómetro (según el auto)")).toBe("200000");
+    expect(v("Lambda ordenada (mezcla pedida)")).toBe("1");
+    expect(l?.lectura.vehiculo).toMatchObject({ marca: "Hyundai", anio: "2014", vin: "KMFZCZ7KAEU123456" });
+  });
+});

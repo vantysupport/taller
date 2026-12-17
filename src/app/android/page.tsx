@@ -23,9 +23,9 @@ export default function Pagina() {
 
       {(donde === "app" || actualizar) && (
         <section className="panel android-nueva">
-          <h2>Versión nueva 1.1: lee el auto con el ELM327</h2>
-          <p>{actualizar ? "Tu app es de antes y todavía no trae el lector ELM327." : "Si «Leer el auto con el ELM327» no abre nada, tu app es de antes."} Descarga la nueva e instálala <strong>encima</strong>: no se pierde nada.</p>
-          <a href={ENLACE_APK} className="boton" download>Descargar la versión 1.1</a>
+          <h2>Versión nueva 1.2: lee todos los datos en vivo que tiene el auto</h2>
+          <p>{actualizar ? "Tu app es de antes y todavía no trae el lector ELM327." : "Si «Leer el auto con el ELM327» no abre nada, tu app es de antes."} La 1.2 pregunta al auto qué datos tiene y los lee todos (antes eran 22 fijos). Descarga la nueva e instálala <strong>encima</strong>: no se pierde nada.</p>
+          <a href={ENLACE_APK} className="boton" download>Descargar la versión 1.2</a>
         </section>
       )}
 

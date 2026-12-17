@@ -11,7 +11,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Box, Car, Eye, Layers, RotateCcw, ScanLine, Wrench } from "lucide-react";
 import { construirPiezas, pintar } from "./piezas3d";
 import { PIEZAS, type Disposicion } from "@/lib/dibujo";
-import { geometria, posiciones, type MarcaAuto, type Medidas, type Punto3 } from "@/lib/auto3d";
+import { CARROCERIAS, geometria, medidasElegidas, MODELOS_3D, posiciones, type MarcaAuto, type Medidas, type Punto3 } from "@/lib/auto3d";
 import { NOMBRE_ESTADO_CODIGO } from "@/lib/escaner";
 import { explicarCodigo } from "@/lib/codigos";
 
@@ -73,7 +73,7 @@ function construirCarroceria(m: Medidas, color: string) {
   forma.lineTo(m.largo / 2 - g.contorno.at(-1)![0], g.suelo);
   const arco = g.radio + 0.05;
   const beta = Math.asin(Math.min(1, Math.max(0, (g.radio - g.suelo) / arco)));
-  for (const eje of [g.ejeTras, g.ejeDel]) {
+  for (const eje of [...g.ejes].sort((a, b) => b - a)) {
     const cx = m.largo / 2 - eje;
     for (let i = 0; i <= 16; i++) {
       const a = Math.PI + beta - (i / 16) * (Math.PI + 2 * beta);
@@ -110,13 +110,21 @@ function construirCarroceria(m: Medidas, color: string) {
     (foco.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0xfff1b8);
     const cola = bloque(extras, [0.05, 0.1, 0.26], E(m.largo - 0.03, g.altoCapo * 0.82, lado * (m.ancho / 2 - 0.2)), 0xc0261c);
     (cola.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x7a0f0a);
-    bloque(extras, [0.1, 0.08, 0.14], E(g.cortafuego + 0.2, g.altoCapo + 0.1, lado * (m.ancho / 2 + 0.06)), color);
+    bloque(extras, [0.1, 0.08, 0.14], E(g.tableroX - 0.1, g.altoTablero + 0.08, lado * (m.ancho / 2 + 0.06)), color);
   }
   auto.add(extras);
   return auto;
 }
 
-export default function Auto3D({ medidas, disposicion, color, marcas, diesel = false }: { medidas: Medidas; disposicion?: Disposicion; color: string; marcas: MarcaAuto[]; diesel?: boolean }) {
+export default function Auto3D({ medidas: delVehiculo, disposicion: delAnalisis, color, marcas, diesel = false, conocido = true }: {
+  medidas: Medidas; disposicion?: Disposicion; color: string; marcas: MarcaAuto[]; diesel?: boolean;
+  /** Se sabe qué vehículo es (registrado o leído del informe). Si no, se pide elegirlo. */
+  conocido?: boolean;
+}) {
+  // El mecánico puede elegir otro modelo o carrocería si el dibujo no calza.
+  const [elegido, setElegido] = useState("");
+  const medidas = useMemo(() => (elegido && medidasElegidas(elegido)) || delVehiculo, [elegido, delVehiculo]);
+  const disposicion = elegido ? undefined : delAnalisis;
   const caja = useRef<HTMLDivElement>(null);
   const etiquetas = useRef<HTMLDivElement>(null);
   const escena = useRef<Escena | null>(null);
@@ -200,7 +208,7 @@ export default function Auto3D({ medidas, disposicion, color, marcas, diesel = f
       },
       abajo: () => [new THREE.Vector3(0.6, -2.4, 1.4), new THREE.Vector3(0, g.suelo, 0)],
       conductor: () => [new THREE.Vector3(0, medidas.alto * 0.7, -medidas.ancho * 3), centro.clone()],
-      cabina: () => [enEscena(medidas, [g.cortafuego + 1.45, g.altoCapo + 0.42, -(medidas.ancho / 2 - 0.45)]), enEscena(medidas, [g.cortafuego + 0.2, g.altoCapo, -0.05])],
+      cabina: () => [enEscena(medidas, [g.asientoX + 0.4, g.altoTablero + 0.4, -(medidas.ancho / 2 - 0.45)]), enEscena(medidas, [g.tableroX - 0.1, g.altoTablero, -0.05])],
     };
     let animacion: { desde: [THREE.Vector3, THREE.Vector3]; hasta: [THREE.Vector3, THREE.Vector3]; t: number } | null = null;
     const irA = (v: Vista | THREE.Vector3) => {
@@ -326,6 +334,25 @@ export default function Auto3D({ medidas, disposicion, color, marcas, diesel = f
           : <>Forma y medidas típicas de la carrocería (este modelo todavía no está en la lista de medidas)</>}
         {" "}· motor {disp === "longitudinal" ? "longitudinal" : "transversal"}
       </p>
+      {!elegido && !delVehiculo.modelo && (
+        <p className="aviso">
+          {conocido
+            ? "Este modelo todavía no está en la lista de medidas: el dibujo usa la forma típica de su carrocería. Si no calza, elige uno parecido aquí abajo."
+            : "No se sabe qué vehículo es (el auto no dio su VIN y no se eligió en el paso 1). Elígelo aquí abajo para que el dibujo calce."}
+        </p>
+      )}
+      <label className="campo auto3d-elegir">
+        <span>¿No es este vehículo? Elige el modelo o la carrocería</span>
+        <select value={elegido} onChange={(e) => setElegido(e.target.value)}>
+          <option value="">{delVehiculo.modelo ? `El del vehículo: ${delVehiculo.modelo}` : "El del vehículo"}</option>
+          <optgroup label="Carrocería">
+            {CARROCERIAS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </optgroup>
+          <optgroup label="Modelo, con sus medidas de fábrica">
+            {MODELOS_3D.map((n) => <option key={n} value={n}>{n}</option>)}
+          </optgroup>
+        </select>
+      </label>
       <div className="auto3d-vistas" role="group" aria-label="Desde dónde mirar">
         {VISTAS.map(({ valor, texto, Icono }) => (
           <button key={valor} type="button" className={`boton ${vista === valor ? "" : "claro"}`} aria-pressed={vista === valor} onClick={() => cambiarVista(valor)}>

@@ -4,6 +4,8 @@
  * Solo interpreta respuestas: los comandos son una lista fija de lectura dentro de la app.
  */
 import { normalizar } from "@/lib/texto";
+import { anioDeVin, marcaDeVin } from "@/lib/vin";
+import { MAX_PARAMETROS } from "@/lib/escaner";
 import type { CodigoLeido, EstadoCodigo, LecturaEscaner, ParametroLeido } from "@/lib/escaner";
 
 export interface ModuloLeido {
@@ -154,33 +156,85 @@ export function textoUds(respuesta: string, protocolo: string, did: number): str
   return "";
 }
 
-type Formula = (a: number, b: number) => number;
-const PIDS: Record<number, { nombre: string; unidad: string; f: Formula; decimales?: number }> = {
-  0x04: { nombre: "Carga calculada del motor", unidad: "%", f: (a) => (a * 100) / 255 },
+/** Las fórmulas del estándar OBD2 (SAE J1979): A, B, C y D son los bytes que siguen al PID. */
+type Formula = (a: number, b: number, c: number, d: number) => number | string;
+type Pid = { nombre: string; unidad: string; f: Formula; decimales?: number };
+const pct = (a: number) => (a * 100) / 255;
+const ab = (a: number, b: number) => a * 256 + b;
+const lambda = (a: number, b: number) => (ab(a, b) * 2) / 65536;
+const SISTEMA: Record<number, string> = { 1: "Lazo abierto (motor frío)", 2: "Lazo cerrado (usa la sonda)", 4: "Lazo abierto por carga o corte", 8: "Lazo abierto por falla", 16: "Lazo cerrado con falla en una sonda" };
+const COMBUSTIBLE: Record<number, string> = { 1: "Gasolina", 2: "Metanol", 3: "Etanol", 4: "Diésel", 5: "GLP", 6: "GNC", 7: "Propano", 8: "Eléctrico", 9: "Gasolina y GLP/GNC", 17: "Híbrido gasolina", 19: "Híbrido diésel", 20: "Híbrido eléctrico", 21: "Híbrido mixto" };
+const NORMA: Record<number, string> = { 1: "OBD-II (California)", 2: "OBD (EPA)", 3: "OBD y OBD-II", 4: "OBD-I", 5: "Sin OBD", 6: "EOBD (Europa)", 7: "EOBD y OBD-II", 8: "EOBD y OBD", 9: "EOBD, OBD y OBD-II", 10: "JOBD (Japón)", 13: "JOBD y EOBD", 17: "EMD", 33: "Euro IV B1", 34: "Euro V B2", 35: "Euro EEV" };
+const SENSORES_O2 = ["B1S1", "B1S2", "B1S3", "B1S4", "B2S1", "B2S2", "B2S3", "B2S4"];
+
+const PIDS: Record<number, Pid> = {
+  0x03: { nombre: "Estado del sistema de combustible", unidad: "", f: (a) => SISTEMA[a] ?? (a ? `Código ${a}` : "Sin dato") },
+  0x04: { nombre: "Carga calculada del motor", unidad: "%", f: pct },
   0x05: { nombre: "Temperatura del refrigerante", unidad: "°C", f: (a) => a - 40 },
   0x06: { nombre: "Ajuste de combustible a corto plazo banco 1", unidad: "%", f: (a) => ((a - 128) * 100) / 128, decimales: 1 },
   0x07: { nombre: "Ajuste de combustible a largo plazo banco 1", unidad: "%", f: (a) => ((a - 128) * 100) / 128, decimales: 1 },
   0x08: { nombre: "Ajuste de combustible a corto plazo banco 2", unidad: "%", f: (a) => ((a - 128) * 100) / 128, decimales: 1 },
   0x09: { nombre: "Ajuste de combustible a largo plazo banco 2", unidad: "%", f: (a) => ((a - 128) * 100) / 128, decimales: 1 },
+  0x0a: { nombre: "Presión de combustible", unidad: "kPa", f: (a) => a * 3 },
   0x0b: { nombre: "Presión absoluta del múltiple (MAP)", unidad: "kPa", f: (a) => a },
-  0x0c: { nombre: "RPM del motor", unidad: "rpm", f: (a, b) => (a * 256 + b) / 4 },
+  0x0c: { nombre: "RPM del motor", unidad: "rpm", f: (a, b) => ab(a, b) / 4 },
   0x0d: { nombre: "Velocidad del vehículo", unidad: "km/h", f: (a) => a },
   0x0e: { nombre: "Avance del encendido", unidad: "°", f: (a) => a / 2 - 64, decimales: 1 },
   0x0f: { nombre: "Temperatura del aire de admisión", unidad: "°C", f: (a) => a - 40 },
-  0x10: { nombre: "Flujo de aire (MAF)", unidad: "g/s", f: (a, b) => (a * 256 + b) / 100, decimales: 2 },
-  0x11: { nombre: "Posición de la mariposa", unidad: "%", f: (a) => (a * 100) / 255 },
-  0x14: { nombre: "Voltaje sensor O2 B1S1", unidad: "V", f: (a) => a / 200, decimales: 3 },
-  0x15: { nombre: "Voltaje sensor O2 B1S2", unidad: "V", f: (a) => a / 200, decimales: 3 },
-  0x1f: { nombre: "Tiempo desde el arranque", unidad: "s", f: (a, b) => a * 256 + b },
-  0x21: { nombre: "Distancia con la luz de falla encendida", unidad: "km", f: (a, b) => a * 256 + b },
-  0x2f: { nombre: "Nivel de combustible", unidad: "%", f: (a) => (a * 100) / 255 },
+  0x10: { nombre: "Flujo de aire (MAF)", unidad: "g/s", f: (a, b) => ab(a, b) / 100, decimales: 2 },
+  0x11: { nombre: "Posición de la mariposa", unidad: "%", f: pct },
+  ...Object.fromEntries(SENSORES_O2.map((s, i) => [0x14 + i, { nombre: `Voltaje sensor O2 ${s}`, unidad: "V", f: (a: number) => a / 200, decimales: 3 }])),
+  0x1c: { nombre: "Norma OBD del vehículo", unidad: "", f: (a) => NORMA[a] ?? `Tipo ${a}` },
+  0x1f: { nombre: "Tiempo desde el arranque", unidad: "s", f: ab },
+  0x21: { nombre: "Distancia con la luz de falla encendida", unidad: "km", f: ab },
+  0x22: { nombre: "Presión del riel de combustible (relativa al vacío)", unidad: "kPa", f: (a, b) => ab(a, b) * 0.079, decimales: 1 },
+  0x23: { nombre: "Presión del riel de combustible", unidad: "kPa", f: (a, b) => ab(a, b) * 10 },
+  ...Object.fromEntries(SENSORES_O2.map((s, i) => [0x24 + i, { nombre: `Sonda de banda ancha ${s}: lambda`, unidad: "λ", f: lambda, decimales: 3 }])),
+  0x2c: { nombre: "EGR ordenada", unidad: "%", f: pct },
+  0x2d: { nombre: "Error de la EGR", unidad: "%", f: (a) => ((a - 128) * 100) / 128, decimales: 1 },
+  0x2e: { nombre: "Purga del canister ordenada", unidad: "%", f: pct },
+  0x2f: { nombre: "Nivel de combustible", unidad: "%", f: pct },
+  0x30: { nombre: "Calentamientos desde que se borraron los códigos", unidad: "", f: (a) => a },
+  0x31: { nombre: "Distancia desde que se borraron los códigos", unidad: "km", f: ab },
+  0x32: { nombre: "Presión de vapor del sistema EVAP", unidad: "Pa", f: (a, b) => ((ab(a, b) << 16) >> 16) / 4, decimales: 1 },
   0x33: { nombre: "Presión barométrica", unidad: "kPa", f: (a) => a },
-  0x42: { nombre: "Voltaje del módulo de control", unidad: "V", f: (a, b) => (a * 256 + b) / 1000, decimales: 2 },
+  ...Object.fromEntries(SENSORES_O2.map((s, i) => [0x34 + i, { nombre: `Sonda de banda ancha ${s}: corriente`, unidad: "mA", f: (_a: number, _b: number, c: number, d: number) => ab(c, d) / 256 - 128, decimales: 2 }])),
+  0x3c: { nombre: "Temperatura del catalizador B1S1", unidad: "°C", f: (a, b) => ab(a, b) / 10 - 40 },
+  0x3d: { nombre: "Temperatura del catalizador B2S1", unidad: "°C", f: (a, b) => ab(a, b) / 10 - 40 },
+  0x3e: { nombre: "Temperatura del catalizador B1S2", unidad: "°C", f: (a, b) => ab(a, b) / 10 - 40 },
+  0x3f: { nombre: "Temperatura del catalizador B2S2", unidad: "°C", f: (a, b) => ab(a, b) / 10 - 40 },
+  0x42: { nombre: "Voltaje del módulo de control", unidad: "V", f: (a, b) => ab(a, b) / 1000, decimales: 2 },
+  0x43: { nombre: "Carga absoluta del motor", unidad: "%", f: (a, b) => pct(ab(a, b)) },
+  0x44: { nombre: "Lambda ordenada (mezcla pedida)", unidad: "λ", f: lambda, decimales: 3 },
+  0x45: { nombre: "Posición relativa de la mariposa", unidad: "%", f: pct },
   0x46: { nombre: "Temperatura ambiente", unidad: "°C", f: (a) => a - 40 },
+  0x47: { nombre: "Posición absoluta de la mariposa B", unidad: "%", f: pct },
+  0x48: { nombre: "Posición absoluta de la mariposa C", unidad: "%", f: pct },
+  0x49: { nombre: "Pedal del acelerador D", unidad: "%", f: pct },
+  0x4a: { nombre: "Pedal del acelerador E", unidad: "%", f: pct },
+  0x4b: { nombre: "Pedal del acelerador F", unidad: "%", f: pct },
+  0x4c: { nombre: "Mariposa ordenada (actuador)", unidad: "%", f: pct },
+  0x4d: { nombre: "Tiempo con la luz de falla encendida", unidad: "min", f: ab },
+  0x4e: { nombre: "Tiempo desde que se borraron los códigos", unidad: "min", f: ab },
+  0x51: { nombre: "Tipo de combustible", unidad: "", f: (a) => COMBUSTIBLE[a] ?? `Tipo ${a}` },
+  0x52: { nombre: "Porcentaje de etanol", unidad: "%", f: pct },
+  0x53: { nombre: "Presión absoluta de vapor EVAP", unidad: "kPa", f: (a, b) => ab(a, b) / 200, decimales: 2 },
+  0x59: { nombre: "Presión absoluta del riel de combustible", unidad: "kPa", f: (a, b) => ab(a, b) * 10 },
+  0x5a: { nombre: "Posición relativa del pedal", unidad: "%", f: pct },
+  0x5b: { nombre: "Carga restante de la batería híbrida", unidad: "%", f: pct },
   0x5c: { nombre: "Temperatura del aceite", unidad: "°C", f: (a) => a - 40 },
+  0x5d: { nombre: "Avance de la inyección", unidad: "°", f: (a, b) => ab(a, b) / 128 - 210, decimales: 1 },
+  0x5e: { nombre: "Consumo de combustible", unidad: "L/h", f: (a, b) => ab(a, b) / 20, decimales: 2 },
+  0x61: { nombre: "Torque pedido por el conductor", unidad: "%", f: (a) => a - 125 },
+  0x62: { nombre: "Torque real del motor", unidad: "%", f: (a) => a - 125 },
+  0x63: { nombre: "Torque de referencia del motor", unidad: "Nm", f: ab },
+  0xa6: { nombre: "Odómetro (según el auto)", unidad: "km", f: (a, b, c, d) => (a * 2 ** 24 + b * 2 ** 16 + c * 2 ** 8 + d) / 10, decimales: 1 },
 };
 
-const cifra = (n: number, decimales = 0) => String(Number(n.toFixed(decimales)));
+/** Los PID que la tabla sabe traducir (para las pruebas y para decir cuántos se entendieron). */
+export const PIDS_CONOCIDOS = Object.keys(PIDS).map(Number);
+
+const cifra = (n: number | string, decimales = 0) => (typeof n === "string" ? n : String(Number(n.toFixed(decimales))));
 
 /** El mensaje del motor (7E8 primero) que contesta a ese servicio y PID. */
 function respuestaPid(trs: Trama[], servicio: number, pid: number): Trama | null {
@@ -233,6 +287,11 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
   const protocolo = numeroProtocolo(texto(crudo.protocolo, 20));
   const pares = (Array.isArray(crudo.obd) ? crudo.obd : []).filter(esObjeto).map((p) => ({ c: texto(p.c, 10).toUpperCase(), r: texto(p.r) }));
   const de0 = (c: string) => pares.find((p) => p.c === c)?.r ?? "";
+  // Si el auto da su VIN, de ahí sale la marca (sirve para nombrar los módulos y para el dibujo en 3D).
+  const vin = leerVin(tramas(de0("0902"), protocolo));
+  const marcaVin = vin ? marcaDeVin(vin) : "";
+  const anioVin = vin ? anioDeVin(vin) : null;
+  marca = marca || marcaVin;
   // Si se borraron los códigos, lo que vale es la lectura de después.
   const despues = (Array.isArray(crudo.despues) ? crudo.despues : []).filter(esObjeto).map((p) => ({ c: texto(p.c, 10).toUpperCase(), r: texto(p.r) }));
   const seBorro = typeof crudo.borrado === "boolean";
@@ -279,7 +338,8 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
   for (const [pid, p] of Object.entries(PIDS)) {
     const t = respuestaPid(trs, 0x01, Number(pid));
     if (!t || t.datos.length < 3) continue;
-    parametros.push({ nombre: p.nombre, valor: cifra(p.f(t.datos[2], t.datos[3] ?? 0), p.decimales), unidad: p.unidad, modulo: "Motor (OBD2)" });
+    const [a, b = 0, c = 0, d = 0] = t.datos.slice(2);
+    parametros.push({ nombre: p.nombre, valor: cifra(p.f(a, b, c, d), p.decimales), unidad: p.unidad, modulo: "Motor (OBD2)" });
   }
   const bateria = texto(crudo.bateria, 20).match(/\d+(?:\.\d+)?/)?.[0] ?? "";
   if (bateria) parametros.push({ nombre: "Voltaje de batería (en el conector)", valor: bateria, unidad: "V", modulo: "Adaptador" });
@@ -293,7 +353,8 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
   for (const [pid, p] of Object.entries(PIDS)) {
     const t = respuestaPid(congelado, 0x02, Number(pid));
     if (!t || t.datos.length < 4) continue;
-    parametros.push({ nombre: `Cuadro congelado: ${p.nombre}`, valor: cifra(p.f(t.datos[3], t.datos[4] ?? 0), p.decimales), unidad: p.unidad, modulo: "Cuadro congelado" });
+    const [a, b = 0, c = 0, d = 0] = t.datos.slice(3);
+    parametros.push({ nombre: `Cuadro congelado: ${p.nombre}`, valor: cifra(p.f(a, b, c, d), p.decimales), unidad: p.unidad, modulo: "Cuadro congelado" });
   }
 
   // Red: los módulos que contestaron.
@@ -314,9 +375,8 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
     }
   }
 
-  const vin = leerVin(tramas(de("0902"), protocolo));
   return {
-    lectura: { vehiculo: { marca: "", modelo: "", anio: "", vin, km: "" }, codigos: codigos.slice(0, 40), parametros: parametros.slice(0, 80) },
+    lectura: { vehiculo: { marca: marcaVin, modelo: "", anio: anioVin ? String(anioVin) : "", vin, km: "" }, codigos: codigos.slice(0, 40), parametros: parametros.slice(0, MAX_PARAMETROS) },
     red: {
       protocolo,
       nombreRed: PROTOCOLOS[protocolo] ?? "Desconocida",

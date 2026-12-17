@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /**
@@ -51,7 +52,7 @@ public class LeerAutoActivity extends Activity {
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
 
-    /** Modo 01: datos en vivo estándar. */
+    /** Modo 01: datos en vivo de respaldo, si el auto no dice cuáles tiene. Si lo dice, se leen todos los que tiene. */
     private static final String[] DATOS = {
         "0104", "0105", "0106", "0107", "0108", "0109", "010B", "010C", "010D", "010E", "010F", "0110",
         "0111", "0114", "0115", "011F", "0121", "012F", "0133", "0142", "0146", "015C",
@@ -356,8 +357,12 @@ public class LeerAutoActivity extends Activity {
             r.put("sin_respuesta", true);
             return r;
         }
-        String[] base = { "0101", "0120", "0140", "03", "07", "0A", "0902" };
-        String[] todos = concatenar(base, DATOS, CONGELADO);
+        // El auto dice qué datos en vivo tiene (0100, 0120, 0140…: 32 por respuesta) y se leen todos.
+        decir("Viendo qué datos en vivo tiene el auto…", 11);
+        List<String> soportados = pidsSoportados(inicio, obd);
+        String[] datos = soportados.isEmpty() ? DATOS : soportados.toArray(new String[0]);
+        String[] base = { "0101", "03", "07", "0A", "0902" };
+        String[] todos = concatenar(base, datos, CONGELADO);
         for (int i = 0; i < todos.length; i++) {
             decir("Leyendo códigos y datos del motor… (" + (i + 1) + " de " + todos.length + ")", 12 + (i * 33 / todos.length));
             obd.put(par(todos[i], cmd(todos[i], todos[i].equals("0902") ? 5000 : 3000)));
@@ -411,6 +416,52 @@ public class LeerAutoActivity extends Activity {
         cmd("ATCRA", 1000);
         cmd("ATSH7DF", 1000);
         return modulos;
+    }
+
+    /**
+     * Lee los mapas de PID del modo 01. Cada respuesta trae 32 bits: el bit 1 es el PID siguiente, y el último
+     * dice si hay otro mapa. Junta lo que dicen todos los computadores (motor, transmisión…).
+     */
+    private List<String> pidsSoportados(String primera, JSONArray obd) throws Exception {
+        Set<Integer> si = new TreeSet<>();
+        String r = primera;
+        for (int base = 0; base <= 0xE0 && !cancelado; base += 0x20) {
+            if (base > 0) {
+                if (!si.contains(base)) break;
+                String c = String.format(Locale.ROOT, "01%02X", base);
+                r = cmd(c, 3000);
+                obd.put(par(c, r));
+            }
+            for (long bits : mapas(r, base)) for (int i = 0; i < 32; i++) if ((bits & (1L << (31 - i))) != 0) si.add(base + i + 1);
+        }
+        List<String> lista = new ArrayList<>();
+        for (int pid : si) {
+            if (pid % 0x20 == 0 || pid == 0x01 || pid == 0x02) continue;
+            lista.add(String.format(Locale.ROOT, "01%02X", pid));
+            if (lista.size() >= 120) break;
+        }
+        return lista;
+    }
+
+    /** Los 4 bytes del mapa que viene después de «41 xx» en cada línea de la respuesta. */
+    private static List<Long> mapas(String respuesta, int base) {
+        List<Long> res = new ArrayList<>();
+        String pid = String.format(Locale.ROOT, "%02X", base);
+        for (String linea : respuesta.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
+            String[] t = linea.trim().split("\\s+");
+            for (int i = 0; i + 5 < t.length; i++) {
+                if (!t[i].equals("41") || !t[i + 1].equals(pid)) continue;
+                try {
+                    long v = 0;
+                    for (int k = 2; k < 6; k++) v = (v << 8) | Integer.parseInt(t[i + k], 16);
+                    res.add(v);
+                } catch (NumberFormatException e) {
+                    // Línea cortada: se ignora.
+                }
+                break;
+            }
+        }
+        return res;
     }
 
     private static JSONObject par(String c, String respuesta) throws Exception {

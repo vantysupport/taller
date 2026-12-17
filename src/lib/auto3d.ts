@@ -8,7 +8,13 @@ import { dondeMarcar, PIEZAS, type Disposicion, type IdPieza } from "./dibujo";
 import type { RedLeida } from "./obd";
 import type { TipoVehiculo } from "./tipos";
 
-export type Carroceria = "sedan" | "hatchback" | "station" | "coupe" | "suv" | "todoterreno" | "pickup" | "minivan" | "furgon" | "van";
+export type Carroceria = "sedan" | "hatchback" | "station" | "coupe" | "suv" | "todoterreno" | "pickup" | "minivan" | "furgon" | "van" | "camion" | "bus" | "tracto" | "convertible";
+
+/** Las carrocerías para elegir a mano. */
+export const CARROCERIAS: [Carroceria, string][] = [
+  ["sedan", "Sedán"], ["hatchback", "Hatchback"], ["station", "Station wagon"], ["coupe", "Coupé"], ["convertible", "Convertible"], ["suv", "SUV"], ["todoterreno", "Todoterreno"],
+  ["pickup", "Camioneta (con capó)"], ["camion", "Camión o camioneta de cabina adelantada (Porter, Frontier K2700, NPR…)"], ["minivan", "Minivan"], ["furgon", "Furgón"], ["van", "Van"], ["bus", "Bus o minibús"], ["tracto", "Tracto camión"],
+];
 
 export interface Medidas {
   carroceria: Carroceria;
@@ -69,7 +75,8 @@ const FICHAS: Ficha[] = [
   ["hyundai", /i\s*20/, "Hyundai i20", "hatchback", 4040, 1775, 1450, 2580],
   ["hyundai", /elantra/, "Hyundai Elantra", "sedan", 4570, 1800, 1450, 2700],
   ["hyundai", /h-?1\b|h-?100|starex/, "Hyundai H-1", "van", 5150, 1920, 1925, 3200, L],
-  ["hyundai", /porter/, "Hyundai Porter", "pickup", 5115, 1740, 1970, 2640, L],
+  ["hyundai", /\bporte|h-?100.*(truck|camion|cabina)/, "Hyundai Porter", "camion", 5115, 1740, 1970, 2640, { long: true, rueda: 0.66 }],
+  ["hyundai", /\bhd\s*\d+/, "Hyundai HD (camión liviano)", "camion", 6100, 2000, 2300, 3375, { long: true, rueda: 0.78 }],
   ["kia", /rio.*(sedan|4)/, "Kia Rio sedán", "sedan", 4385, 1725, 1460, 2580],
   ["kia", /rio/, "Kia Rio", "hatchback", 4065, 1725, 1450, 2580],
   ["kia", /morning|picanto/, "Kia Morning", "hatchback", 3595, 1595, 1485, 2400, { rueda: 0.58 }],
@@ -78,7 +85,7 @@ const FICHAS: Ficha[] = [
   ["kia", /cerato/, "Kia Cerato", "sedan", 4640, 1800, 1440, 2700],
   ["kia", /sorento/, "Kia Sorento", "suv", 4780, 1890, 1685, 2780, { rueda: 0.74 }],
   ["kia", /sonet/, "Kia Sonet", "suv", 4120, 1790, 1642, 2500],
-  ["kia", /frontier|k\s*2700|k\s*3000/, "Kia Frontier", "pickup", 5120, 1740, 1995, 2615, L],
+  ["kia", /frontier|k\s*2[57]00|k\s*3000|bongo/, "Kia Frontier (K2700 / K3000)", "camion", 5120, 1740, 1995, 2615, { long: true, rueda: 0.66 }],
   ["nissan", /versa/, "Nissan Versa", "sedan", 4455, 1695, 1515, 2600, { hasta: 2019 }],
   ["nissan", /versa/, "Nissan Versa", "sedan", 4495, 1740, 1465, 2620, { desde: 2020 }],
   ["nissan", /march/, "Nissan March", "hatchback", 3825, 1665, 1530, 2450],
@@ -130,6 +137,39 @@ const FICHAS: Ficha[] = [
   ["subaru", /xv/, "Subaru XV", "suv", 4465, 1800, 1615, 2665, L],
   ["subaru", /forester/, "Subaru Forester", "suv", 4625, 1815, 1730, 2670, { long: true, rueda: 0.72 }],
   ["subaru", /impreza/, "Subaru Impreza", "hatchback", 4460, 1775, 1480, 2670, L],
+  ["isuzu", /npr|nqr/, "Isuzu NPR", "camion", 6000, 1995, 2250, 3365, { long: true, rueda: 0.8 }],
+  ["isuzu", /nkr|nhr|elf/, "Isuzu NKR / NHR", "camion", 4700, 1860, 2160, 2490, { long: true, rueda: 0.72 }],
+  ["isuzu", /d-?max/, "Isuzu D-Max", "pickup", 5265, 1870, 1790, 3125, { long: true, rueda: 0.76 }],
+  ["chevrolet", /npr|nqr/, "Chevrolet NPR", "camion", 6000, 1995, 2250, 3365, { long: true, rueda: 0.8 }],
+  ["chevrolet", /nkr|nhr/, "Chevrolet NKR / NHR", "camion", 4700, 1860, 2160, 2490, { long: true, rueda: 0.72 }],
+  ["mitsubishi", /canter/, "Mitsubishi Canter", "camion", 5980, 1995, 2245, 3350, { long: true, rueda: 0.78 }],
+  ["hino", /300|dutro|xzu/, "Hino 300", "camion", 6000, 2000, 2260, 3400, { long: true, rueda: 0.78 }],
+  ["foton", /aumark|bj10/, "Foton Aumark", "camion", 5995, 2050, 2300, 3360, { long: true, rueda: 0.78 }],
+  ["foton", /tunland/, "Foton Tunland", "pickup", 5310, 1880, 1860, 3105, { long: true, rueda: 0.76 }],
+  ["jac", /10[34]\d|x200|hfc/, "JAC 1040", "camion", 5135, 1820, 2050, 2800, { long: true, rueda: 0.7 }],
+  ["jac", /t[68]/, "JAC T8", "pickup", 5325, 1880, 1830, 3090, { long: true, rueda: 0.76 }],
+  ["toyota", /dyna/, "Toyota Dyna", "camion", 6000, 1995, 2200, 3430, { long: true, rueda: 0.78 }],
+  ["mercedes", /sprinter/, "Mercedes-Benz Sprinter", "van", 5932, 2020, 2700, 3665, { long: true, rueda: 0.7 }],
+  ["mercedes", /vito/, "Mercedes-Benz Vito", "van", 5140, 1928, 1910, 3200, { rueda: 0.68 }],
+  ["mercedes", /actros|axor/, "Mercedes-Benz Actros", "tracto", 6200, 2500, 3900, 3700, { long: true, rueda: 1.06 }],
+  ["mercedes", /atego|accelo/, "Mercedes-Benz Atego", "camion", 7500, 2300, 2900, 4200, { long: true, rueda: 0.95 }],
+  ["mercedes", /o\s*-?500|of\s*-?\d{4}|lo\s*-?\d{3}/, "Mercedes-Benz bus O500", "bus", 12000, 2500, 3300, 6300, { long: true, rueda: 1.06 }],
+  ["volvo", /fh|fm|fmx/, "Volvo FH", "tracto", 6000, 2500, 3800, 3700, { long: true, rueda: 1.06 }],
+  ["volvo", /b\s*\d{2,3}|b7r|b8r/, "Volvo bus B8R", "bus", 12000, 2550, 3300, 6000, { long: true, rueda: 1.06 }],
+  ["scania", /[rgps]\s*\d{3}|serie/, "Scania R", "tracto", 6100, 2500, 3800, 3700, { long: true, rueda: 1.06 }],
+  ["freightliner|international|kenworth", /./, "Tracto americano", "tracto", 7000, 2500, 3900, 4400, { long: true, rueda: 1.06 }],
+  ["volkswagen", /delivery|constellation|worker/, "Volkswagen Delivery", "camion", 6400, 2200, 2700, 3600, { long: true, rueda: 0.9 }],
+  ["isuzu", /frr|fvr|ftr/, "Isuzu FRR", "camion", 7400, 2250, 2600, 4200, { long: true, rueda: 0.95 }],
+  ["iveco", /daily/, "Iveco Daily", "van", 5980, 2000, 2650, 3520, { long: true, rueda: 0.72 }],
+  ["peugeot", /boxer/, "Peugeot Boxer", "van", 5413, 2050, 2522, 3450, { rueda: 0.72 }],
+  ["fiat", /ducato/, "Fiat Ducato", "van", 5413, 2050, 2522, 3450, { rueda: 0.72 }],
+  ["citroen", /jumper/, "Citroën Jumper", "van", 5413, 2050, 2522, 3450, { rueda: 0.72 }],
+  ["renault", /master/, "Renault Master", "van", 5550, 2070, 2500, 3682, { rueda: 0.72 }],
+  ["ford", /transit/, "Ford Transit", "van", 5531, 2059, 2550, 3750, { long: true, rueda: 0.72 }],
+  ["hyundai", /h-?350|solati/, "Hyundai H350", "van", 6195, 2038, 2665, 3670, { long: true, rueda: 0.74 }],
+  ["hyundai", /staria/, "Hyundai Staria", "minivan", 5253, 1997, 1990, 3273, { rueda: 0.72 }],
+  ["hyundai", /county/, "Hyundai County", "bus", 7085, 2035, 2755, 4085, { long: true, rueda: 0.8 }],
+  ["toyota", /coaster/, "Toyota Coaster", "bus", 6990, 2080, 2635, 3935, { long: true, rueda: 0.8 }],
   ["bmw", /(serie|series)?\s*3|\b3\d\di\b/, "BMW Serie 3", "sedan", 4624, 1811, 1429, 2810, L],
   ["mercedes", /\bc\b|clase\s*c|c\s*\d{3}/, "Mercedes-Benz Clase C", "sedan", 4686, 1810, 1442, 2840, L],
 ];
@@ -139,12 +179,15 @@ const TIPICAS: Record<Carroceria, [largo: number, ancho: number, alto: number, e
   sedan: [4.4, 1.73, 1.47, 2.6, 0.62], hatchback: [3.95, 1.7, 1.48, 2.5, 0.6], station: [4.6, 1.78, 1.5, 2.7, 0.64],
   coupe: [4.3, 1.78, 1.36, 2.55, 0.64], suv: [4.4, 1.8, 1.65, 2.62, 0.7], todoterreno: [4.75, 1.86, 1.82, 2.78, 0.76],
   pickup: [5.3, 1.85, 1.8, 3.1, 0.76], minivan: [4.6, 1.78, 1.72, 2.8, 0.64], furgon: [4.35, 1.8, 1.8, 2.72, 0.64], van: [5.2, 1.9, 2.1, 3.2, 0.68],
+  camion: [5.6, 1.9, 2.15, 3.0, 0.74], convertible: [4.3, 1.8, 1.32, 2.55, 0.64], bus: [11.0, 2.5, 3.2, 5.6, 1.0], tracto: [6.3, 2.5, 3.7, 3.8, 1.05],
 };
 const DESDE_TIPO: Partial<Record<TipoVehiculo, Carroceria>> = {
-  sedan: "sedan", hatchback: "hatchback", station: "station", coupe: "coupe", convertible: "coupe", suv: "suv", todoterreno: "todoterreno",
-  pickup: "pickup", minivan: "minivan", furgon: "furgon", van: "van", camion: "pickup", tracto: "pickup", bus: "van",
+  sedan: "sedan", hatchback: "hatchback", station: "station", coupe: "coupe", convertible: "convertible", suv: "suv", todoterreno: "todoterreno",
+  pickup: "pickup", minivan: "minivan", furgon: "furgon", van: "van", camion: "camion", tracto: "tracto", bus: "bus",
 };
-const LONGITUDINAL_POR_TIPO: Carroceria[] = ["pickup", "todoterreno", "van"];
+const LONGITUDINAL_POR_TIPO: Carroceria[] = ["pickup", "todoterreno", "van", "camion", "bus", "tracto"];
+/** Llevan ruedas dobles atrás. */
+export const RUEDAS_DOBLES: Carroceria[] = ["camion", "bus", "tracto"];
 
 const normal = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
@@ -154,7 +197,7 @@ export function medidasDe(v: { marca?: string | null; modelo?: string | null; an
   const modelo = normal(`${v.modelo ?? ""} ${v.version ?? ""}`);
   const anio = Number(v.anio) || 0;
   const ficha = marca && modelo
-    ? FICHAS.find(([m, re, , , , , , , o]) => marca.startsWith(m) && re.test(modelo) && (!anio || ((!o?.desde || anio >= o.desde) && (!o?.hasta || anio <= o.hasta))))
+    ? FICHAS.find(([m, re, , , , , , , o]) => m.split("|").some((x) => marca.startsWith(x)) && re.test(modelo) && (!anio || ((!o?.desde || anio >= o.desde) && (!o?.hasta || anio <= o.hasta))))
     : undefined;
   if (ficha) {
     const [, , nombre, carroceria, largo, ancho, alto, entreEjes, o] = ficha;
@@ -179,6 +222,10 @@ const PERFIL: Record<Carroceria, { capo: number; techo: [number, number]; cola: 
   furgon: { capo: 0.2, techo: [0.32, 0.98], cola: 0.995, altoCola: 0.96, altoCapo: 0.56, suelo: 0.15 },
   van: { capo: 0.08, techo: [0.18, 0.98], cola: 0.995, altoCola: 0.96, altoCapo: 0.5, suelo: 0.17 },
   pickup: { capo: 0.25, techo: [0.36, 0.58], cola: 1, altoCola: 0.58, altoCapo: 0.62, suelo: 0.21 },
+  camion: { capo: 0, techo: [0.05, 0.32], cola: 1, altoCola: 0.6, altoCapo: 0.48, suelo: 0.22 },
+  bus: { capo: 0, techo: [0.03, 0.99], cola: 1, altoCola: 0.95, altoCapo: 0.36, suelo: 0.25 },
+  tracto: { capo: 0, techo: [0.05, 0.36], cola: 1, altoCola: 0.3, altoCapo: 0.4, suelo: 0.25 },
+  convertible: { capo: 0.33, techo: [0.42, 0.44], cola: 0.87, altoCola: 0.7, altoCapo: 0.66, suelo: 0.12 },
 };
 
 export interface Geometria {
@@ -193,8 +240,18 @@ export interface Geometria {
   /** Dónde termina el vano del motor (cortafuego). */
   cortafuego: number;
   altoCapo: number;
-  /** Solo camionetas: dónde empieza la caja de carga. */
+  /** Solo camionetas y camiones: dónde empieza la caja de carga y a qué altura va su piso. */
   caja?: number;
+  pisoCaja?: number;
+  /** El tablero (distancia desde adelante y altura), el piso de la cabina y los asientos delanteros. */
+  tableroX: number;
+  altoTablero: number;
+  pisoCabina: number;
+  asientoX: number;
+  /** Camiones y vans: la cabina va sobre el motor. */
+  cabinaAdelantada: boolean;
+  /** Todos los ejes, de adelante hacia atrás (los tractos llevan dos atrás). */
+  ejes: number[];
 }
 
 export function geometria(m: Medidas): Geometria {
@@ -203,15 +260,59 @@ export function geometria(m: Medidas): Geometria {
   const radio = m.rueda / 2;
   const voladizo = Lg - m.entreEjes;
   // Motor delantero: el voladizo de adelante suele ser algo mayor que el de atrás, salvo en vans de cabina avanzada.
-  const ejeDel = voladizo * (m.carroceria === "van" ? 0.42 : m.carroceria === "pickup" ? 0.48 : 0.55);
+  const pesado = m.carroceria === "camion" || m.carroceria === "bus" || m.carroceria === "tracto";
+  const ejeDel = voladizo * (m.carroceria === "van" ? 0.42 : pesado ? 0.45 : m.carroceria === "pickup" ? 0.48 : 0.55);
   const ejeTras = ejeDel + m.entreEjes;
+  const ejes = m.carroceria === "tracto" ? [ejeDel, ejeTras - 0.68, ejeTras + 0.68] : [ejeDel, ejeTras];
   const suelo = p.suelo;
   const capo = H * p.altoCapo;
   const x = (f: number) => f * Lg;
+  if (m.carroceria === "camion") {
+    // Cabina sobre el motor, frente casi vertical, y caja de carga atrás.
+    const cab = Math.min(1.8, Lg * 0.34);
+    const borde = H * p.altoCola;
+    return {
+      contorno: [[0.02, suelo + 0.1], [0, 0.55], [0.01, H * 0.5], [0.07, H * 0.62], [0.22, H * 0.97], [0.3, H], [cab - 0.05, H], [cab, H * 0.97], [cab, borde], [cab + 0.06, borde], [Lg, borde], [Lg, suelo + 0.35], [Lg - 0.03, suelo + 0.1]],
+      vidrio: [[0.08, H * 0.64], [0.23, H * 0.94], [cab - 0.08, H * 0.94], [cab - 0.08, H * 0.66]],
+      ejeDel, ejeTras, radio, suelo, cortafuego: ejeDel + 0.7, altoCapo: H * p.altoCapo, caja: cab + 0.06, pisoCaja: borde - 0.42,
+      tableroX: 0.32, altoTablero: H * 0.6, pisoCabina: H * 0.44, asientoX: cab - 0.5, cabinaAdelantada: true, ejes,
+    };
+  }
+  if (m.carroceria === "bus") {
+    return {
+      contorno: [[0.02, suelo + 0.1], [0, 0.6], [0.03, H * 0.35], [0.12, H * 0.95], [0.3, H], [Lg - 0.2, H], [Lg, H * 0.95], [Lg, suelo + 0.3], [Lg - 0.03, suelo + 0.1]],
+      vidrio: [[0.06, H * 0.4], [0.16, H * 0.92], [Lg - 0.3, H * 0.92], [Lg - 0.3, H * 0.58], [1.2, H * 0.58], [1.0, H * 0.4]],
+      ejeDel, ejeTras, radio, suelo, cortafuego: ejeDel + 0.7, altoCapo: H * p.altoCapo,
+      tableroX: 0.45, altoTablero: H * 0.45, pisoCabina: H * 0.3, asientoX: 1.4, cabinaAdelantada: true, ejes,
+    };
+  }
+  if (m.carroceria === "tracto") {
+    // Cabina alta sobre el motor; atrás solo el chasis con la quinta rueda.
+    const cab = 2.3;
+    const chasis = H * p.altoCola;
+    return {
+      contorno: [[0.02, suelo + 0.15], [0, 0.7], [0.03, H * 0.45], [0.1, H * 0.95], [0.3, H], [cab - 0.08, H], [cab, H * 0.96], [cab, chasis], [Lg, chasis], [Lg, suelo + 0.5], [Lg - 0.05, suelo + 0.15]],
+      vidrio: [[0.06, H * 0.5], [0.14, H * 0.82], [cab * 0.55, H * 0.82], [cab * 0.55, H * 0.55]],
+      ejeDel, ejeTras, radio, suelo, cortafuego: ejeDel + 0.8, altoCapo: H * p.altoCapo,
+      tableroX: 0.4, altoTablero: H * 0.55, pisoCabina: H * 0.4, asientoX: 1.2, cabinaAdelantada: true, ejes,
+    };
+  }
   const contorno: [number, number][] = [
     [x(0.012), suelo + 0.08], [0, capo * 0.62], [x(0.01), capo * 0.88], [x(0.05), capo * 0.98],
     [x(p.capo), capo], [x(p.techo[0]), H * 0.985], [x(p.techo[0] + 0.03), H], [x(p.techo[1] - 0.02), H], [x(p.techo[1]), H * 0.985],
   ];
+  if (m.carroceria === "convertible") {
+    const parabrisas = H * 0.98;
+    const c: [number, number][] = [
+      [x(0.012), suelo + 0.08], [0, capo * 0.62], [x(0.01), capo * 0.88], [x(0.05), capo * 0.98], [x(p.capo), capo], [x(0.43), parabrisas], [x(0.44), parabrisas - 0.03],
+      [x(0.45), capo + 0.1], [x(0.86), capo + 0.08], [Lg, capo * 0.95], [Lg, capo * 0.55], [x(0.99), suelo + 0.08],
+    ];
+    const cf = x(p.capo) + 0.04;
+    return {
+      contorno: c, vidrio: [[x(p.capo) + 0.05, capo + 0.02], [x(0.425), parabrisas - 0.02], [x(0.435), parabrisas - 0.04], [x(p.capo) + 0.1, capo + 0.02]],
+      ejeDel, ejeTras, radio, suelo, cortafuego: cf, altoCapo: capo, tableroX: cf + 0.3, altoTablero: capo + 0.02, pisoCabina: suelo, asientoX: cf + 1.05, cabinaAdelantada: false, ejes,
+    };
+  }
   if (m.carroceria === "pickup") {
     const borde = capo + 0.08;
     contorno.push([x(p.techo[1] + 0.01), borde], [Lg, borde], [Lg, suelo + 0.12], [x(0.99), suelo + 0.08]);
@@ -223,7 +324,12 @@ export function geometria(m: Medidas): Geometria {
     m.carroceria === "pickup" ? [x(p.techo[1]) + 0.01, capo + 0.1] : m.carroceria === "sedan" || m.carroceria === "coupe" ? [x(p.cola) - 0.06, H * p.altoCola + 0.02] : [x(p.cola) - 0.01, H * p.altoCola * 0.98],
     m.carroceria === "pickup" ? [x(p.techo[1]) - 0.02, capo + 0.04] : [x(Math.min(p.cola, 0.97)) - 0.05, capo + 0.04],
   ];
-  return { contorno, vidrio, ejeDel, ejeTras, radio, suelo, cortafuego: x(p.capo) + 0.04, altoCapo: capo, caja: m.carroceria === "pickup" ? x(p.techo[1] + 0.01) : undefined };
+  const cortafuego = x(p.capo) + 0.04;
+  return {
+    contorno, vidrio, ejeDel, ejeTras, radio, suelo, cortafuego, altoCapo: capo,
+    caja: m.carroceria === "pickup" ? x(p.techo[1] + 0.01) : undefined, pisoCaja: m.carroceria === "pickup" ? capo - 0.25 : undefined,
+    tableroX: cortafuego + 0.3, altoTablero: capo + 0.02, pisoCabina: suelo, asientoX: cortafuego + 1.05, cabinaAdelantada: m.carroceria === "van", ejes,
+  };
 }
 
 /* ---------- Dónde va cada pieza en 3D. x hacia atrás desde el parachoques, y hacia arriba, z: negativo = lado del conductor. ---------- */
@@ -264,10 +370,10 @@ export function posiciones(id: IdPieza, m: Medidas, disposicion: Disposicion = m
   if (d.vista === "cabina") {
     // Dibujo del tablero: x 10 (conductor) a 350 (acompañante).
     const z = ((px - 180) / 170) * (mitad - 0.1);
-    const tablero = g.cortafuego + 0.35;
-    if (py <= 120) return [[tablero, g.altoCapo + 0.12 - ((py - 48) / 72) * 0.3, z]];
-    if (py >= 195) return [[g.cortafuego + 0.12, 0.38, z]];
-    return [[tablero + ((py - 120) / 104) * 0.5, g.altoCapo - 0.12 - ((py - 120) / 104) * 0.25, z]];
+    const tablero = g.tableroX + 0.05;
+    if (py <= 120) return [[tablero, g.altoTablero + 0.1 - ((py - 48) / 72) * 0.3, z]];
+    if (py >= 195) return [[g.tableroX - 0.18, g.pisoCabina + 0.2, z]];
+    return [[tablero + ((py - 120) / 104) * 0.5, g.altoTablero - 0.14 - ((py - 120) / 104) * 0.25, z]];
   }
   return [];
 }
@@ -369,4 +475,20 @@ export function colorDe(texto: string | null | undefined): string {
     [/azul|celest/, "#2a5db0"], [/verd/, "#2f7d4f"], [/amarill/, "#e5b51b"], [/naranj/, "#e2701c"], [/caf|marron|bronce|beige|champ/, "#8a6a4a"],
   ];
   return COLORES.find(([re]) => re.test(t))?.[1] ?? "#9fb0c8";
+}
+
+/** Los modelos con medidas, para elegir a mano. */
+export const MODELOS_3D: string[] = [...new Set(FICHAS.map((f) => f[2]))].sort((a, b) => a.localeCompare(b, "es"));
+
+/** Las medidas de un modelo de la lista o de una carrocería elegida a mano. */
+export function medidasElegidas(valor: string): Medidas | null {
+  const carroceria = CARROCERIAS.find(([c]) => c === valor)?.[0];
+  if (carroceria) {
+    const [largo, ancho, alto, entreEjes, rueda] = TIPICAS[carroceria];
+    return { carroceria, largo, ancho, alto, entreEjes, rueda, disposicion: LONGITUDINAL_POR_TIPO.includes(carroceria) ? "longitudinal" : "transversal", modelo: "" };
+  }
+  const ficha = FICHAS.find((f) => f[2] === valor);
+  if (!ficha) return null;
+  const [, , nombre, c, largo, ancho, alto, entreEjes, o] = ficha;
+  return { carroceria: c, largo: largo / 1000, ancho: ancho / 1000, alto: alto / 1000, entreEjes: entreEjes / 1000, rueda: o?.rueda ?? TIPICAS[c][4], disposicion: o?.long ? "longitudinal" : "transversal", modelo: nombre };
 }

@@ -1285,3 +1285,21 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .auto3d-detalle .insignia { margin-left: 0.35rem; }
 .auto3d-causa { border-top: 1px dashed var(--linea); padding-top: 0.35rem; }
 .auto3d-vistas .boton { min-height: 2.6rem; padding: 0.35rem 0.8rem; font-size: 0.95rem; }
+.auto3d-elegir select { max-width: 100%; }
+
+/* Análisis: cómo funciona, datos cruzados, cables y búsquedas */
+.escaner-sistema, .escaner-datos-clave { background: var(--fondo-suave, #f5f7fb); border-radius: 12px; padding: 0.8rem 1rem; margin: 0.8rem 0; }
+.escaner-sistema h3, .escaner-datos-clave h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.escaner-datos-clave ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.4rem; }
+.paso-cables { margin: 0.6rem 0; overflow-x: auto; }
+.paso-cables table { width: 100%; border-collapse: collapse; font-size: 0.95rem; min-width: 30rem; }
+.paso-cables th, .paso-cables td { border: 1px solid #d5dbe5; padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
+.paso-cables th { background: #eef2f8; font-weight: 600; }
+.paso-cables-nota { font-size: 0.9rem; margin: 0.3rem 0 0; }
+.busquedas { margin: 0.6rem 0 0; }
+.busquedas-titulo { display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.3rem; }
+.busquedas ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.busquedas li { border: 1px solid #d5dbe5; border-radius: 10px; padding: 0.5rem 0.6rem; display: grid; gap: 0.35rem; }
+.busquedas-texto { font-weight: 600; }
+.busquedas-botones { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.busquedas-botones a { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.7rem; border-radius: 999px; border: 1px solid #b9c4d6; text-decoration: none; font-size: 0.95rem; min-height: 2.4rem; }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { colorDe, geometria, marcasDe, medidasDe, piezaDeCodigo, piezaDeModulo, posiciones } from "../src/lib/auto3d";
 import { IDS_PIEZA } from "../src/lib/dibujo";
+import { TIPOS_VEHICULO } from "../src/lib/tipos";
 
 describe("auto en 3D", () => {
   it("usa las medidas de fábrica del modelo y, si no lo conoce, las de su carrocería", () => {
@@ -13,7 +14,7 @@ describe("auto en 3D", () => {
   });
 
   it("cada pieza queda dentro del auto, en todas las carrocerías", () => {
-    for (const tipo of ["sedan", "hatchback", "suv", "pickup", "van", "furgon"] as const) {
+    for (const tipo of TIPOS_VEHICULO) {
       const m = medidasDe({ tipo });
       const g = geometria(m);
       expect(g.ejeDel).toBeGreaterThan(g.radio);
@@ -51,5 +52,28 @@ describe("auto en 3D", () => {
     expect(marcas.map((m) => [m.id, m.nivel, m.codigos.length, m.causas.length])).toEqual([["sonda_despues", "falla", 2, 1], ["multiple_escape", "causa", 0, 1]]);
     expect(colorDe("Rojo burdeo")).toBe("#b3262b");
     expect(colorDe(null)).toMatch(/^#/);
+  });
+});
+
+describe("camiones de cabina adelantada y VIN", () => {
+  it("el Porter es un camión de cabina adelantada, con la cabina sobre el motor", async () => {
+    const m = medidasDe({ marca: "Hyundai", modelo: "Porter II", anio: 2014 });
+    expect(m).toMatchObject({ carroceria: "camion", modelo: "Hyundai Porter", disposicion: "longitudinal" });
+    expect(medidasDe({ marca: "Hyundai", modelo: "porte" }).carroceria).toBe("camion");
+    expect(medidasDe({ marca: "Kia", modelo: "K2700" }).carroceria).toBe("camion");
+    expect(medidasDe({ marca: "X", modelo: "Y", tipo: "camion" }).carroceria).toBe("camion");
+    const g = geometria(m);
+    expect(g.cabinaAdelantada).toBe(true);
+    expect(g.tableroX).toBeLessThan(g.ejeDel);
+    expect(g.caja).toBeGreaterThan(1.5);
+  });
+  it("la marca y el año salen del VIN", async () => {
+    const { marcaDeVin, anioDeVin } = await import("../src/lib/vin");
+    expect(marcaDeVin("KMFZCZ7KAEU123456")).toBe("Hyundai");
+    expect(marcaDeVin("JTDBR32E720012345")).toBe("Toyota");
+    expect(marcaDeVin("9BGKS48U0CB123456")).toBe("Chevrolet");
+    expect(anioDeVin("KMFZCZ7KAEU123456", 2026)).toBe(2014);
+    expect(anioDeVin("JTDBR32E720012345", 2026)).toBe(2002);
+    expect(anioDeVin("corto")).toBeNull();
   });
 });

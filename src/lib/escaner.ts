@@ -11,7 +11,7 @@ import { leerZona, type Zona } from "./zonas";
  */
 
 export const MAX_CODIGOS = 40;
-export const MAX_PARAMETROS = 80;
+export const MAX_PARAMETROS = 180;
 /** Texto del PDF que se envía a la IA. */
 export const MAX_TEXTO_INFORME = 30_000;
 export const MAX_CAPTURAS = 8;
@@ -111,6 +111,44 @@ export interface PasoDetalle extends UbicacionIA {
   como: string[];
   si_bien?: string;
   si_mal?: string;
+  /** Los cables del conector donde se mide: qué hace cada uno, y su color y pin si se saben. */
+  cables?: Cable[];
+  /** Qué buscar en Google para ver el diagrama, la ubicación o un video de este paso. */
+  buscar?: string[];
+}
+
+/** Un cable del conector: lo que hace siempre se sabe; el color y el pin, solo a veces. */
+export interface Cable {
+  /** Qué hace: alimentación de batería, masa, referencia, señal, CAN-H… */
+  cable: string;
+  conector?: string;
+  pin?: string;
+  color?: string;
+  /** Qué debería marcar al medirlo. */
+  espera?: string;
+  /** El color y el pin son los conocidos para este modelo (si no, hay que confirmarlos en el diagrama). */
+  seguro: boolean;
+}
+
+/** Los enlaces para buscar algo en Google (páginas e imágenes) y en YouTube. */
+export function enlacesBusqueda(consulta: string): { google: string; imagenes: string; videos: string } {
+  const q = encodeURIComponent(consulta.replace(/\s+/g, " ").trim().slice(0, 140));
+  return {
+    google: `https://www.google.com/search?q=${q}`,
+    imagenes: `https://www.google.com/search?tbm=isch&q=${q}`,
+    videos: `https://www.youtube.com/results?search_query=${q}`,
+  };
+}
+
+/** Si la IA no propuso búsquedas para un paso, se arman con el vehículo y la pieza. */
+export function busquedasDelPaso(p: PasoDetalle, vehiculo: string): string[] {
+  if (p.buscar?.length) return p.buscar;
+  const pieza = p.pieza || "";
+  if (!pieza || !vehiculo.trim()) return [];
+  return [
+    `${vehiculo} ${pieza} ubicación`,
+    ...(p.cables?.length ? [`${vehiculo} ${pieza} diagrama eléctrico colores de cables conector`] : []),
+  ];
 }
 
 export const CERTEZAS = ["confirmada", "habitual", "no_segura"] as const;
@@ -151,6 +189,12 @@ export interface AnalisisEscaner {
   detalle?: PasoDetalle[];
   /** Cómo va el motor: cambia el dibujo del vano. */
   disposicion?: Disposicion;
+  /** Cómo funciona el sistema o circuito que falla en este vehículo. */
+  sistema?: string;
+  /** Lo que dicen los datos en vivo leídos juntos (por ejemplo: ajustes altos y sonda baja = mezcla pobre). */
+  datos_clave?: string[];
+  /** Qué buscar en internet para este caso: diagramas, boletines, fallas conocidas. */
+  buscar?: string[];
 }
 
 /** Lo que se envía para analizar. No lleva patente, VIN ni datos del cliente. */
@@ -410,6 +454,22 @@ const MAX_PASOS = 10;
 /** «Paso 3: …» o «3) …»: el número lo pone la pantalla. */
 const sinNumero = (t: string) => t.replace(/^\s*(?:paso\s*)?\d+\s*[.):-]\s*/i, "");
 
+const busquedas = (x: unknown, max: number) => lista(x, max, 140).map((t) => t.replace(/^["«]|["»]$/g, ""));
+
+function leerCable(c: Objeto): Cable | null {
+  const cable = campo(c.cable, 80);
+  if (!cable) return null;
+  const opcional = (clave: string, valor: string) => (valor && !/^(?:no s[eé]|desconocid|\?|-)/i.test(valor) ? { [clave]: valor } : {});
+  return {
+    cable,
+    ...opcional("conector", sinNoAplica(campo(c.conector, 80))),
+    ...opcional("pin", sinNoAplica(campo(c.pin, 20))),
+    ...opcional("color", sinNoAplica(campo(c.color, 40))),
+    ...opcional("espera", sinNoAplica(campo(c.espera, 160))),
+    seguro: c.seguro === true || c.seguro === "si",
+  };
+}
+
 function leerPasoDetalle(p: Objeto): PasoDetalle | null {
   const accion = texto(sinNumero(typeof p.accion === "string" ? p.accion : ""), 300);
   if (accion.length < 3) return null;
@@ -423,8 +483,11 @@ function leerPasoDetalle(p: Objeto): PasoDetalle | null {
     ...opcional("si_mal", campo(p.si_mal, 300)),
     ...opcional("ubicacion", sinNoAplica(campo(p.ubicacion, 300))),
     ...leerUbicacionIA(p),
+    ...conLista("cables", (Array.isArray(p.cables) ? p.cables : []).filter(esObjeto).map(leerCable).filter((c): c is Cable => !!c).slice(0, 8)),
+    ...conLista("buscar", busquedas(p.buscar, 3)),
   };
 }
+const conLista = <T,>(clave: string, l: T[]) => (l.length ? { [clave]: l } : {});
 
 export function leerAnalisis(x: unknown): AnalisisEscaner | null {
   if (!esObjeto(x)) return null;
@@ -461,6 +524,9 @@ export function leerAnalisis(x: unknown): AnalisisEscaner | null {
   const empezar = campo(x.empezar, 400);
   const disposicion = leerDisposicion(x.disposicion);
   if (empezar) Object.assign(analisis, { empezar });
+  const sistema = campo(x.sistema, 900);
+  if (sistema) Object.assign(analisis, { sistema });
+  Object.assign(analisis, conLista("datos_clave", lista(x.datos_clave, 6, 400)), conLista("buscar", busquedas(x.buscar, 4)));
   if (disposicion) Object.assign(analisis, { disposicion });
   return analisis.resumen || analisis.causas.length ? analisis : null;
 }
@@ -496,11 +562,17 @@ export function sinCifrasInventadas(analisis: AnalisisEscaner, respaldo: string)
             if (t) limpio[k] = t;
             else delete limpio[k];
           }
+          if (p.cables) limpio.cables = p.cables.map(({ espera, ...c }) => {
+            const e = espera === undefined ? "" : limpiar(espera);
+            return e ? { ...c, espera: e } : c;
+          });
           return limpio;
         })
         .filter((p) => p.accion),
     }),
     ojo: analisis.ojo.map(limpiar).filter(Boolean),
+    ...(analisis.sistema !== undefined && { sistema: limpiar(analisis.sistema) }),
+    ...(analisis.datos_clave && { datos_clave: analisis.datos_clave.map(limpiar).filter(Boolean) }),
   };
 }
 

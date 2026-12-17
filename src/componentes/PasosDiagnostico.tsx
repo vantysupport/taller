@@ -1,10 +1,35 @@
 "use client";
 
-import { CircleCheck, CircleX, Gauge, MapPin, Wrench } from "lucide-react";
+import { Cable as IconoCable, CircleCheck, CircleX, Gauge, MapPin, Wrench } from "lucide-react";
 import type { Disposicion } from "@/lib/dibujo";
-import { datosDelPaso, type CausaProbable, type Comparacion, type PasoDetalle } from "@/lib/escaner";
+import { busquedasDelPaso, datosDelPaso, type Cable, type CausaProbable, type Comparacion, type PasoDetalle } from "@/lib/escaner";
 import { normalizar } from "@/lib/texto";
+import { Busquedas } from "./Busquedas";
 import { UbicacionPieza, type ParaVehiculo } from "./UbicacionPieza";
+
+/** Los cables del conector: qué hace cada uno, su pin y color si se saben, y qué debería marcar. */
+function Cables({ cables }: { cables: Cable[] }) {
+  const dudoso = cables.some((c) => (c.color || c.pin) && !c.seguro);
+  return (
+    <div className="paso-cables">
+      <p className="suave paso-diag-sub"><IconoCable size={18} aria-hidden="true" /> Cables del conector:</p>
+      <table>
+        <thead><tr><th>Cable</th><th>Pin</th><th>Color</th><th>Debería marcar</th></tr></thead>
+        <tbody>
+          {cables.map((c, i) => (
+            <tr key={`${i}-${c.cable}`}>
+              <td><strong>{c.cable}</strong>{c.conector && <span className="suave"> · {c.conector}</span>}</td>
+              <td>{c.pin || <span className="suave">ver diagrama</span>}</td>
+              <td>{c.color ? <>{c.color}{!c.seguro && <span className="suave"> (confirmar)</span>}</> : <span className="suave">ver diagrama</span>}</td>
+              <td>{c.espera ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {dudoso && <p className="suave paso-cables-nota">Los pines y colores marcados «confirmar» son los habituales según la IA: compruébalos en el diagrama eléctrico de este modelo (búscalo abajo) antes de pinchar un cable.</p>}
+    </div>
+  );
+}
 
 /** Para mostrar dónde está la pieza del paso con el mismo bloque de las causas. */
 const comoCausa = (p: PasoDetalle): CausaProbable => ({
@@ -55,6 +80,7 @@ function Paso({ paso, numero, igualQue, comparacion, para, vehiculo, disposicion
           <ol className="paso-diag-como">{paso.como.map((c) => <li key={c}>{c}</li>)}</ol>
         </div>
       )}
+      {paso.cables && paso.cables.length > 0 && <Cables cables={paso.cables} />}
       {conLugar && (
         <details className="paso-diag-donde" open={igualQue === null}>
           <summary><MapPin size={20} aria-hidden="true" /> Dónde está{paso.pieza ? `: ${paso.pieza}` : ""}{igualQue !== null && <span className="suave"> (igual que en el paso {igualQue}, toca para verlo)</span>}</summary>
@@ -67,6 +93,7 @@ function Paso({ paso, numero, igualQue, comparacion, para, vehiculo, disposicion
           {paso.si_mal && <p className="mal"><CircleX size={20} aria-hidden="true" /> <span><strong>Si sale mal:</strong> {paso.si_mal}</span></p>}
         </div>
       )}
+      <Busquedas consultas={busquedasDelPaso(paso, vehiculo)} />
     </li>
   );
 }

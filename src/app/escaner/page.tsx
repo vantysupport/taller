@@ -9,6 +9,7 @@ import { BuscarCodigo } from "@/componentes/BuscarCodigo";
 import { Dictar } from "@/componentes/Dictar";
 import { FilaGuia } from "@/componentes/Guias";
 import { Pestanas, Titulo } from "@/componentes/Piezas";
+import { Busquedas } from "@/componentes/Busquedas";
 import { PasosDiagnostico } from "@/componentes/PasosDiagnostico";
 import { ProbarThinkDiag } from "@/componentes/ProbarThinkDiag";
 import { LeerConElm, RedVehiculo } from "@/componentes/RedVehiculo";
@@ -165,6 +166,18 @@ function Analisis({ analisis, codigos, guias, para, vehiculo, comparacion, alUbi
       <h2><Sparkles size={24} aria-hidden="true" /> Análisis</h2>
       {analisis.resumen && <p className="escaner-resumen">{analisis.resumen}</p>}
       {analisis.ojo.map((o) => <p key={o} className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> {o}</p>)}
+      {analisis.sistema && (
+        <section className="escaner-sistema">
+          <h3>Cómo funciona este sistema</h3>
+          <p>{analisis.sistema}</p>
+        </section>
+      )}
+      {analisis.datos_clave && analisis.datos_clave.length > 0 && (
+        <section className="escaner-datos-clave">
+          <h3>Lo que dicen los datos en vivo, leídos juntos</h3>
+          <ul>{analisis.datos_clave.map((d) => <li key={d}>{d}</li>)}</ul>
+        </section>
+      )}
       {analisis.empezar && (
         <div className="escaner-empezar">
           <strong>Empieza por aquí</strong>
@@ -202,6 +215,13 @@ function Analisis({ analisis, codigos, guias, para, vehiculo, comparacion, alUbi
           <ol className="pasos">
             {analisis.pasos.map((p, i) => <li key={p} className="paso paso-fijo"><span className="paso-numero" aria-hidden="true">{i + 1}</span><span className="paso-texto">{p}</span></li>)}
           </ol>
+        </section>
+      )}
+
+      {analisis.buscar && analisis.buscar.length > 0 && (
+        <section>
+          <h3>Para buscar más: diagramas, fallas conocidas y boletines</h3>
+          <Busquedas consultas={analisis.buscar} titulo="Búsquedas sugeridas para este caso" />
         </section>
       )}
 
@@ -775,7 +795,7 @@ function Contenido() {
           {(lectura.codigos.length > 0 || marcas.length > 0) && (
             <section className="solo-pantalla">
               <h3>El auto en 3D: dónde está cada falla</h3>
-              <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} diesel={/di[eé]sel|petr/i.test(vehiculo?.combustible ?? "")} />
+              <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} diesel={/di[eé]sel|petr/i.test(vehiculo?.combustible ?? "")} conocido={!!(datos.marca || datos.modelo)} />
             </section>
           )}
           {!vehiculo && (datos.marca || datos.modelo) && <p className="suave">Vehículo según el informe: {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}{datos.km && ` · ${datos.km} km`}</p>}

@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Disposicion, IdPieza } from "@/lib/dibujo";
-import { geometria, posiciones, type Medidas } from "@/lib/auto3d";
+import { geometria, posiciones, RUEDAS_DOBLES, type Medidas } from "@/lib/auto3d";
 
 const M = {
   hierro: () => new THREE.MeshStandardMaterial({ color: 0x737b85, metalness: 0.55, roughness: 0.55 }),
@@ -49,7 +49,7 @@ function en(obj: THREE.Object3D, x: number, y: number, z: number) {
 function pieza(id: IdPieza, ...hijos: THREE.Object3D[]) {
   const g = new THREE.Group();
   g.userData.pieza = id;
-  g.add(...hijos);
+  if (hijos.length) g.add(...hijos);
   return g;
 }
 /** Envoltura convexa (en un plano) para la correa de las poleas. */
@@ -167,7 +167,8 @@ export function construirPiezas(m: Medidas, disposicion: Disposicion, diesel: bo
   const raiz = new THREE.Group();
   const E = (x: number, y: number, z = 0) => V(m.largo / 2 - x, y, z);
   const P = (id: IdPieza) => { const p = posiciones(id, m, disposicion)[0]; return p ? E(p[0], p[1], p[2]) : null; };
-  const escala = Math.min(1.18, Math.max(0.88, m.ancho / 1.74)) * (diesel ? 1.06 : 1);
+  const pesado = RUEDAS_DOBLES.includes(m.carroceria);
+  const escala = pesado ? Math.min(1.7, Math.max(1.1, m.ancho / 1.6)) : Math.min(1.18, Math.max(0.88, m.ancho / 1.74)) * (diesel ? 1.06 : 1);
 
   // Motor y caja.
   const { g: mot, caja1 } = motor(diesel);
@@ -279,7 +280,8 @@ export function construirPiezas(m: Medidas, disposicion: Disposicion, diesel: bo
   const r = g.radio;
   const anchoNeum = Math.min(0.24, m.rueda * 0.33);
   const perfil = [V(r * 0.62, -anchoNeum / 2, 0), V(r * 0.93, -anchoNeum / 2, 0), V(r, -anchoNeum * 0.35, 0), V(r, anchoNeum * 0.35, 0), V(r * 0.93, anchoNeum / 2, 0), V(r * 0.62, anchoNeum / 2, 0)].map((p) => new THREE.Vector2(p.x, p.y));
-  for (const [eje, delantera] of [[g.ejeDel, true], [g.ejeTras, false]] as const) for (const s of [-1, 1]) {
+  const dobles = RUEDAS_DOBLES.includes(m.carroceria);
+  for (const [eje, delantera] of g.ejes.map((e, i) => [e, i === 0] as const)) for (const s of [-1, 1]) for (const interna of dobles && !delantera ? [false, true] : [false]) {
     const rueda = new THREE.Group();
     rueda.add(new THREE.Mesh(new THREE.LatheGeometry(perfil, 40), M.goma()));
     const llanta = new THREE.Group();
@@ -296,11 +298,12 @@ export function construirPiezas(m: Medidas, disposicion: Disposicion, diesel: bo
     rueda.add(en(cil(r * 0.5, 0.025, M.hierro(), "y"), 0, -s * anchoNeum * 0.3, 0)); // disco
     rueda.rotation.x = Math.PI / 2;
     const x = m.largo / 2 - eje;
-    const z = s * (m.ancho / 2 - anchoNeum / 2 - 0.02);
+    const z = s * (m.ancho / 2 - anchoNeum / 2 - 0.02 - (interna ? anchoNeum + 0.03 : 0));
     en(rueda, x, r, z);
     raiz.add(rueda);
+    if (interna) continue;
     const caliper = en(caja(0.09, 0.12, 0.05, M.rojo(), 0.015), x - 0.12 * (delantera ? 1 : -1), r + 0.05, z - s * anchoNeum * 0.3);
-    raiz.add(delantera ? caliper : pieza("freno_estacionamiento", caliper, en(cil(0.03, 0.1, M.plastico(), "z"), x + 0.13, r + 0.05, z - s * (anchoNeum * 0.3 + 0.07))));
+    raiz.add(delantera || eje !== g.ejes.at(-1) ? caliper : pieza("freno_estacionamiento", caliper, en(cil(0.03, 0.1, M.plastico(), "z"), x + 0.13, r + 0.05, z - s * (anchoNeum * 0.3 + 0.07))));
     if (delantera) {
       raiz.add(pieza("sensor_abs", en(caja(0.025, 0.04, 0.025, M.plastico(), 0.005), x + 0.06, r - 0.08, z - s * anchoNeum * 0.45)));
       raiz.add(pieza("sensor_tpms", en(cil(0.01, 0.04, M.acero(), "z"), x, r - r * 0.55, z + s * anchoNeum * 0.4)));
@@ -308,8 +311,8 @@ export function construirPiezas(m: Medidas, disposicion: Disposicion, diesel: bo
   }
 
   // Cabina: tablero con instrumentos, volante y columna, conector OBD, fusibles, módulos y pedales.
-  const tableroX = m.largo / 2 - (g.cortafuego + 0.3);
-  const yTab = g.altoCapo + 0.02;
+  const tableroX = m.largo / 2 - g.tableroX;
+  const yTab = g.altoTablero;
   const zCond = -(m.ancho / 2 - 0.42);
   raiz.add(en(caja(0.34, 0.2, m.ancho - 0.16, M.tapiz(), 0.05), tableroX, yTab, 0));
   raiz.add(pieza("tablero_instrumentos", en(caja(0.1, 0.11, 0.36, M.plastico(), 0.04), tableroX - 0.12, yTab + 0.1, zCond), en(cil(0.045, 0.01, M.gris(), "x"), tableroX - 0.175, yTab + 0.1, zCond - 0.08), en(cil(0.045, 0.01, M.gris(), "x"), tableroX - 0.175, yTab + 0.1, zCond + 0.08)));
@@ -333,8 +336,8 @@ export function construirPiezas(m: Medidas, disposicion: Disposicion, diesel: bo
   if (pBcm) raiz.add(pieza("modulo_carroceria", en(caja(0.16, 0.12, 0.04, M.aluminio(), 0.008), pBcm.x, pBcm.y, pBcm.z), en(caja(0.04, 0.05, 0.05, M.amarillo(), 0.005), pBcm.x, pBcm.y + 0.08, pBcm.z)));
   const pSrs = P("modulo_airbag");
   if (pSrs) raiz.add(pieza("modulo_airbag", en(caja(0.15, 0.05, 0.12, M.aluminio(), 0.008), pSrs.x, Math.max(g.suelo + 0.12, pSrs.y - 0.1), 0), en(caja(0.04, 0.03, 0.05, M.amarillo(), 0.005), pSrs.x + 0.09, Math.max(g.suelo + 0.12, pSrs.y - 0.1), 0)));
-  const yPed = g.suelo + 0.22;
-  const xPed = m.largo / 2 - (g.cortafuego + 0.12);
+  const yPed = g.pisoCabina + 0.22;
+  const xPed = m.largo / 2 - (g.tableroX - 0.18);
   for (const [dz, ancho, id] of [[0.2, 0.05, "pedal_acelerador"], [0.02, 0.08, null], [-0.15, 0.08, null]] as const) {
     const p = new THREE.Group().add(en(caja(0.02, 0.1, ancho, M.goma(), 0.006), 0, 0, 0), en(cil(0.008, 0.2, M.acero(), "y"), 0.01, 0.12, 0));
     p.rotation.z = -0.4;
@@ -342,22 +345,48 @@ export function construirPiezas(m: Medidas, disposicion: Disposicion, diesel: bo
     raiz.add(id ? pieza(id, p) : p);
   }
   // Asientos: cojín y respaldo con forma.
-  const asientoX = m.largo / 2 - (g.cortafuego + 1.05);
+  const asientoX = m.largo / 2 - g.asientoX;
+  const piso = g.pisoCabina;
   for (const s of [-1, 1]) {
     const z = s * (m.ancho / 2 - 0.42);
-    raiz.add(en(caja(0.5, 0.12, 0.48, M.tapiz(), 0.05), asientoX, g.suelo + 0.32, z));
-    const resp = en(caja(0.12, 0.62, 0.46, M.tapiz(), 0.05), asientoX - 0.28, g.suelo + 0.66, z);
+    raiz.add(en(caja(0.5, 0.12, 0.48, M.tapiz(), 0.05), asientoX, piso + 0.32, z));
+    const resp = en(caja(0.12, 0.62, 0.46, M.tapiz(), 0.05), asientoX - 0.28, piso + 0.66, z);
     resp.rotation.z = 0.15;
     raiz.add(resp);
-    raiz.add(en(caja(0.1, 0.14, 0.26, M.tapiz(), 0.04), asientoX - 0.34, g.suelo + 1.03, z));
+    raiz.add(en(caja(0.1, 0.14, 0.26, M.tapiz(), 0.04), asientoX - 0.34, piso + 1.03, z));
   }
-  if (!g.caja && m.carroceria !== "coupe" && g.cortafuego + 2.0 < m.largo - 0.5) {
+  if (!g.caja && !g.cabinaAdelantada && m.carroceria !== "coupe" && g.asientoX + 0.95 < m.largo - 0.5) {
     raiz.add(en(caja(0.5, 0.12, m.ancho - 0.4, M.tapiz(), 0.05), asientoX - 0.9, g.suelo + 0.32, 0));
     const r2 = en(caja(0.12, 0.56, m.ancho - 0.4, M.tapiz(), 0.05), asientoX - 1.16, g.suelo + 0.64, 0);
     r2.rotation.z = 0.18;
     raiz.add(r2);
   }
-  if (g.caja) raiz.add(en(caja(m.largo - g.caja - 0.1, 0.03, m.ancho - 0.2, M.gris(), 0.01), m.largo / 2 - (g.caja + m.largo) / 2, g.altoCapo - 0.25, 0));
+  if (m.carroceria === "tracto") {
+    // Chasis con la quinta rueda sobre el eje trasero.
+    const yCh = (g.contorno[7]?.[1] ?? 1.1) - 0.1;
+    for (const s of [-1, 1]) raiz.add(en(caja(m.largo - 0.4, 0.22, 0.08, M.hierro(), 0.01), -0.1, yCh - 0.1, s * 0.45));
+    const quinta = cil(0.45, 0.07, M.hierro(), "y");
+    raiz.add(en(quinta, m.largo / 2 - g.ejeTras, yCh + 0.05, 0));
+  }
+  if (m.carroceria === "bus") {
+    // Hileras de asientos.
+    for (let x = g.asientoX + 1.0; x < m.largo - 1.0; x += 0.8) for (const s of [-1, 1]) {
+      const sx = m.largo / 2 - x;
+      raiz.add(en(caja(0.45, 0.1, 0.9, M.tapiz(), 0.04), sx, g.pisoCabina + 0.42, s * (m.ancho / 2 - 0.55)));
+      raiz.add(en(caja(0.1, 0.55, 0.9, M.tapiz(), 0.04), sx - 0.22, g.pisoCabina + 0.72, s * (m.ancho / 2 - 0.55)));
+    }
+  }
+  if (g.caja) {
+    // Caja de carga: piso, barandas y largueros del chasis.
+    const largoCaja = m.largo - g.caja - 0.04;
+    const cx = m.largo / 2 - (g.caja + m.largo) / 2;
+    const pisoC = g.pisoCaja ?? g.altoCapo - 0.25;
+    raiz.add(en(caja(largoCaja, 0.04, m.ancho - 0.06, M.gris(), 0.01), cx, pisoC, 0));
+    const alto = (g.contorno.at(-4)?.[1] ?? pisoC + 0.4) - pisoC;
+    for (const s of [-1, 1]) raiz.add(en(caja(largoCaja, alto, 0.03, M.gris(), 0.008), cx, pisoC + alto / 2, s * (m.ancho / 2 - 0.03)));
+    raiz.add(en(caja(0.03, alto, m.ancho - 0.06, M.gris(), 0.008), -m.largo / 2 + 0.03, pisoC + alto / 2, 0));
+    for (const s of [-1, 1]) raiz.add(en(caja(m.largo - 0.6, 0.1, 0.06, M.hierro(), 0.01), 0, Math.max(g.suelo + 0.15, pisoC - 0.12), s * 0.42));
+  }
 
   // Centros de cada pieza, para poner el número justo encima.
   raiz.updateMatrixWorld(true);
