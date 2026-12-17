@@ -5,6 +5,7 @@
  */
 import { normalizar } from "@/lib/texto";
 import { anioDeVin, marcaDeVin } from "@/lib/vin";
+import { leerIdentificacion, leerModo06, leerMonitores, type Identificacion, type Monitores, type Prueba06 } from "@/lib/obd06";
 import { MAX_PARAMETROS } from "@/lib/escaner";
 import type { CodigoLeido, EstadoCodigo, LecturaEscaner, ParametroLeido } from "@/lib/escaner";
 
@@ -31,18 +32,33 @@ export interface RedLeida {
   modulos: ModuloLeido[];
   /** Si se pidió borrar los códigos del motor: si el auto lo aceptó y qué códigos había antes. */
   borrado?: { aceptado: boolean; antes: string[]; volvieron: string[] };
+  /** Cuántos datos en vivo dice tener el computador del motor (según sus mapas 0100, 0120…). */
+  ofrece?: number;
+  /** Los monitores de emisiones (listos o no para la revisión técnica). */
+  monitores?: Monitores;
+  /** Modo 06: las pruebas que hizo el computador, con sus límites. */
+  pruebas?: Prueba06[];
+  identificacion?: Identificacion;
 }
+
+/** Un dato grabado en vivo: los segundos y el valor en cada momento. */
+export interface SerieVivo { pid: number; nombre: string; unidad: string; t: number[]; v: (number | null)[] }
 
 export interface LecturaObd {
   lectura: LecturaEscaner;
   red: RedLeida;
   /** El auto no contestó (contacto apagado, adaptador mal enchufado…). */
   sinRespuesta: boolean;
+  /** La grabación de datos en vivo, si se hizo. */
+  vivo?: SerieVivo[];
+  /** La versión de la app de Android que leyó; vacía en las versiones antiguas (antes de la 1.3). */
+  app: string;
 }
 
 interface Par { c: string; r: string }
 interface ModuloCrudo { id: string; presente?: string; nombre?: string; pieza?: string; dtc?: string; dtc_kwp?: string }
-interface Crudo { v?: number; elm?: string; bateria?: string; protocolo?: string; obd?: Par[]; sin_respuesta?: boolean; modulos?: ModuloCrudo[]; borrado?: boolean; despues?: Par[] }
+interface CrudoVivo { pids?: unknown; t?: unknown; m?: unknown }
+interface Crudo { app?: string; vivo?: CrudoVivo; v?: number; elm?: string; bateria?: string; protocolo?: string; obd?: Par[]; sin_respuesta?: boolean; modulos?: ModuloCrudo[]; borrado?: boolean; despues?: Par[] }
 
 const PROTOCOLOS: Record<string, string> = {
   "1": "SAE J1850 PWM",
@@ -375,7 +391,39 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
     }
   }
 
+  // Monitores, pruebas del modo 06 e identificación del computador.
+  const monitores = leerMonitores(estado);
+  if (monitores?.lista.length) {
+    const listos = monitores.lista.filter((m) => m.estado === "listo").length;
+    parametros.push({ nombre: "Monitores de emisiones listos", valor: `${listos} de ${monitores.lista.length}`, unidad: "", modulo: "Motor (OBD2)" });
+    const faltan = monitores.lista.filter((m) => m.estado === "no_listo").map((m) => m.nombre);
+    if (faltan.length) parametros.push({ nombre: "Monitores no listos", valor: faltan.join(", "), unidad: "", modulo: "Motor (OBD2)" });
+  }
+  const pruebas = leerModo06(pares.filter((p) => p.c.startsWith("06")).flatMap((p) => tramas(p.r, protocolo)));
+  for (const p of pruebas.filter((x) => !x.pasa || (x.mid >= 0xa2 && x.mid <= 0xad && x.valor > 0)).slice(0, 15)) {
+    parametros.push({ nombre: `Prueba del computador: ${p.nombre}`, valor: `${p.valor}${p.pasa ? "" : " (NO PASA)"}`, unidad: p.unidad, modulo: "Pruebas (modo 06)" });
+  }
+  const identificacion = leerIdentificacion(tramas(de0("0904"), protocolo), tramas(de0("0906"), protocolo), tramas(de0("090A"), protocolo));
+  // Cuántos datos en vivo dice tener el auto: los bits de los mapas 0100, 0120, 0140…
+  const ofrecidos = new Set<number>();
+  for (const p of pares.filter((x) => /^01[02468ACE]0$/.test(x.c))) {
+    const base = parseInt(p.c.slice(2), 16);
+    for (const t of tramas(p.r, protocolo)) {
+      if (t.datos[0] !== 0x41 || t.datos[1] !== base || t.datos.length < 6) continue;
+      for (let i = 0; i < 32; i++) if (t.datos[2 + (i >> 3)] & (0x80 >> (i & 7)) && (base + i + 1) % 0x20) ofrecidos.add(base + i + 1);
+    }
+  }
+  const hayId = identificacion.calibracion.length + identificacion.cvn.length + identificacion.computador.length > 0;
+  const vivo = leerVivo(crudo.vivo);
+  for (const sv of vivo) {
+    const nums = sv.v.filter((x): x is number => x !== null);
+    if (!nums.length) continue;
+    const p = PIDS[sv.pid];
+    parametros.push({ nombre: `${sv.nombre} (en vivo: mínimo y máximo)`, valor: `${cifra(Math.min(...nums), p?.decimales)} – ${cifra(Math.max(...nums), p?.decimales)}`, unidad: sv.unidad, modulo: "Grabación en vivo" });
+  }
+
   return {
+    ...(vivo.length && { vivo }),
     lectura: { vehiculo: { marca: marcaVin, modelo: "", anio: anioVin ? String(anioVin) : "", vin, km: "" }, codigos: codigos.slice(0, 40), parametros: parametros.slice(0, MAX_PARAMETROS) },
     red: {
       protocolo,
@@ -384,10 +432,39 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
       adaptador: texto(crudo.elm, 60).replace(/[\r\n>]+/g, " ").trim(),
       buscoModulos: Array.isArray(crudo.modulos),
       modulos,
+      ...(ofrecidos.size && { ofrece: ofrecidos.size }),
+      ...(monitores?.lista.length && { monitores }),
+      ...(pruebas.length && { pruebas }),
+      ...(hayId && { identificacion }),
       ...(seBorro && { borrado: { aceptado: crudo.borrado === true, antes, volvieron: [...new Set([...codigosObd(de("03"), protocolo, 0x03), ...codigosObd(de("07"), protocolo, 0x07)].map((c) => c.codigo))] } }),
     },
     sinRespuesta: crudo.sin_respuesta === true,
+    app: texto(crudo.app, 12),
   };
+}
+
+/** La grabación en vivo: por cada dato, el valor en cada momento (con las mismas fórmulas de arriba). */
+function leerVivo(x: CrudoVivo | undefined): SerieVivo[] {
+  if (!esObjeto(x) || !Array.isArray(x.pids) || !Array.isArray(x.t) || !esObjeto(x.m)) return [];
+  const t = x.t.slice(0, 400).map((n) => (typeof n === "number" && Number.isFinite(n) ? Math.round(n / 100) / 10 : 0));
+  const m = x.m as Record<string, unknown>;
+  const series: SerieVivo[] = [];
+  for (const h of x.pids.slice(0, 20)) {
+    if (typeof h !== "string" || !/^[0-9A-F]{2}$/i.test(h)) continue;
+    const pid = parseInt(h, 16);
+    const p = PIDS[pid];
+    const crudos = m[h.toUpperCase()];
+    if (!p || !Array.isArray(crudos)) continue;
+    const v = t.map((_, i) => {
+      const hex = typeof crudos[i] === "string" ? (crudos[i] as string) : "";
+      if (!/^(?:[0-9A-F]{2}){1,4}$/i.test(hex)) return null;
+      const [a, b = 0, c = 0, d = 0] = hex.match(/../g)!.map((y) => parseInt(y, 16));
+      const n = p.f(a, b, c, d);
+      return typeof n === "number" && Number.isFinite(n) ? Number(n.toFixed(p.decimales ?? 1)) : null;
+    });
+    series.push({ pid, nombre: p.nombre, unidad: p.unidad, t, v });
+  }
+  return series;
 }
 
 /** Lo mismo, desde la dirección: «#obd=…». */

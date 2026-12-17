@@ -1304,3 +1304,32 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .busquedas-botones { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .busquedas-botones a { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.7rem; border-radius: 999px; border: 1px solid #b9c4d6; text-decoration: none; font-size: 0.95rem; min-height: 2.4rem; }
 .dp-nota { margin: 0.4rem 0 0; padding: 0.5rem 0.7rem; border-radius: 10px; background: var(--ambar-claro); font-size: 0.95rem; }
+
+/* Lo que entrega el ELM327: monitores, pruebas del modo 06, identificación y grabación en vivo */
+.obd-extra { display: grid; gap: 0.9rem; margin: 0.9rem 0; }
+.obd-app-antigua { display: flex; gap: 0.5rem; align-items: flex-start; }
+.obd-bloque { border: 1px solid #d5dbe5; border-radius: 12px; padding: 0.8rem 1rem; background: var(--blanco, #fff); }
+.obd-bloque h3 { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.5rem; font-size: 1.1rem; }
+.obd-monitores { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.4rem; }
+.obd-monitores li { display: flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.6rem; border-radius: 8px; background: #eaf7ee; }
+.obd-monitores li span { flex: 1; }
+.obd-monitores li.no-listo { background: var(--ambar-claro); }
+.obd-sub { margin: 0.6rem 0 0.3rem; }
+.obd-cilindros { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.obd-cilindros div { display: grid; justify-items: center; min-width: 4rem; padding: 0.4rem; border-radius: 8px; background: #eef2f8; }
+.obd-cilindros div.con-fallas { background: var(--rojo-claro); color: var(--rojo); }
+.obd-cilindros strong { font-size: 1.3rem; }
+.obd-tabla { overflow-x: auto; margin-top: 0.5rem; }
+.obd-tabla table { width: 100%; border-collapse: collapse; min-width: 34rem; font-size: 0.95rem; }
+.obd-tabla th, .obd-tabla td { border-bottom: 1px solid #e1e6ef; padding: 0.35rem 0.4rem; text-align: left; }
+.obd-tabla tr.no-pasa td { background: var(--rojo-claro); }
+.obd-id { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 0.8rem; margin: 0; }
+.obd-id dt { font-weight: 600; }
+.obd-id dd { margin: 0; word-break: break-all; }
+.obd-graficos { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.6rem; }
+.obd-grafico { margin: 0; border: 1px solid #e1e6ef; border-radius: 10px; padding: 0.5rem 0.6rem; }
+.obd-grafico svg { width: 100%; height: 80px; display: block; background: #f7f9fc; border-radius: 6px; }
+.obd-linea { fill: none; stroke: #1b4fd8; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.obd-promedio { stroke: #9aa6bd; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.obd-cifras { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin: 0.3rem 0 0; font-size: 0.92rem; }
+.obd-alerta { margin: 0 0 0.4rem; padding: 0.55rem 0.8rem; border-radius: 8px; border-left: 4px solid #b45309; background: var(--ambar-claro); }

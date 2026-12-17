@@ -32,7 +32,9 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
@@ -48,6 +50,7 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
+    private static final String VERSION = "1.3.0";
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
@@ -69,6 +72,11 @@ public class LeerAutoActivity extends Activity {
     private boolean borrar;
     private String vehiculo = "";
     private BluetoothSocket socket;
+    /** La lectura terminada, mientras se miran los datos en vivo. */
+    private JSONObject resultado;
+    private volatile boolean enVivo;
+    /** Los PID que contestó el auto en el modo 01 (se usan también para el cuadro congelado y en vivo). */
+    private List<String> soportados = new ArrayList<>();
     private InputStream entrada;
     private OutputStream salida;
 
@@ -93,7 +101,7 @@ public class LeerAutoActivity extends Activity {
         raiz.addView(titulo);
 
         TextView nota = new TextView(this);
-        nota.setText("Para leer no cambia nada en el auto.\nEl ELM327 debe estar enchufado y con el contacto puesto.");
+        nota.setText("Para leer no cambia nada en el auto.\nEl ELM327 debe estar enchufado y con el contacto puesto.\nApp versión " + VERSION + ".");
         nota.setTextSize(16);
         nota.setTextColor(Color.DKGRAY);
         nota.setPadding(0, m / 3, 0, m / 2);
@@ -257,8 +265,14 @@ public class LeerAutoActivity extends Activity {
                 conectar(equipo);
                 JSONObject r = escanear();
                 if (cancelado) return;
-                decir("Listo. Abriendo el Escáner…", 100);
-                abrirResultado(r);
+                if (borrar || r.optBoolean("sin_respuesta")) {
+                    decir("Listo. Abriendo el Escáner…", 100);
+                    abrirResultado(r);
+                    return;
+                }
+                resultado = r;
+                seguir = true;
+                runOnUiThread(this::ofrecerVivo);
             } catch (Exception e) {
                 if (cancelado) return;
                 runOnUiThread(() -> {
@@ -268,9 +282,229 @@ public class LeerAutoActivity extends Activity {
                     caja.addView(otra);
                 });
             } finally {
+                if (!seguir) cerrar();
+            }
+        }).start();
+    }
+
+    /** La conexión queda abierta para ver los datos en vivo. */
+    private volatile boolean seguir;
+
+    private void ofrecerVivo() {
+        titulo("Lectura lista");
+        barra.setVisibility(View.GONE);
+        estado.setText("Ya se leyeron los códigos, los datos y las pruebas del auto.\n\n"
+            + "¿Quieres ver los datos en vivo? Se ven cambiar segundo a segundo (por ejemplo, acelerando o esperando que caliente) y la grabación va al Escáner con gráficos.");
+        caja.removeAllViews();
+        Button vivo = boton("📈 Ver los datos en vivo");
+        vivo.setTypeface(Typeface.DEFAULT_BOLD);
+        vivo.setOnClickListener(v -> empezarVivo());
+        caja.addView(vivo);
+        Button enviar = boton("Enviar al Escáner ahora");
+        enviar.setOnClickListener(v -> enviarResultado(null));
+        caja.addView(enviar);
+    }
+
+    /** Los datos en vivo que más sirven, en este orden; se muestran los que el auto tiene (hasta 16). */
+    private static final int[] PRIORIDAD_VIVO = {
+        0x0C, 0x0D, 0x05, 0x04, 0x0B, 0x10, 0x11, 0x0E, 0x06, 0x07, 0x08, 0x09, 0x0F, 0x14, 0x15, 0x18, 0x19, 0x42, 0x5C,
+        0x23, 0x59, 0x22, 0x0A, 0x2C, 0x44, 0x24, 0x3C, 0x2F, 0x49, 0x5E, 0x62, 0x46, 0x43, 0x45, 0x4C, 0x5A, 0x33,
+    };
+
+    private List<Integer> pidsVivo() {
+        List<Integer> lista = new ArrayList<>();
+        for (int p : PRIORIDAD_VIVO) {
+            String c = String.format(Locale.ROOT, "01%02X", p);
+            boolean tiene = soportados.isEmpty() ? java.util.Arrays.asList(DATOS).contains(c) : soportados.contains(c);
+            if (tiene && nombreVivo(p) != null) lista.add(p);
+            if (lista.size() >= 16) break;
+        }
+        return lista;
+    }
+
+    private void empezarVivo() {
+        titulo("Datos en vivo");
+        estado.setText("Leyendo… Los valores se actualizan solos. Cuando termines, toca «Terminar y enviar».");
+        caja.removeAllViews();
+        List<Integer> pids = pidsVivo();
+        Map<Integer, TextView> filas = new LinkedHashMap<>();
+        for (int p : pids) {
+            TextView t = new TextView(this);
+            t.setTextSize(19);
+            t.setTextColor(Color.BLACK);
+            t.setPadding(0, 10, 0, 10);
+            t.setText(nombreVivo(p) + ": …");
+            caja.addView(t);
+            filas.put(p, t);
+        }
+        Button fin = boton("✅ Terminar y enviar al Escáner");
+        fin.setTypeface(Typeface.DEFAULT_BOLD);
+        fin.setOnClickListener(v -> {
+            enVivo = false;
+            fin.setEnabled(false);
+            estado.setText("Terminando…");
+        });
+        caja.addView(fin);
+        enVivo = true;
+        new Thread(() -> {
+            JSONObject grabacion = new JSONObject();
+            try {
+                JSONArray tiempos = new JSONArray();
+                Map<Integer, JSONArray> series = new LinkedHashMap<>();
+                for (int p : pids) series.put(p, new JSONArray());
+                long inicio = System.currentTimeMillis();
+                int paso = 1;
+                for (int ciclo = 0; enVivo && !cancelado; ciclo++) {
+                    Map<Integer, String> vuelta = new LinkedHashMap<>();
+                    for (int p : pids) {
+                        if (!enVivo || cancelado) break;
+                        String hex = datosPid(cmd(String.format(Locale.ROOT, "01%02X", p), 1000), p);
+                        vuelta.put(p, hex);
+                        String texto = nombreVivo(p) + ": " + (hex.isEmpty() ? "sin dato" : valorVivo(p, hex));
+                        TextView t = filas.get(p);
+                        runOnUiThread(() -> t.setText(texto));
+                    }
+                    if (ciclo % paso == 0 && vuelta.size() == pids.size()) {
+                        tiempos.put(System.currentTimeMillis() - inicio);
+                        for (int p : pids) series.get(p).put(vuelta.get(p));
+                        // Se guardan hasta 300 vueltas: si se llena, se deja una de cada dos y se graba más espaciado.
+                        if (tiempos.length() >= 300) {
+                            tiempos = mitad(tiempos);
+                            for (int p : pids) series.put(p, mitad(series.get(p)));
+                            paso *= 2;
+                        }
+                    }
+                }
+                JSONArray nombres = new JSONArray();
+                JSONObject valores = new JSONObject();
+                for (int p : pids) {
+                    String h = String.format(Locale.ROOT, "%02X", p);
+                    nombres.put(h);
+                    valores.put(h, series.get(p));
+                }
+                grabacion.put("pids", nombres);
+                grabacion.put("t", tiempos);
+                grabacion.put("m", valores);
+            } catch (Exception e) {
+                // Si se corta, se manda lo que alcanzó a grabar.
+            }
+            if (cancelado) return;
+            enviarResultado(grabacion);
+        }).start();
+    }
+
+    private static JSONArray mitad(JSONArray a) throws Exception {
+        JSONArray b = new JSONArray();
+        for (int i = 0; i < a.length(); i += 2) b.put(a.get(i));
+        return b;
+    }
+
+    private void enviarResultado(JSONObject grabacion) {
+        new Thread(() -> {
+            try {
+                if (grabacion != null && grabacion.has("t")) resultado.put("vivo", grabacion);
+                decir("Listo. Abriendo el Escáner…", 100);
+                abrirResultado(resultado);
+            } catch (Exception e) {
+                decir("No se pudo enviar: " + mensaje(e), -1);
+            } finally {
+                seguir = false;
                 cerrar();
             }
         }).start();
+    }
+
+    /** Los bytes que siguen a «41 pid» en la respuesta (del motor si contestan varios), en hexadecimal y sin espacios. */
+    private static String datosPid(String respuesta, int pid) {
+        String p = String.format(Locale.ROOT, "%02X", pid);
+        String mejor = "";
+        for (String linea : respuesta.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
+            String[] t = linea.trim().split("\\s+");
+            for (int i = 0; i + 2 < t.length; i++) {
+                if (!t[i].equals("41") || !t[i + 1].equals(p)) continue;
+                StringBuilder sb = new StringBuilder();
+                for (int k = i + 2; k < t.length && k < i + 6; k++) if (t[k].matches("[0-9A-F]{2}")) sb.append(t[k]);
+                if (mejor.isEmpty() || linea.trim().startsWith("7E8")) mejor = sb.toString();
+                break;
+            }
+        }
+        return mejor;
+    }
+
+    private static String nombreVivo(int p) {
+        switch (p) {
+            case 0x04: return "Carga del motor";
+            case 0x05: return "Temperatura del refrigerante";
+            case 0x06: return "Ajuste corto banco 1";
+            case 0x07: return "Ajuste largo banco 1";
+            case 0x08: return "Ajuste corto banco 2";
+            case 0x09: return "Ajuste largo banco 2";
+            case 0x0A: return "Presión de combustible";
+            case 0x0B: return "Presión del múltiple (MAP)";
+            case 0x0C: return "RPM";
+            case 0x0D: return "Velocidad";
+            case 0x0E: return "Avance del encendido";
+            case 0x0F: return "Temperatura del aire de admisión";
+            case 0x10: return "Flujo de aire (MAF)";
+            case 0x11: return "Mariposa";
+            case 0x14: return "Sonda O2 B1S1";
+            case 0x15: return "Sonda O2 B1S2";
+            case 0x18: return "Sonda O2 B2S1";
+            case 0x19: return "Sonda O2 B2S2";
+            case 0x22: return "Presión del riel (relativa)";
+            case 0x23: return "Presión del riel";
+            case 0x24: return "Sonda banda ancha B1S1 (lambda)";
+            case 0x2C: return "EGR ordenada";
+            case 0x2F: return "Nivel de combustible";
+            case 0x33: return "Presión barométrica";
+            case 0x3C: return "Temperatura del catalizador";
+            case 0x42: return "Voltaje del computador";
+            case 0x43: return "Carga absoluta";
+            case 0x44: return "Lambda pedida";
+            case 0x45: return "Mariposa relativa";
+            case 0x46: return "Temperatura ambiente";
+            case 0x49: return "Pedal del acelerador";
+            case 0x4C: return "Mariposa ordenada";
+            case 0x59: return "Presión absoluta del riel";
+            case 0x5A: return "Pedal relativo";
+            case 0x5C: return "Temperatura del aceite";
+            case 0x5E: return "Consumo";
+            case 0x62: return "Torque real";
+            default: return null;
+        }
+    }
+
+    /** El valor con su unidad (fórmulas del estándar OBD2, SAE J1979). */
+    private static String valorVivo(int p, String hex) {
+        int[] b = new int[4];
+        for (int i = 0; i < 4 && i * 2 + 2 <= hex.length(); i++) b[i] = Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        int a = b[0];
+        int ab = b[0] * 256 + b[1];
+        switch (p) {
+            case 0x04: case 0x11: case 0x2C: case 0x2F: case 0x45: case 0x49: case 0x4C: case 0x5A: return uno(a * 100.0 / 255) + " %";
+            case 0x05: case 0x0F: case 0x46: case 0x5C: return (a - 40) + " °C";
+            case 0x06: case 0x07: case 0x08: case 0x09: return uno((a - 128) * 100.0 / 128) + " %";
+            case 0x0A: return (a * 3) + " kPa";
+            case 0x0B: case 0x33: return a + " kPa";
+            case 0x0C: return (ab / 4) + " rpm";
+            case 0x0D: return a + " km/h";
+            case 0x0E: return uno(a / 2.0 - 64) + " °";
+            case 0x10: return String.format(Locale.ROOT, "%.2f g/s", ab / 100.0);
+            case 0x14: case 0x15: case 0x18: case 0x19: return String.format(Locale.ROOT, "%.3f V", a / 200.0);
+            case 0x22: return uno(ab * 0.079) + " kPa";
+            case 0x23: case 0x59: return (ab * 10) + " kPa";
+            case 0x24: case 0x44: return String.format(Locale.ROOT, "%.3f λ", ab * 2.0 / 65536);
+            case 0x3C: return uno(ab / 10.0 - 40) + " °C";
+            case 0x42: return String.format(Locale.ROOT, "%.2f V", ab / 1000.0);
+            case 0x43: return uno(ab * 100.0 / 255) + " %";
+            case 0x5E: return String.format(Locale.ROOT, "%.2f L/h", ab / 20.0);
+            case 0x62: return (a - 125) + " %";
+            default: return hex;
+        }
+    }
+
+    private static String uno(double v) {
+        return String.format(Locale.ROOT, "%.1f", v);
     }
 
     private static String mensaje(Exception e) {
@@ -335,6 +569,7 @@ public class LeerAutoActivity extends Activity {
     private JSONObject escanear() throws Exception {
         JSONObject r = new JSONObject();
         r.put("v", 1);
+        r.put("app", VERSION);
         JSONArray obd = new JSONArray();
         decir("Preparando el ELM327…", 5);
         r.put("elm", cmd("ATZ", 4000));
@@ -359,13 +594,43 @@ public class LeerAutoActivity extends Activity {
         }
         // El auto dice qué datos en vivo tiene (0100, 0120, 0140…: 32 por respuesta) y se leen todos.
         decir("Viendo qué datos en vivo tiene el auto…", 11);
-        List<String> soportados = pidsSoportados(inicio, obd);
+        soportados = pidsSoportados("41", inicio, obd);
         String[] datos = soportados.isEmpty() ? DATOS : soportados.toArray(new String[0]);
-        String[] base = { "0101", "03", "07", "0A", "0902" };
-        String[] todos = concatenar(base, datos, CONGELADO);
+        // Códigos, monitores, identificación (VIN, calibración, CVN y nombre del computador) y los datos en vivo.
+        String[] base = { "0101", "03", "07", "0A", "0902", "0904", "0906", "090A" };
+        String[] todos = concatenar(base, datos);
         for (int i = 0; i < todos.length; i++) {
-            decir("Leyendo códigos y datos del motor… (" + (i + 1) + " de " + todos.length + ")", 12 + (i * 33 / todos.length));
-            obd.put(par(todos[i], cmd(todos[i], todos[i].equals("0902") ? 5000 : 3000)));
+            decir("Leyendo códigos y datos del motor… (" + (i + 1) + " de " + todos.length + ")", 12 + (i * 20 / todos.length));
+            obd.put(par(todos[i], cmd(todos[i], todos[i].startsWith("09") ? 5000 : 3000)));
+        }
+        // Cuadro congelado: si hay una falla guardada, todos los datos que el auto guardó en ese momento.
+        String causa = cmd("020200", 3000);
+        obd.put(par("020200", causa));
+        if (respondio(causa) && !causa.replace(" ", "").toUpperCase(Locale.ROOT).matches("(?s).*42020{6}.*")) {
+            List<String> congelado = new ArrayList<>();
+            if (soportados.isEmpty()) for (String c : CONGELADO) { if (!c.equals("020200")) congelado.add(c); }
+            else for (String c : soportados) {
+                if (congelado.size() >= 40) break;
+                congelado.add("02" + c.substring(2) + "00");
+            }
+            for (int i = 0; i < congelado.size(); i++) {
+                decir("Leyendo el cuadro congelado… (" + (i + 1) + " de " + congelado.size() + ")", 32 + (i * 6 / congelado.size()));
+                obd.put(par(congelado.get(i), cmd(congelado.get(i), 3000)));
+            }
+        }
+        // Modo 06: los resultados de las pruebas que el computador hace solo (catalizador, sondas, EVAP, fallas de encendido por cilindro…).
+        String pr = proto.toUpperCase(Locale.ROOT).trim();
+        if (pr.length() == 2 && pr.charAt(0) == 'A') pr = pr.substring(1);
+        if (pr.equals("6") || pr.equals("7") || pr.equals("8") || pr.equals("9")) {
+            decir("Leyendo las pruebas que hizo el computador…", 38);
+            String inicio06 = cmd("0600", 3000);
+            obd.put(par("0600", inicio06));
+            List<String> mids = pidsSoportados("46", inicio06, obd);
+            for (int i = 0; i < mids.size() && i < 60; i++) {
+                String c = "06" + mids.get(i).substring(2);
+                decir("Leyendo las pruebas que hizo el computador… (" + (i + 1) + " de " + Math.min(60, mids.size()) + ")", 38 + (i * 4 / Math.max(1, mids.size())));
+                obd.put(par(c, cmd(c, 3000)));
+            }
         }
         r.put("obd", obd);
 
@@ -422,35 +687,36 @@ public class LeerAutoActivity extends Activity {
      * Lee los mapas de PID del modo 01. Cada respuesta trae 32 bits: el bit 1 es el PID siguiente, y el último
      * dice si hay otro mapa. Junta lo que dicen todos los computadores (motor, transmisión…).
      */
-    private List<String> pidsSoportados(String primera, JSONArray obd) throws Exception {
+    private List<String> pidsSoportados(String respuestaHex, String primera, JSONArray obd) throws Exception {
+        String servicio = respuestaHex.equals("46") ? "06" : "01";
         Set<Integer> si = new TreeSet<>();
         String r = primera;
         for (int base = 0; base <= 0xE0 && !cancelado; base += 0x20) {
             if (base > 0) {
                 if (!si.contains(base)) break;
-                String c = String.format(Locale.ROOT, "01%02X", base);
+                String c = servicio + String.format(Locale.ROOT, "%02X", base);
                 r = cmd(c, 3000);
                 obd.put(par(c, r));
             }
-            for (long bits : mapas(r, base)) for (int i = 0; i < 32; i++) if ((bits & (1L << (31 - i))) != 0) si.add(base + i + 1);
+            for (long bits : mapas(r, base, respuestaHex)) for (int i = 0; i < 32; i++) if ((bits & (1L << (31 - i))) != 0) si.add(base + i + 1);
         }
         List<String> lista = new ArrayList<>();
         for (int pid : si) {
-            if (pid % 0x20 == 0 || pid == 0x01 || pid == 0x02) continue;
-            lista.add(String.format(Locale.ROOT, "01%02X", pid));
+            if (pid % 0x20 == 0 || (servicio.equals("01") && (pid == 0x01 || pid == 0x02))) continue;
+            lista.add(servicio + String.format(Locale.ROOT, "%02X", pid));
             if (lista.size() >= 120) break;
         }
         return lista;
     }
 
     /** Los 4 bytes del mapa que viene después de «41 xx» en cada línea de la respuesta. */
-    private static List<Long> mapas(String respuesta, int base) {
+    private static List<Long> mapas(String respuesta, int base, String respuestaHex) {
         List<Long> res = new ArrayList<>();
         String pid = String.format(Locale.ROOT, "%02X", base);
         for (String linea : respuesta.toUpperCase(Locale.ROOT).split("[\\r\\n>]+")) {
             String[] t = linea.trim().split("\\s+");
             for (int i = 0; i + 5 < t.length; i++) {
-                if (!t[i].equals("41") || !t[i + 1].equals(pid)) continue;
+                if (!t[i].equals(respuestaHex) || !t[i + 1].equals(pid)) continue;
                 try {
                     long v = 0;
                     for (int k = 2; k < 6; k++) v = (v << 8) | Integer.parseInt(t[i + k], 16);

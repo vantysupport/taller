@@ -4,7 +4,7 @@ import { CircleCheck, Download, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Titulo } from "@/componentes/Piezas";
-import { ENLACE_APK, useDondeEstoy } from "@/lib/android";
+import { ARCHIVO_APK, ENLACE_APK, useDondeEstoy, VERSION_APK } from "@/lib/android";
 
 /** Cómo instalar la app de Android: en la tablet se descarga; en el computador, un QR para la tablet. */
 export default function Pagina() {
@@ -23,9 +23,9 @@ export default function Pagina() {
 
       {(donde === "app" || actualizar) && (
         <section className="panel android-nueva">
-          <h2>Versión nueva 1.2: lee todos los datos en vivo que tiene el auto</h2>
-          <p>{actualizar ? "Tu app es de antes y todavía no trae el lector ELM327." : "Si «Leer el auto con el ELM327» no abre nada, tu app es de antes."} La 1.2 pregunta al auto qué datos tiene y los lee todos (antes eran 22 fijos). Descarga la nueva e instálala <strong>encima</strong>: no se pierde nada.</p>
-          <a href={ENLACE_APK} className="boton" download>Descargar la versión 1.2</a>
+          <h2>Versión nueva {VERSION_APK}: todo lo que entrega el ELM327</h2>
+          <p>{actualizar ? "Tu app es de antes y todavía no trae el lector ELM327." : "Si «Leer el auto con el ELM327» no abre nada, tu app es de antes."} La {VERSION_APK} lee todos los datos en vivo que tiene el auto (antes eran 22 fijos), los muestra en vivo y los graba con gráficos, y lee los monitores para la revisión técnica, las pruebas del computador (fallas de encendido por cilindro, catalizador, sondas) y su identificación. En la pantalla del lector dice la versión: si no dice {VERSION_APK}, instala esta. Descarga la nueva e instálala <strong>encima</strong>: no se pierde nada.</p>
+          <a href={ENLACE_APK} className="boton" download>Descargar la versión {VERSION_APK}</a>
         </section>
       )}
 
@@ -56,11 +56,11 @@ export default function Pagina() {
       {donde !== "app" && (
         <section className="panel">
           <h2>Cómo instalarla</h2>
-          <a href={ENLACE_APK} download className="boton android-descargar"><Download size={24} /> Descargar la app (1 MB)</a>
+          <a href={ENLACE_APK} download className="boton android-descargar"><Download size={24} /> Descargar la app, versión {VERSION_APK} (1 MB)</a>
           <ol className="pasos">
             {[
               <>Toca <strong>Descargar la app</strong>. Si Chrome pregunta, toca <strong>Descargar de todas formas</strong>.</>,
-              <>Abre el archivo <strong>repar-mecanic.apk</strong>: aparece abajo al terminar, o en <strong>Archivos → Descargas</strong>.</>,
+              <>Abre el archivo <strong>{ARCHIVO_APK}</strong>: aparece abajo al terminar, o en <strong>Archivos → Descargas</strong>.</>,
               <>Si dice que no se permite instalar apps de esta fuente, toca <strong>Configuración</strong>, activa <strong>Permitir de esta fuente</strong> y vuelve atrás.</>,
               <>Toca <strong>Instalar</strong>. Si Play Protect avisa que no conoce la app, toca <strong>Más detalles → Instalar de todas formas</strong>: es la app del taller, no está en Play Store.</>,
               <>Abre <strong>repar.mecanic</strong> desde su ícono. La primera vez, entra con tu correo y clave, como en el navegador.</>,

@@ -1,5 +1,5 @@
 import { leerDisposicion, leerPieza, type Disposicion, type IdPieza } from "./dibujo";
-import type { RedLeida } from "@/lib/obd";
+import type { RedLeida, SerieVivo } from "@/lib/obd";
 import { direccionSegura, MAX_FUENTES, type Fuente } from "./fuentes";
 import { fechaCorta, normalizar } from "./texto";
 import type { Escaneo, Orden, Trabajo, Vehiculo } from "./tipos";
@@ -51,6 +51,8 @@ export interface LecturaEscaner {
   parametros: ParametroLeido[];
   /** Solo si se leyó directo con el ELM327: la red y sus módulos. */
   red?: RedLeida;
+  /** La grabación de datos en vivo del ELM327 (no se guarda: solo para verla y para el análisis). */
+  vivo?: SerieVivo[];
 }
 
 export const ORIGENES = ["base", "guia", "internet", "general"] as const;

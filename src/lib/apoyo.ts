@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { leerInfoVin, type InfoVin } from "@/lib/vin";
 import { leerProcedimiento, type PeticionFuncion, type ProcedimientoFuncion } from "./funciones";
 import type { Contexto } from "./acciones";
 import { contextoParaIA, leerFoto, leerRespuestaPregunta, leerSalida, leerTextoResumen, MAX_AUDIO, MAX_FOTO, MAX_TEXTO, type ErrorIA, type LecturaFoto, type PeticionResumen, type RespuestaPregunta, type SalidaIA, type TextoResumen } from "./protocolo";
@@ -58,8 +59,8 @@ export function permitirInternet(internet: boolean) {
 }
 
 // Cada uso tiene su propio límite en Groq, así que cada uno se pausa por su cuenta.
-type Servicio = "ia" | "voz" | "foto" | "resumen" | "pregunta" | "escaner";
-const pausas: Record<Servicio, number> = { ia: 0, voz: 0, foto: 0, resumen: 0, pregunta: 0, escaner: 0 };
+type Servicio = "ia" | "voz" | "foto" | "resumen" | "pregunta" | "escaner" | "vin";
+const pausas: Record<Servicio, number> = { ia: 0, voz: 0, foto: 0, resumen: 0, pregunta: 0, escaner: 0, vin: 0 };
 
 export function apoyoListo(servicio: Servicio): boolean {
   const { disponible, activa } = useApoyo.getState();
@@ -160,6 +161,11 @@ export async function analizarConIA(peticion: Omit<PeticionAnalisis, "internet">
   const analisis = leerAnalisis(await pedir("escaner", "application/json", JSON.stringify({ analizar: { ...peticion, internet: useApoyo.getState().internet } }), signal));
   if (!analisis) throw new SinApoyo("servicio");
   return analisis;
+}
+
+/** El modelo por el VIN (base NHTSA). No usa la IA. */
+export async function buscarVin(vin: string, signal: AbortSignal): Promise<InfoVin> {
+  return leerInfoVin(await pedir("vin", "application/json", JSON.stringify({ vin }), signal));
 }
 
 export async function funcionConIA(peticion: PeticionFuncion, signal: AbortSignal): Promise<ProcedimientoFuncion> {

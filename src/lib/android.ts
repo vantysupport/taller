@@ -5,7 +5,10 @@ import { useEffect, useState } from "react";
 const CLAVE = "repar-en-app-android";
 /** El paquete de la app de Android (ver public/.well-known/assetlinks.json). */
 export const PAQUETE_ANDROID = "cl.reparmecanic.taller";
-export const ENLACE_APK = "/descargas/repar-mecanic.apk";
+/** La versión actual de la app de Android: va en el nombre del archivo para saber cuál es. */
+export const VERSION_APK = "1.3.0";
+export const ARCHIVO_APK = `repar-mecanic-${VERSION_APK}.apk`;
+export const ENLACE_APK = `/descargas/${ARCHIVO_APK}`;
 
 /** ¿Se está usando dentro de la app de Android? La app abre la página con este «referrer». */
 export function enAppAndroid(): boolean {

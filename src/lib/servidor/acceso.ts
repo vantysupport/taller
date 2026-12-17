@@ -87,6 +87,12 @@ export async function autorizar(req: Request, servicio: "ia" | "voz" | "foto" | 
 }
 
 /** La voz instalada no usa la clave de Groq. Sin Supabase, solo se puede usar en este equipo. */
+/** Consultas que no usan la IA (por ejemplo, el modelo por el VIN): mismo sitio, usuario con sesión y un tope por minuto. */
+export async function autorizarConsulta(req: Request, servicio: "vin") {
+  if (!mismoOrigen(req)) throw new FallaIA("origen", 403);
+  contar(`${servicio}:${await usuario(req)}`, 10);
+}
+
 export const vozPermitida = (req: Request) => supabase() !== null || esLocal(req.headers.get("host") ?? "");
 
 export async function autorizarVoz(req: Request) {

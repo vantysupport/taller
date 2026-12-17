@@ -13,6 +13,8 @@ const config: NextConfig = {
     return [
       { source: "/gastos", destination: "/cobros?ver=gastos", permanent: false },
       { source: "/codigos", destination: "/escaner?ver=codigos", permanent: false },
+      // El enlace antiguo de la app de Android lleva siempre a la versión actual (el archivo lleva su versión en el nombre).
+      { source: "/descargas/repar-mecanic.apk", destination: "/descargas/repar-mecanic-1.3.0.apk", permanent: false },
     ];
   },
   async headers() {
