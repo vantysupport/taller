@@ -1,0 +1,146 @@
+"use client";
+
+import { Activity, Bluetooth, LoaderCircle, Plug, Send, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { datoVivo } from "@/lib/obd";
+import { abrirBle, abrirPuerto, empaquetar, escanear, grabarVivo, hayBle, hayPuertoSerie, pidsVivo, type Elm, type ResultadoWeb } from "@/lib/elmWeb";
+
+type Etapa = { tipo: "inicio" } | { tipo: "leyendo"; texto: string; avance: number } | { tipo: "leido"; r: ResultadoWeb } | { tipo: "vivo"; r: ResultadoWeb; valores: Map<number, string> };
+
+/** Leer el auto con el ELM327 desde el navegador del computador (o de una tablet sin la app). */
+export function LeerElmPc({ alLeer }: { alLeer: (datos: string) => void }) {
+  const [apoyo, setApoyo] = useState<{ puerto: boolean; ble: boolean } | null>(null);
+  const [etapa, setEtapa] = useState<Etapa>({ tipo: "inicio" });
+  const [error, setError] = useState("");
+  const elm = useRef<Elm | null>(null);
+  const control = useRef<AbortController | null>(null);
+  const parar = useRef<AbortController | null>(null);
+  const grabacion = useRef<Promise<ResultadoWeb["vivo"]> | null>(null);
+
+  useEffect(() => setApoyo({ puerto: hayPuertoSerie(), ble: hayBle() }), []);
+  useEffect(() => () => {
+    control.current?.abort();
+    parar.current?.abort();
+    void elm.current?.canal.cerrar();
+  }, []);
+
+  if (!apoyo) return null;
+  if (!apoyo.puerto && !apoyo.ble) {
+    return <p className="nota"><Bluetooth size={20} aria-hidden="true" /> Para leer el auto desde el computador abre esta página en <strong>Chrome</strong> o <strong>Edge</strong> (Firefox y Safari no se conectan con el ELM327).</p>;
+  }
+
+  const cerrar = async () => {
+    const e = elm.current;
+    elm.current = null;
+    await e?.canal.cerrar().catch(() => undefined);
+  };
+
+  const leer = async (como: "puerto" | "ble") => {
+    setError("");
+    const c = new AbortController();
+    control.current = c;
+    try {
+      setEtapa({ tipo: "leyendo", texto: "Conectando con el ELM327…", avance: 2 });
+      elm.current = como === "puerto" ? await abrirPuerto(c.signal) : await abrirBle(c.signal);
+      const r = await escanear(elm.current, (texto, avance) => setEtapa({ tipo: "leyendo", texto, avance }), c.signal);
+      if (r.sin_respuesta) {
+        await cerrar();
+        setEtapa({ tipo: "inicio" });
+        setError("El auto no contestó. Revisa que el contacto esté puesto y que el ELM327 esté bien enchufado.");
+        return;
+      }
+      if (r.corte) return void enviar(r);
+      setEtapa({ tipo: "leido", r });
+    } catch (e) {
+      await cerrar();
+      setEtapa({ tipo: "inicio" });
+      const m = e instanceof Error ? e.message : "";
+      if (c.signal.aborted || /cancel|No port selected|User cancelled|NotFoundError/i.test(m) || (e instanceof DOMException && e.name === "NotFoundError")) return;
+      setError(/Failed to open|NetworkError|already open/i.test(m)
+        ? "No se pudo abrir el ELM327. Revisa que esté enchufado con el contacto puesto, que no lo esté usando otro programa y que elegiste el puerto correcto (el «Serie estándar sobre vínculo Bluetooth» de salida)."
+        : m || "No se pudo leer el auto.");
+    }
+  };
+
+  const enviar = async (r: ResultadoWeb, vivo?: ResultadoWeb["vivo"]) => {
+    await cerrar();
+    setEtapa({ tipo: "inicio" });
+    alLeer(empaquetar(vivo && vivo.t.length ? { ...r, vivo } : r));
+  };
+
+  const empezarVivo = (r: ResultadoWeb) => {
+    const e = elm.current;
+    if (!e) return void enviar(r);
+    const pids = pidsVivo(r._soportados);
+    const p = new AbortController();
+    parar.current = p;
+    setEtapa({ tipo: "vivo", r, valores: new Map() });
+    grabacion.current = grabarVivo(e, pids, (vuelta) => setEtapa({ tipo: "vivo", r, valores: new Map(vuelta) }), p.signal).catch(() => undefined);
+  };
+
+  const terminarVivo = async (r: ResultadoWeb) => {
+    parar.current?.abort();
+    const vivo = await grabacion.current;
+    await enviar(r, vivo ?? undefined);
+  };
+
+  if (etapa.tipo === "leyendo") {
+    return (
+      <div className="leer-elm-pc">
+        <p className="estado-lectura"><LoaderCircle className="girando" size={22} aria-hidden="true" /> {etapa.texto}</p>
+        <progress max={100} value={etapa.avance} />
+        <button type="button" className="boton claro" onClick={() => { control.current?.abort(); }}><X size={20} aria-hidden="true" /> Cancelar</button>
+      </div>
+    );
+  }
+
+  if (etapa.tipo === "leido") {
+    return (
+      <div className="leer-elm-pc">
+        <p><strong>Listo, se leyó el auto.</strong> Puedes mirar los datos en vivo con el motor andando (se graban para los gráficos) o pasar directo al resultado.</p>
+        <div className="fila-botones">
+          <button type="button" className="boton" onClick={() => empezarVivo(etapa.r)}><Activity size={22} aria-hidden="true" /> Ver los datos en vivo</button>
+          <button type="button" className="boton claro" onClick={() => void enviar(etapa.r)}><Send size={20} aria-hidden="true" /> Ver el resultado ahora</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (etapa.tipo === "vivo") {
+    const pids = pidsVivo(etapa.r._soportados);
+    return (
+      <div className="leer-elm-pc">
+        <p className="suave">Los valores se actualizan solos y se van grabando. Acelera, suelta, deja en ralentí… lo que quieras revisar. Cuando termines, toca «Terminar».</p>
+        <div className="vivo-tabla">
+          {pids.map((pid) => {
+            const d = datoVivo(pid, etapa.valores.get(pid) ?? "");
+            return d && (
+              <div key={pid} className="vivo-fila">
+                <span>{d.nombre}</span>
+                <strong>{etapa.valores.has(pid) ? `${d.valor} ${d.valor === "sin dato" ? "" : d.unidad}` : "…"}</strong>
+              </div>
+            );
+          })}
+        </div>
+        <button type="button" className="boton" onClick={() => void terminarVivo(etapa.r)}><Send size={20} aria-hidden="true" /> Terminar y ver el resultado</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="leer-elm-pc">
+      <p>Desde este computador o notebook, con <strong>Chrome</strong> o <strong>Edge</strong>:</p>
+      <ol className="pasos-simples">
+        <li>Enchufa el ELM327 bajo el volante y pon el contacto (sin arrancar, o con el motor andando para los datos en vivo).</li>
+        <li>La primera vez, emparéjalo en Windows: <strong>Configuración → Bluetooth y dispositivos → Agregar dispositivo → Bluetooth</strong>, elige «OBDII» o «ELM327». Si pide clave: <strong>1234</strong> o <strong>0000</strong>.</li>
+        <li>Toca el botón y elige el ELM327 en la lista que abre el navegador.</li>
+      </ol>
+      <div className="fila-botones">
+        {apoyo.puerto && <button type="button" className="boton" onClick={() => void leer("puerto")}><Plug size={22} aria-hidden="true" /> Leer el auto (ELM327 Bluetooth o USB)</button>}
+        {apoyo.ble && <button type="button" className="boton claro" onClick={() => void leer("ble")}><Bluetooth size={22} aria-hidden="true" /> Mi ELM327 es BLE (Bluetooth 4.0)</button>}
+      </div>
+      <p className="suave">En la lista elige el que dice «Serie estándar sobre vínculo Bluetooth (COM…)» o el nombre del ELM327. Si aparecen dos puertos COM y uno no conecta, prueba el otro. <strong>Leer no cambia nada en el auto.</strong> Borrar códigos se hace desde la app de Android.</p>
+      {error && <p className="paso-aviso">{error}</p>}
+    </div>
+  );
+}

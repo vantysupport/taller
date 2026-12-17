@@ -280,6 +280,8 @@ function datosDe(v: Vehiculo | null, l: LecturaEscaner | null, escrito: string =
   };
 }
 
+const CORTE = { datos: "los datos del motor", congelado: "el cuadro congelado", modulos: "los módulos del auto", pruebas: "las pruebas del computador" } as const;
+
 /** «Hyundai Porter 2014» → marca, modelo y año. */
 function leerEscrito(texto: string) {
   const anio = texto.match(/\b(19[5-9]\d|20\d{2})\b/)?.[1] ?? "";
@@ -613,9 +615,10 @@ function Contenido() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [iaConsultada]);
 
-  const recibirElm = (datos: string) => {
+  /** desde: el vehículo elegido, cuando se leyó desde el navegador (la app lo manda en la dirección). */
+  const recibirElm = (datos: string, desde?: string | null) => {
     history.replaceState(null, "", window.location.pathname + window.location.search);
-    const pedidoAhora = new URLSearchParams(window.location.search).get("vehiculo");
+    const pedidoAhora = desde !== undefined ? desde : new URLSearchParams(window.location.search).get("vehiculo");
     const v = useTaller.getState().vehiculos.find((x) => x.id === pedidoAhora) ?? null;
     if (v) setVehiculoId(v.id);
     const r = leerResultadoElm(datos, v?.marca ?? "");
@@ -629,6 +632,7 @@ function Contenido() {
     }
     control.current?.abort();
     setAppAntigua(!r.app);
+    if (r.corte) avisar(`El ELM327 se desconectó al leer ${CORTE[r.corte]}. Se muestra todo lo que alcanzó a leer antes.`);
     setTipoVin(null);
     const l: LecturaEscaner = { ...r.lectura, red: r.red, ...(r.vivo && { vivo: r.vivo }) };
     // El ELM327 no dice el modelo: si el mecánico lo escribió antes de leer, se usa ese.
@@ -774,7 +778,7 @@ function Contenido() {
 
       {ver === "conectar" && (
         <>
-          <p>Lee el auto conectando la tablet directo al conector OBD2 con un adaptador ELM327 por Bluetooth.</p>
+          <p>Lee el auto con un adaptador ELM327 por Bluetooth: desde la tablet o el celular con la app de Android, o desde el computador o notebook con Chrome o Edge.</p>
           <section className="panel">
             <h2>1. ¿Qué vehículo es?</h2>
             <p className="suave">El ELM327 casi nunca dice el modelo: elígelo o escríbelo antes de leer, así el análisis, el 3D y los dibujos son de ese modelo.</p>
@@ -793,7 +797,7 @@ function Contenido() {
               </>
             )}
           </section>
-          <section className="panel"><h2>2. Leer el auto con el ELM327</h2><LeerConElm vehiculoId={vehiculoId} /></section>
+          <section className="panel"><h2>2. Leer el auto con el ELM327</h2><LeerConElm vehiculoId={vehiculoId} alLeer={(d) => { recibirElm(d, vehiculoId); cambiarVer("escanear"); }} /></section>
         </>
       )}
 

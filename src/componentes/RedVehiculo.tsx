@@ -2,6 +2,7 @@
 
 import { Bluetooth, Cable, Eraser, CircleAlert, CircleCheck, CircleHelp } from "lucide-react";
 import Link from "next/link";
+import { LeerElmPc } from "@/componentes/LeerElmPc";
 import { useDondeEstoy } from "@/lib/android";
 import { NOMBRE_ESTADO_CODIGO, type CodigoLeido } from "@/lib/escaner";
 import { esCan, type RedLeida } from "@/lib/obd";
@@ -65,15 +66,21 @@ export function RedVehiculo({ red, codigos }: { red: RedLeida; codigos: CodigoLe
 const APP_ANDROID = "cl.reparmecanic.taller";
 
 /** El botón que abre el lector ELM327 de la app de Android. */
-export function LeerConElm({ vehiculoId, soloEnAndroid = false }: { vehiculoId: string | null; soloEnAndroid?: boolean }) {
+export function LeerConElm({ vehiculoId, soloEnAndroid = false, alLeer }: { vehiculoId: string | null; soloEnAndroid?: boolean; alLeer?: (datos: string) => void }) {
   const donde = useDondeEstoy();
   if (donde === null) return null;
   if (donde !== "app" && donde !== "android") {
-    if (soloEnAndroid) return null;
+    // En el computador o notebook se lee directo desde el navegador (Chrome o Edge).
+    if (soloEnAndroid || !alLeer) {
+      return soloEnAndroid ? (
+        <p className="suave"><Bluetooth size={20} aria-hidden="true" /> ¿Tienes un ELM327? <Link href="/escaner?ver=conectar">Lee el auto directo desde este computador</Link>.</p>
+      ) : null;
+    }
     return (
-      <p className="nota">
-        <Bluetooth size={20} aria-hidden="true" /> Para leer el auto con el <strong>ELM327</strong> se usa la app de Android en la tablet. <Link href="/android">Ver cómo instalarla</Link>.
-      </p>
+      <>
+        <LeerElmPc alLeer={alLeer} />
+        <p className="suave">En la tablet o el celular Android se usa la app: <Link href="/android">ver cómo instalarla</Link>.</p>
+      </>
     );
   }
   const consulta = vehiculoId && /^[0-9a-f-]{36}$/i.test(vehiculoId) ? `?vehiculo=${vehiculoId}` : "";

@@ -50,7 +50,7 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.0";
+    private static final String VERSION = "1.3.1";
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
     private static final int PERMISO = 1;
     private static final int PRENDER = 2;
@@ -265,8 +265,9 @@ public class LeerAutoActivity extends Activity {
                 conectar(equipo);
                 JSONObject r = escanear();
                 if (cancelado) return;
-                if (borrar || r.optBoolean("sin_respuesta")) {
-                    decir("Listo. Abriendo el Escáner…", 100);
+                if (borrar || r.optBoolean("sin_respuesta") || r.has("corte")) {
+                    // Si el ELM327 se cortó, se envía lo que alcanzó a leer (sin la vista en vivo: la conexión ya no está).
+                    decir(r.has("corte") ? "El ELM327 se desconectó, pero lo leído se guardó. Abriendo el Escáner…" : "Listo. Abriendo el Escáner…", 100);
                     abrirResultado(r);
                     return;
                 }
@@ -599,11 +600,65 @@ public class LeerAutoActivity extends Activity {
         // Códigos, monitores, identificación (VIN, calibración, CVN y nombre del computador) y los datos en vivo.
         String[] base = { "0101", "03", "07", "0A", "0902", "0904", "0906", "090A" };
         String[] todos = concatenar(base, datos);
-        for (int i = 0; i < todos.length; i++) {
-            decir("Leyendo códigos y datos del motor… (" + (i + 1) + " de " + todos.length + ")", 12 + (i * 20 / todos.length));
-            obd.put(par(todos[i], cmd(todos[i], todos[i].startsWith("09") ? 5000 : 3000)));
+        try {
+            for (int i = 0; i < todos.length; i++) {
+                decir("Leyendo códigos y datos del motor… (" + (i + 1) + " de " + todos.length + ")", 12 + (i * 20 / todos.length));
+                obd.put(par(todos[i], cmd(todos[i], todos[i].startsWith("09") ? 5000 : 3000)));
+            }
+        } catch (Exception e) {
+            if (cancelado || obd.length() < 3) throw e;
+            r.put("obd", obd);
+            r.put("corte", "datos");
+            return r;
         }
-        // Cuadro congelado: si hay una falla guardada, todos los datos que el auto guardó en ese momento.
+        // Lo leído queda guardado desde ya: si el ELM327 se corta más adelante, se envía igual.
+        r.put("obd", obd);
+        try {
+            cuadroCongelado(obd);
+        } catch (Exception e) {
+            if (cancelado) throw e;
+            r.put("corte", "congelado");
+            return r;
+        }
+        if (borrar) {
+            decir("Borrando los códigos…", 40);
+            String b = cmd("04", 8000);
+            r.put("borrado", b.toUpperCase(Locale.ROOT).matches("(?s).*\\b44\\b.*"));
+            r.put("borrado_r", b);
+            Thread.sleep(2000);
+            decir("Leyendo otra vez para ver si vuelve algún código…", 42);
+            JSONArray despues = new JSONArray();
+            for (String c : new String[] { "0101", "03", "07" }) despues.put(par(c, cmd(c, 3000)));
+            r.put("despues", despues);
+        }
+        // Topología: en autos con red CAN de 11 bits se buscan todos los módulos (ABS, airbag, carrocería, tablero…).
+        String p = proto.toUpperCase(Locale.ROOT).trim();
+        if (p.length() == 2 && p.charAt(0) == 'A') p = p.substring(1);
+        if (p.equals("6") || p.equals("8")) {
+            JSONArray modulos = new JSONArray();
+            r.put("modulos", modulos);
+            try {
+                buscarModulos(modulos);
+            } catch (Exception e) {
+                if (cancelado) throw e;
+                r.put("corte", "modulos");
+                return r;
+            }
+        }
+        // Modo 06 al final: algunos ELM327 baratos se cortan con estas respuestas largas. Si pasa, lo demás ya está leído.
+        if (p.equals("6") || p.equals("7") || p.equals("8") || p.equals("9")) {
+            try {
+                pruebasDelComputador(obd);
+            } catch (Exception e) {
+                if (cancelado) throw e;
+                r.put("corte", "pruebas");
+            }
+        }
+        return r;
+    }
+
+    /** Cuadro congelado: si hay una falla guardada, todos los datos que el auto guardó en ese momento. */
+    private void cuadroCongelado(JSONArray obd) throws Exception {
         String causa = cmd("020200", 3000);
         obd.put(par("020200", causa));
         if (respondio(causa) && !causa.replace(" ", "").toUpperCase(Locale.ROOT).matches("(?s).*42020{6}.*")) {
@@ -618,43 +673,23 @@ public class LeerAutoActivity extends Activity {
                 obd.put(par(congelado.get(i), cmd(congelado.get(i), 3000)));
             }
         }
-        // Modo 06: los resultados de las pruebas que el computador hace solo (catalizador, sondas, EVAP, fallas de encendido por cilindro…).
-        String pr = proto.toUpperCase(Locale.ROOT).trim();
-        if (pr.length() == 2 && pr.charAt(0) == 'A') pr = pr.substring(1);
-        if (pr.equals("6") || pr.equals("7") || pr.equals("8") || pr.equals("9")) {
-            decir("Leyendo las pruebas que hizo el computador…", 38);
-            String inicio06 = cmd("0600", 3000);
-            obd.put(par("0600", inicio06));
-            List<String> mids = pidsSoportados("46", inicio06, obd);
-            for (int i = 0; i < mids.size() && i < 60; i++) {
-                String c = "06" + mids.get(i).substring(2);
-                decir("Leyendo las pruebas que hizo el computador… (" + (i + 1) + " de " + Math.min(60, mids.size()) + ")", 38 + (i * 4 / Math.max(1, mids.size())));
-                obd.put(par(c, cmd(c, 3000)));
-            }
-        }
-        r.put("obd", obd);
-
-        if (borrar) {
-            decir("Borrando los códigos…", 40);
-            String b = cmd("04", 8000);
-            r.put("borrado", b.toUpperCase(Locale.ROOT).matches("(?s).*\\b44\\b.*"));
-            r.put("borrado_r", b);
-            Thread.sleep(2000);
-            decir("Leyendo otra vez para ver si vuelve algún código…", 42);
-            JSONArray despues = new JSONArray();
-            for (String c : new String[] { "0101", "03", "07" }) despues.put(par(c, cmd(c, 3000)));
-            r.put("despues", despues);
-        }
-
-        // Topología: en autos con red CAN de 11 bits se buscan todos los módulos (ABS, airbag, carrocería, tablero…).
-        String p = proto.toUpperCase(Locale.ROOT).trim();
-        if (p.length() == 2 && p.charAt(0) == 'A') p = p.substring(1);
-        if (p.equals("6") || p.equals("8")) r.put("modulos", buscarModulos());
-        return r;
     }
 
-    private JSONArray buscarModulos() throws Exception {
-        JSONArray modulos = new JSONArray();
+    /** Modo 06: los resultados de las pruebas que el computador hace solo (catalizador, sondas, EVAP, fallas de encendido por cilindro…). */
+    private void pruebasDelComputador(JSONArray obd) throws Exception {
+        decir("Leyendo las pruebas que hizo el computador…", 90);
+        String inicio06 = cmd("0600", 4000);
+        obd.put(par("0600", inicio06));
+        if (!respondio(inicio06)) return;
+        List<String> mids = pidsSoportados("46", inicio06, obd);
+        for (int i = 0; i < mids.size() && i < 60; i++) {
+            String c = "06" + mids.get(i).substring(2);
+            decir("Leyendo las pruebas que hizo el computador… (" + (i + 1) + " de " + Math.min(60, mids.size()) + ")", 90 + (i * 8 / Math.max(1, Math.min(60, mids.size()))));
+            obd.put(par(c, cmd(c, 4000)));
+        }
+    }
+
+    private void buscarModulos(JSONArray modulos) throws Exception {
         cmd("ATCAF1", 1000);
         cmd("ATST19", 1000);
         List<Integer> direcciones = new ArrayList<>();
@@ -662,7 +697,7 @@ public class LeerAutoActivity extends Activity {
         for (int i = 0; i < direcciones.size(); i++) {
             int id = direcciones.get(i);
             String h = String.format(Locale.ROOT, "%03X", id);
-            decir("Buscando módulos del auto… (" + (i + 1) + " de " + direcciones.size() + ", encontrados " + modulos.length() + ")", 45 + (i * 40 / direcciones.size()));
+            decir("Buscando módulos del auto… (" + (i + 1) + " de " + direcciones.size() + ", encontrados " + modulos.length() + ")", 45 + (i * 43 / direcciones.size()));
             cmd("ATSH" + h, 1000);
             cmd("ATCRA" + String.format(Locale.ROOT, "%03X", id + 8), 1000);
             String presente = cmd("3E00", 600);
@@ -677,10 +712,8 @@ public class LeerAutoActivity extends Activity {
             if (dtc.replace(" ", "").contains("7F19")) m.put("dtc_kwp", cmd("1800FF00", 4000));
             modulos.put(m);
         }
-        decir("Terminando…", 92);
         cmd("ATCRA", 1000);
         cmd("ATSH7DF", 1000);
-        return modulos;
     }
 
     /**

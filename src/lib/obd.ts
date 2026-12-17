@@ -53,12 +53,14 @@ export interface LecturaObd {
   vivo?: SerieVivo[];
   /** La versión de la app de Android que leyó; vacía en las versiones antiguas (antes de la 1.3). */
   app: string;
+  /** Si el ELM327 se desconectó a mitad: en qué parte («datos», «congelado», «modulos» o «pruebas»). Lo anterior sí se leyó. */
+  corte: "" | "datos" | "congelado" | "modulos" | "pruebas";
 }
 
 interface Par { c: string; r: string }
 interface ModuloCrudo { id: string; presente?: string; nombre?: string; pieza?: string; dtc?: string; dtc_kwp?: string }
 interface CrudoVivo { pids?: unknown; t?: unknown; m?: unknown }
-interface Crudo { app?: string; vivo?: CrudoVivo; v?: number; elm?: string; bateria?: string; protocolo?: string; obd?: Par[]; sin_respuesta?: boolean; modulos?: ModuloCrudo[]; borrado?: boolean; despues?: Par[] }
+interface Crudo { corte?: string; app?: string; vivo?: CrudoVivo; v?: number; elm?: string; bateria?: string; protocolo?: string; obd?: Par[]; sin_respuesta?: boolean; modulos?: ModuloCrudo[]; borrado?: boolean; despues?: Par[] }
 
 const PROTOCOLOS: Record<string, string> = {
   "1": "SAE J1850 PWM",
@@ -440,6 +442,7 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
     },
     sinRespuesta: crudo.sin_respuesta === true,
     app: texto(crudo.app, 12),
+    corte: (["datos", "congelado", "modulos", "pruebas"] as const).find((x) => x === crudo.corte) ?? "",
   };
 }
 
@@ -466,6 +469,22 @@ function leerVivo(x: CrudoVivo | undefined): SerieVivo[] {
   }
   return series;
 }
+
+/** Un dato en vivo para mostrarlo mientras se lee (hex = los bytes después de «41 pid»). */
+export function datoVivo(pid: number, hex: string): { nombre: string; unidad: string; valor: string } | null {
+  const p = PIDS[pid];
+  if (!p) return null;
+  if (!/^(?:[0-9A-F]{2}){1,4}$/i.test(hex)) return { nombre: p.nombre, unidad: p.unidad, valor: "sin dato" };
+  const [x, b = 0, c = 0, d = 0] = hex.match(/../g)!.map((y) => parseInt(y, 16));
+  const n = p.f(x, b, c, d);
+  return { nombre: p.nombre, unidad: p.unidad, valor: typeof n === "number" ? String(Number(n.toFixed(p.decimales ?? 1))) : n };
+}
+
+/** Los datos en vivo que más sirven, en orden, para mirarlos y grabarlos (los mismos que la app de Android). */
+export const PRIORIDAD_VIVO = [
+  0x0c, 0x0d, 0x05, 0x04, 0x0b, 0x10, 0x11, 0x0e, 0x06, 0x07, 0x08, 0x09, 0x0f, 0x14, 0x15, 0x18, 0x19, 0x42, 0x5c,
+  0x23, 0x59, 0x22, 0x0a, 0x2c, 0x44, 0x24, 0x3c, 0x2f, 0x49, 0x5e, 0x62, 0x46, 0x43, 0x45, 0x4c, 0x5a, 0x33,
+];
 
 /** Lo mismo, desde la dirección: «#obd=…». */
 export function resultadoEnDireccion(hash: string): string | null {
