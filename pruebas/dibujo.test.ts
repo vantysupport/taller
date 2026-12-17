@@ -131,3 +131,19 @@ describe("pieza nombrada en un paso de guía", () => {
     expect(dondeMarcar("sensor_abs", null)?.vista).toBe("auto");
   });
 });
+
+describe("despiece numerado", () => {
+  it("cada vista tiene referencias dentro del dibujo y toda pieza tiene ficha para la lupa", async () => {
+    const { referencias } = await import("../src/componentes/DiagramaZona");
+    const { FICHA_PIEZA } = await import("../src/componentes/FormaPieza");
+    const { PIEZAS } = await import("../src/lib/dibujo");
+    for (const vista of ["motor", "bajo", "cabina", "auto"] as const)
+      for (const d of ["transversal", "longitudinal"] as const)
+        for (const r of referencias(vista, d)) {
+          expect(r.b[0]).toBeGreaterThan(0); expect(r.b[0]).toBeLessThan(360);
+          expect(r.b[1]).toBeGreaterThan(0); expect(r.b[1]).toBeLessThan(248);
+          if (r.id) expect(PIEZAS[r.id], r.id).toBeDefined();
+        }
+    for (const id of Object.keys(PIEZAS)) expect(FICHA_PIEZA[id as keyof typeof FICHA_PIEZA], id).toBeDefined();
+  });
+});

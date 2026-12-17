@@ -1086,27 +1086,60 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .escaner-app p { margin: 0; flex: 1 1 18rem; }
 
 /* Dibujo detallado de dónde está la pieza */
-.diagrama-pieza { margin: 0; width: 100%; max-width: 34rem; }
-.diagrama-pieza.compacto { max-width: 24rem; }
-.diagrama-pieza svg { width: 100%; height: auto; display: block; background: #fbfcfe; border: 1px solid var(--linea); border-radius: 12px; }
+.diagrama-pieza { margin: 0; width: 100%; max-width: 40rem; }
+.diagrama-pieza.compacto { max-width: 26rem; }
+.diagrama-pieza svg { width: 100%; height: auto; display: block; border: 1px solid #c9d0dc; border-radius: 12px; box-shadow: 0 1px 3px rgba(20, 30, 50, 0.08);
+  background-color: #fdfdfb; background-image: linear-gradient(#eef1f5 1px, transparent 1px), linear-gradient(90deg, #eef1f5 1px, transparent 1px); background-size: 12px 12px; }
 .diagrama-pieza figcaption { font-size: 0.9rem; margin-top: 0.3rem; }
-.dp-fondo { fill: #f1f4f9; stroke: #9aa3b2; stroke-width: 1.5; }
-.dp-linea { fill: none; stroke: #9aa3b2; stroke-width: 2; }
-.dp-ref { fill: #e3e8f0; stroke: #8a93a3; stroke-width: 1.2; }
-.dp-ref-claro { fill: #edf1f6; stroke: #a5adbb; stroke-width: 1.2; }
-.dp-motor { fill: #d5dbe5; stroke: #6d7480; stroke-width: 2; }
-.dp-cilindro { fill: #fff; stroke: #6d7480; stroke-width: 1.5; }
-.dp-escape { fill: none; stroke: #a0522d; stroke-width: 4; stroke-linejoin: round; }
-.dp-tubo { fill: none; stroke: #8a8f99; stroke-width: 5; stroke-linejoin: round; }
+.dp-papel { fill: none; }
+/* Estilo de manual técnico: línea oscura, relleno suave y sombra. */
+.dp-dibujo { filter: drop-shadow(1.2px 1.8px 1px rgba(20, 30, 50, 0.22)); }
+.dp-vano { fill: #f4f6f9; stroke: #2b3140; stroke-width: 1.6; }
+.dp-l { fill: none; stroke: #2b3140; stroke-width: 1.6; }
+.dp-p { fill: #e6eaf1; stroke: #2b3140; stroke-width: 1.3; }
+.dp-p2 { fill: #c9d0dc; stroke: #2b3140; stroke-width: 1.3; }
+.dp-osc { fill: #3a404c; stroke: #2b3140; stroke-width: 1; }
+.dp-blanco { fill: #fff; stroke: #2b3140; stroke-width: 1.2; }
+.dp-pos { fill: #c0261c; stroke: #2b3140; stroke-width: 1; }
+.dp-det { fill: none; stroke: #8a93a3; stroke-width: 0.9; }
+.dp-det-g { fill: none; stroke: #2b3140; stroke-width: 1.6; stroke-linecap: round; }
+.dp-det-r { fill: #e0b100; stroke: #2b3140; stroke-width: 0.7; }
+.dp-cable-rojo { fill: none; stroke: #c0261c; stroke-width: 2.2; stroke-linecap: round; }
+.dp-traslucido { fill: #eaf3fc; stroke: #2b3140; stroke-width: 1.3; }
+.dp-nivel { stroke: #3d8bd9; stroke-width: 1.2; stroke-dasharray: 3 2; }
+.dp-motor { fill: #d3d9e3; stroke: #2b3140; stroke-width: 2; }
+.dp-bobina { fill: #f6f7f9; stroke: #2b3140; stroke-width: 1.3; }
+.dp-tapa-aceite { fill: #e0b100; stroke: #2b3140; stroke-width: 1.3; }
+.dp-varilla { fill: none; stroke: #e0b100; stroke-width: 2.5; stroke-linecap: round; }
+.dp-correa { fill: none; stroke: #2b3140; stroke-width: 2.2; }
+.dp-escape { fill: none; stroke: #8b4a26; stroke-width: 4; stroke-linejoin: round; }
+.dp-tubo { fill: none; stroke: #6d7480; stroke-width: 5; stroke-linejoin: round; }
 .dp-ducto { fill: none; stroke: #9fb3cc; stroke-width: 7; stroke-linecap: round; }
-.dp-carro { fill: #f1f4f9; stroke: #6d7480; stroke-width: 2.5; }
-.dp-vidrio { fill: #d6e4f5; stroke: #8a93a3; stroke-width: 1.2; }
-.dp-rueda { fill: #3a3f4a; }
-.dp-volante { fill: none; stroke: #4a505c; stroke-width: 6; }
-.dp-zona-guia { fill: none; stroke: #c3cbd9; stroke-width: 1.2; stroke-dasharray: 3 3; }
-.dp-txt { font-size: 9.5px; fill: #4d5562; text-anchor: middle; font-weight: 600; }
-.dp-claro { fill: #6d7480; font-weight: 500; }
-.dp-orienta { fill: #1d4fb8; font-size: 10px; }
+.dp-carro { fill: #f1f4f9; stroke: #2b3140; stroke-width: 2.2; }
+.dp-vidrio { fill: #d6e4f5; stroke: #2b3140; stroke-width: 1.2; }
+.dp-reflejo { stroke: #fff; stroke-width: 3; opacity: 0.8; }
+.dp-pantalla { fill: #1f2a3c; stroke: #2b3140; stroke-width: 1; }
+.dp-aguja { stroke: #d1541b; stroke-width: 1.8; stroke-linecap: round; }
+.dp-rueda { fill: #2f343e; }
+.dp-volante { fill: none; stroke: #2b3140; stroke-width: 6; }
+.dp-volante-r { fill: none; stroke: #2b3140; stroke-width: 4; }
+.dp-zona-guia { fill: none; stroke: #b5bdcb; stroke-width: 1.2; stroke-dasharray: 3 3; }
+.dp-orienta { fill: #1d4fb8; font-size: 10px; text-anchor: middle; font-weight: 600; }
+/* Números de las piezas, como en un despiece. */
+.dp-num circle { fill: #fff; stroke: #2b3140; stroke-width: 1.2; }
+.dp-num text { font-size: 8.5px; font-weight: 700; fill: #2b3140; text-anchor: middle; }
+.dp-num.es circle { fill: #e06d00; stroke: #8a3a00; }
+.dp-num.es text { fill: #fff; }
+.dp-pie { display: grid; gap: 0.6rem; margin-top: 0.5rem; }
+@media (min-width: 640px) { .dp-pie:has(.dp-lupa):has(.dp-leyenda) { grid-template-columns: minmax(12rem, 1fr) 1.3fr; align-items: start; } }
+.dp-leyenda { list-style: none; margin: 0; padding: 0.5rem 0.6rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 0.25rem 0.8rem; border: 1px solid #d6dbe6; border-radius: 10px; background: #fff; font-size: 0.92rem; }
+.dp-leyenda li { display: flex; gap: 0.4rem; align-items: baseline; }
+.dp-leyenda li.es { font-weight: 700; color: #8a3a00; }
+.dp-leyenda-n { flex: none; display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; border: 1.5px solid #2b3140; font-size: 0.78rem; font-weight: 700; }
+.dp-leyenda li.es .dp-leyenda-n { background: #e06d00; border-color: #8a3a00; color: #fff; }
+.dp-lupa { display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.6rem; align-items: center; padding: 0.5rem 0.6rem; border: 1px solid #d6dbe6; border-left: 4px solid #e06d00; border-radius: 10px; background: #fff; }
+.dp-lupa svg { width: 100%; height: auto; border: none; box-shadow: none; background: none; filter: drop-shadow(1px 1.5px 1px rgba(20, 30, 50, 0.2)); }
+.dp-lupa p { margin: 0; font-size: 0.92rem; }
 .dp-area { fill: rgba(230, 120, 20, 0.16); stroke: #e07a14; stroke-width: 1.5; stroke-dasharray: 5 4; }
 .dp-flecha { stroke: #c25a00; stroke-width: 2; }
 .dp-punto { fill: #e06d00; stroke: #fff; stroke-width: 2; }
@@ -1131,7 +1164,7 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .probabilidad-media { background: #fff1c7; color: #6b5200; }
 .probabilidad-baja { background: #eceff3; color: #4d5562; }
 .escaner-causas > li > .insignia { margin-left: 0.35rem; }
-.dp-atras { opacity: 0.35; }
+.dp-atras { opacity: 0.3; }
 
 /* Qué hacer, en orden: cada paso explicado */
 .pasos-diag { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.8rem; }
