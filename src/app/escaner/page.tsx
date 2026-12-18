@@ -19,6 +19,7 @@ import { CabeceraEscaner, EncabezadoPaso, IndiceResultado, PestanasEscaner, Resu
 import { SelectorSII } from "@/componentes/SelectorSII";
 import type { DatosModelo } from "@/lib/seleccion";
 import { VivoContinuo, VolverAlVivo } from "@/componentes/VivoContinuo";
+import { AsistenteVivo } from "@/componentes/AsistenteVivo";
 import { FuncionesEspeciales } from "@/componentes/FuncionesEspeciales";
 import { leerResultadoElm, resultadoEnDireccion } from "@/lib/obd";
 import { colorDe, marcasDe, medidasDe, type Carroceria } from "@/lib/auto3d";
@@ -949,6 +950,10 @@ function Contenido() {
       )}
       <VivoContinuo combustible={combustibleAuto} />
       {vivoEnApp && lectura && <VolverAlVivo />}
+      <AsistenteVivo
+        vehiculo={[[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" "), paraFuncion.motor, vehiculo ? vehiculo.transmision ?? "" : elegido.transmision, vehiculo ? vehiculo.tipo : elegido.tipo].filter(Boolean).join(" · ")}
+        combustible={combustibleAuto} codigos={lectura?.codigos ?? []} parametros={lectura?.parametros ?? []} grabacion={lectura?.vivo} hayLectura={!!lectura}
+      />
       {lectura && (
         <section className="panel paso-escaner resultado-diagnostico" id="resultado">
           <EncabezadoPaso numero={3} titulo="Resultado del diagnóstico" texto={lectura.red ? `Leído con el ELM327 · ${lectura.red.nombreRed}` : "Según el informe del escáner"} />

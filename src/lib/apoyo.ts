@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { PeticionChatVivo } from "./asistenteVivo";
 import { leerInfoVin, type InfoVin } from "@/lib/vin";
 import { leerProcedimiento, type PeticionFuncion, type ProcedimientoFuncion } from "./funciones";
 import type { Contexto } from "./acciones";
@@ -166,6 +167,13 @@ export async function analizarConIA(peticion: Omit<PeticionAnalisis, "internet">
 /** El modelo por el VIN (base NHTSA). No usa la IA. */
 export async function buscarVin(vin: string, signal: AbortSignal): Promise<InfoVin> {
   return leerInfoVin(await pedir("vin", "application/json", JSON.stringify({ vin }), signal));
+}
+
+/** Una pregunta al asistente del escáner con los datos del momento. */
+export async function conversarConIA(peticion: PeticionChatVivo, signal: AbortSignal): Promise<{ respuesta: string; chatgpt: boolean }> {
+  const datos = (await pedir("escaner", "application/json", JSON.stringify({ conversar: peticion }), signal)) as { respuesta?: unknown; motor?: unknown };
+  if (typeof datos.respuesta !== "string" || !datos.respuesta.trim()) throw new SinApoyo("servicio");
+  return { respuesta: datos.respuesta, chatgpt: datos.motor === "chatgpt" };
 }
 
 export async function funcionConIA(peticion: PeticionFuncion, signal: AbortSignal): Promise<ProcedimientoFuncion> {
