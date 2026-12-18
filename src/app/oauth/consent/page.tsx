@@ -71,16 +71,17 @@ export default function Pagina() {
         {estado.tipo === "error" && <p className="error">{estado.texto}</p>}
         {estado.tipo === "pedir" && (
           <>
-            <p className="permiso-titulo"><ShieldCheck size={28} aria-hidden="true" /> <strong>{estado.cliente}</strong> quiere leer los datos de tu taller</p>
+            <p className="permiso-titulo"><ShieldCheck size={28} aria-hidden="true" /> <strong>{estado.cliente}</strong> quiere conectarse con tu taller</p>
             {estado.correo && <p>Cuenta: {estado.correo}</p>}
             <p>Volverá a: <strong>{estado.destino.host}</strong></p>
             <div className="permiso-columnas">
               <div>
-                <h2>Podrá ver</h2>
+                <h2>Podrá</h2>
                 <ul>
-                  <li>Los vehículos: patente, marca, modelo, motor y kilometraje</li>
-                  <li>Las visitas, los trabajos y las notas del mecánico</li>
-                  <li>Los escaneos: códigos de falla, datos en vivo, módulos y análisis</li>
+                  <li>Ver los vehículos: patente, marca, modelo, motor y kilometraje</li>
+                  <li>Ver las visitas, los trabajos y las notas del mecánico</li>
+                  <li>Ver los escaneos: códigos de falla, datos en vivo, módulos y análisis</li>
+                  <li>Guardar en la app el análisis que haga de un escaneo</li>
                 </ul>
               </div>
               <div>
@@ -88,7 +89,7 @@ export default function Pagina() {
                 <ul>
                   <li>Ver nombres, teléfonos ni correos de clientes</li>
                   <li>Ver cobros, pagos ni gastos</li>
-                  <li>Cambiar ni borrar nada</li>
+                  <li>Cambiar ni borrar ningún otro dato</li>
                 </ul>
               </div>
             </div>

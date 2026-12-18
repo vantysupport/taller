@@ -1923,3 +1923,7 @@ a.chip:hover { transform: translateY(-1px); }
 
 /* Qué IA hizo el análisis. */
 .analisis-motor { margin-left: 0.6rem; padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--azul-claro); color: var(--azul); font-size: 0.85rem; font-weight: 700; vertical-align: middle; }
+
+/* Analizar con ChatGPT por el conector. */
+.chatgpt-envio { display: grid; gap: 0.6rem; justify-items: start; margin-top: 0.9rem; }
+.chatgpt-pedido { padding: 0.6rem 0.8rem; border: 1px dashed var(--azul); border-radius: 11px; background: var(--azul-claro); font-size: 0.95rem; overflow-wrap: anywhere; user-select: all; }

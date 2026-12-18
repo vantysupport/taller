@@ -1,10 +1,14 @@
+import { baseDe } from "../baseCodigo";
 import { explicarCodigo } from "../codigos";
+import { compararParametros, leerAnalisis, REFERENCIAS_GENERALES, sinCifrasInventadas, type AnalisisEscaner, type ParametroLeido } from "../escaner";
+import { ESQUEMA_ANALISIS, INSTRUCCIONES_ANALISIS } from "./groq";
 
 /*
- * Servidor MCP de solo lectura para conectar ChatGPT (u otro asistente) con el taller.
+ * Servidor MCP para conectar ChatGPT (u otro asistente) con el taller.
  * Entrega solo datos técnicos: vehículos, trabajos, notas del mecánico y escaneos.
- * Nunca nombres ni teléfonos de clientes, VIN, cobros ni gastos. Cada consulta va con la sesión
- * del usuario, así que la base solo devuelve lo de su taller (RLS).
+ * Nunca nombres ni teléfonos de clientes, VIN, cobros ni gastos. Lo único que puede escribir es
+ * el análisis de un escaneo (guardar_analisis), para que la respuesta de ChatGPT aparezca en la app.
+ * Cada consulta va con la sesión del usuario, así que la base solo devuelve lo de su taller (RLS).
  */
 
 /** Versiones del protocolo que se aceptan (la primera es la preferida). */
@@ -12,16 +16,20 @@ export const VERSIONES_MCP = ["2025-11-25", "2025-06-18", "2025-03-26"] as const
 
 /** Lee una tabla con la sesión del usuario (PostgREST). `consulta` es la parte después de «?». */
 export type LeerTabla = (tabla: string, consulta: string) => Promise<unknown[]>;
+/** Guarda el análisis de un escaneo. false si no existe o no es del usuario. */
+export type GuardarAnalisis = (id: string, analisis: AnalisisEscaner) => Promise<boolean>;
 
 interface Herramienta {
   name: string;
   title: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  correr: (args: Record<string, unknown>, leer: LeerTabla) => Promise<unknown>;
+  /** Por omisión, solo lee. */
+  escribe?: boolean;
+  correr: (args: Record<string, unknown>, leer: LeerTabla, guardar?: GuardarAnalisis) => Promise<unknown>;
 }
 
-const MAX_TEXTO = 60_000;
+const MAX_TEXTO = 120_000;
 const VEHICULO = "id,placa,tipo,marca,modelo,version,anio,motor,cilindros,potencia,combustible,transmision,traccion,km,aceite,refrigerante,neumaticos,bateria,notas";
 const ORDEN = "id,numero,vehiculo_id,estado,motivo,diagnostico,notas,km_ingreso,fecha_prometida,creado_en,terminado_en,entregado_en";
 const TRABAJO = "orden_id,titulo,detalle,piezas,estado,urgente,hecho_en,creado_en";
@@ -66,6 +74,46 @@ function escaneoParaIA(e: Fila): Fila {
       ? { resumen: analisis.resumen, empezar: analisis.empezar, sistema: analisis.sistema, datos_clave: analisis.datos_clave, causas: analisis.causas, pasos: analisis.pasos, ojo: analisis.ojo }
       : null,
   };
+}
+
+/** Todo lo que necesita la IA para analizar un escaneo, armado igual que en la app. */
+async function casoDeEscaneo(id: string, leer: LeerTabla): Promise<{ escaneo: Fila; datos: Fila } | null> {
+  const e = ((await leer("escaneos", `select=id,creado_en,vehiculo_id,marca,modelo,anio,km,codigos,parametros,red,analisis&id=eq.${id}`)) as Fila[])[0];
+  if (!e) return null;
+  const vid = uuid(e.vehiculo_id);
+  const [v, anteriores, ordenes] = vid
+    ? await Promise.all([
+        leer("vehiculos", `select=${VEHICULO}&id=eq.${vid}`).then((f) => (f as Fila[])[0] ?? null),
+        leer("escaneos", `select=creado_en,km,codigos,analisis&vehiculo_id=eq.${vid}&id=neq.${id}&order=creado_en.desc&limit=5`) as Promise<Fila[]>,
+        leer("ordenes", `select=id&vehiculo_id=eq.${vid}&order=creado_en.desc&limit=10`) as Promise<Fila[]>,
+      ])
+    : [null, [] as Fila[], [] as Fila[]];
+  const trabajos = ordenes.length
+    ? ((await leer("trabajos", `select=titulo,estado,hecho_en,creado_en&orden_id=in.${lista(ordenes.map((o) => String(o.id)))}&order=creado_en.desc&limit=12`)) as Fila[])
+    : [];
+  const combustible = String(v?.combustible ?? "");
+  const parametros = (Array.isArray(e.parametros) ? e.parametros : []) as ParametroLeido[];
+  const codigos = (Array.isArray(e.codigos) ? e.codigos : []) as Fila[];
+  const fecha = (x: unknown) => String(x ?? "").slice(0, 10);
+  const datos = {
+    vehiculo: {
+      marca: v?.marca ?? e.marca ?? "", modelo: v?.modelo ?? e.modelo ?? "", anio: String(v?.anio ?? e.anio ?? ""),
+      motor: [v?.motor, v?.cilindros ? `${v.cilindros} cilindros` : "", v?.potencia].filter(Boolean).join(" · "),
+      combustible, transmision: v?.transmision ?? "", km: String(e.km ?? v?.km ?? ""),
+    },
+    codigos: codigos.map((c) => ({ ...c, base: baseDe(String(c.codigo ?? "")) })),
+    parametros,
+    comparacion: compararParametros(parametros, combustible),
+    referencias: REFERENCIAS_GENERALES,
+    historial: anteriores.map((a) => {
+      const cods = Array.isArray(a.codigos) && a.codigos.length ? (a.codigos as Fila[]).map((c) => c.codigo).join(", ") : "sin códigos de falla";
+      const resumen = String((a.analisis as Fila | null)?.resumen ?? "").split(/(?<=[.!?])\s/)[0];
+      return `${fecha(a.creado_en)}${a.km ? ` (${a.km} km)` : ""}: ${cods}${resumen ? `. ${resumen}` : ""}`.slice(0, 400);
+    }),
+    trabajos: trabajos.map((t) => `${fecha(t.hecho_en ?? t.creado_en)}: ${t.titulo}${t.estado === "hecho" ? " (hecho)" : " (pendiente)"}`.slice(0, 200)),
+    ubicaciones: [], guias: [], internet: "",
+  };
+  return { escaneo: e, datos };
 }
 
 export const HERRAMIENTAS: Herramienta[] = [
@@ -173,13 +221,43 @@ export const HERRAMIENTAS: Herramienta[] = [
   {
     name: "ver_escaneo",
     title: "Detalle de un escaneo",
-    description: "Detalle de un escaneo: códigos de falla con módulo y estado, todos los datos leídos (datos en vivo, cuadro congelado, monitores, rendimiento), la red de módulos y el análisis que se hizo en la app.",
+    description: "Detalle de un escaneo para diagnosticarlo: el vehículo, los códigos de falla con lo que dice la base de la app, todos los datos leídos comparados con lo normal, la red de módulos, monitores y pruebas, escaneos y trabajos anteriores del vehículo, y las reglas para analizarlo. Después de analizar, guarda el resultado con guardar_analisis.",
     inputSchema: { type: "object", properties: { id: { type: "string", description: "Id del escaneo." } }, required: ["id"], additionalProperties: false },
     async correr(args, leer) {
       const id = uuid(args.id);
       if (!id) return { error: "Falta el id del escaneo. Usa listar_escaneos." };
-      const e = ((await leer("escaneos", `select=id,creado_en,vehiculo_id,marca,modelo,anio,km,codigos,parametros,red,analisis&id=eq.${id}`)) as Fila[])[0];
-      return e ? escaneoParaIA(e) : { error: "No encontré ese escaneo." };
+      const caso = await casoDeEscaneo(id, leer);
+      if (!caso) return { error: "No encontré ese escaneo." };
+      return {
+        ...escaneoParaIA(caso.escaneo),
+        para_analizar: caso.datos,
+        como_analizar: `Analiza este escaneo con estas reglas. Los datos de entrada están en «para_analizar». Entrega el resultado llamando a guardar_analisis con id "${id}" y el JSON en «analisis»; así aparece en la app del taller. Después, resume al mecánico lo principal en el chat.\n\n${INSTRUCCIONES_ANALISIS}`,
+      };
+    },
+  },
+  {
+    name: "guardar_analisis",
+    title: "Guardar el análisis en la app",
+    description: "Guarda en la app del taller el análisis que hiciste de un escaneo (sigue las reglas de «como_analizar» de ver_escaneo). Reemplaza el análisis anterior de ese escaneo. Es lo único que este conector puede escribir.",
+    escribe: true,
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Id del escaneo analizado." }, analisis: ESQUEMA_ANALISIS },
+      required: ["id", "analisis"],
+      additionalProperties: false,
+    },
+    async correr(args, leer, guardar) {
+      const id = uuid(args.id);
+      if (!id) return { error: "Falta el id del escaneo." };
+      if (!guardar) return { error: "Este conector no puede guardar." };
+      const caso = await casoDeEscaneo(id, leer);
+      if (!caso) return { error: "No encontré ese escaneo." };
+      const leido = leerAnalisis({ ...(typeof args.analisis === "object" && args.analisis !== null ? args.analisis : {}), fuentes: [] });
+      if (!leido) return { error: "El análisis viene vacío: falta al menos el resumen o una causa." };
+      // Las cifras que no vienen en los datos del escaneo se quitan, igual que en el análisis de la app.
+      const analisis: AnalisisEscaner = { ...sinCifrasInventadas(leido, JSON.stringify(caso.datos)), motor: "chatgpt" };
+      if (!(await guardar(id, analisis))) return { error: "No se pudo guardar. Revisa que el escaneo sea de tu taller." };
+      return { guardado: true, mensaje: "Listo: el análisis ya está en la app, en la pestaña Análisis del escaneo." };
     },
   },
   {
@@ -200,10 +278,10 @@ export interface MensajeMcp { jsonrpc?: unknown; id?: unknown; method?: unknown;
 const error = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 const resultado = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
 
-const INSTRUCCIONES = "Datos de solo lectura del taller mecánico repar.mecanic (Chile): vehículos, visitas, trabajos, notas del mecánico y escaneos OBD2 con códigos y datos en vivo. No incluye datos personales de clientes ni dinero. Para analizar un vehículo: buscar_vehiculos → ver_vehiculo → ver_escaneo.";
+const INSTRUCCIONES = "Datos del taller mecánico repar.mecanic (Chile): vehículos, visitas, trabajos, notas del mecánico y escaneos OBD2 con códigos y datos en vivo. No incluye datos personales de clientes ni dinero. Para analizar un escaneo: ver_escaneo (trae los datos y las reglas) → analizar → guardar_analisis, para que el análisis aparezca en la app. Para buscar un vehículo: buscar_vehiculos → ver_vehiculo.";
 
 /** Responde un mensaje JSON-RPC. null si era una notificación (no lleva respuesta). */
-export async function responderMcp(m: MensajeMcp, leer: LeerTabla): Promise<object | null> {
+export async function responderMcp(m: MensajeMcp, leer: LeerTabla, guardar?: GuardarAnalisis): Promise<object | null> {
   if (typeof m !== "object" || m === null || m.jsonrpc !== "2.0" || typeof m.method !== "string") return error(m?.id, -32600, "Solicitud no válida");
   const esNotificacion = m.id === undefined;
   if (esNotificacion) return null;
@@ -223,8 +301,8 @@ export async function responderMcp(m: MensajeMcp, leer: LeerTabla): Promise<obje
       return resultado(m.id, {});
     case "tools/list":
       return resultado(m.id, {
-        tools: HERRAMIENTAS.map(({ name, title, description, inputSchema }) => ({
-          name, title, description, inputSchema, annotations: { title, readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        tools: HERRAMIENTAS.map(({ name, title, description, inputSchema, escribe }) => ({
+          name, title, description, inputSchema, annotations: { title, readOnlyHint: !escribe, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         })),
       });
     case "tools/call": {
@@ -232,7 +310,7 @@ export async function responderMcp(m: MensajeMcp, leer: LeerTabla): Promise<obje
       if (!h) return error(m.id, -32602, `Herramienta desconocida: ${String(params.name).slice(0, 60)}`);
       const args = (typeof params.arguments === "object" && params.arguments !== null ? params.arguments : {}) as Record<string, unknown>;
       try {
-        const datos = await h.correr(args, leer);
+        const datos = await h.correr(args, leer, guardar);
         let texto = JSON.stringify(datos);
         if (texto.length > MAX_TEXTO) texto = `${texto.slice(0, MAX_TEXTO)}… (recortado: pide menos resultados)`;
         const fallo = typeof datos === "object" && datos !== null && "error" in datos;

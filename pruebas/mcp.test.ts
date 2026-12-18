@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HERRAMIENTAS, responderMcp, type LeerTabla } from "@/lib/servidor/mcp";
+import { HERRAMIENTAS, responderMcp, type GuardarAnalisis, type LeerTabla } from "@/lib/servidor/mcp";
 import { contenidoToken, destinoPermitido, lectorConToken, metadatosRecurso, validarToken } from "@/lib/servidor/mcpAcceso";
 
 const V1 = "11111111-1111-1111-1111-111111111111";
@@ -49,11 +49,54 @@ describe("servidor MCP", () => {
     expect(await responderMcp({ id: 2, method: "ping" }, leer)).toMatchObject({ error: { code: -32600 } });
   });
 
-  it("todas las herramientas son de solo lectura", async () => {
+  it("solo guardar_analisis escribe, y nada borra", async () => {
     const { leer } = base();
     const r = (await responderMcp({ jsonrpc: "2.0", id: 3, method: "tools/list" }, leer)) as { result: { tools: { name: string; annotations: Record<string, unknown> }[] } };
     expect(r.result.tools.map((t) => t.name)).toEqual(HERRAMIENTAS.map((h) => h.name));
-    for (const t of r.result.tools) expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    for (const t of r.result.tools) expect(t.annotations).toMatchObject({ readOnlyHint: t.name !== "guardar_analisis", destructiveHint: false });
+  });
+
+  it("ver_escaneo trae el caso completo y las reglas para analizar", async () => {
+    const { leer } = base();
+    const r = textoDe(await responderMcp(llamar("ver_escaneo", { id: E1 }), leer));
+    expect(r.para_analizar.vehiculo).toMatchObject({ marca: "Hyundai", modelo: "Porter" });
+    expect(r.para_analizar.codigos[0].base.length).toBeGreaterThan(0);
+    expect(Array.isArray(r.para_analizar.comparacion)).toBe(true);
+    expect(r.como_analizar).toContain("guardar_analisis");
+    expect(r.como_analizar).toContain(E1);
+  });
+
+  it("guardar_analisis guarda lo que hizo ChatGPT, marcado y sin cifras inventadas", async () => {
+    const { leer } = base();
+    const guardados: [string, unknown][] = [];
+    const guardar: GuardarAnalisis = async (id, a) => {
+      guardados.push([id, a]);
+      return true;
+    };
+    const analisis = { resumen: "Baja presión en el riel: revisar bomba y filtro.", causas: [{ causa: "Filtro de combustible tapado", probabilidad: "alta", por_que: "Presión riel 180 bar con P0087", revisar: "Medir presión: debería dar 999 bar", origen: "general" }], pasos: [], ojo: [], buscar: [] };
+    const r = (await responderMcp(llamar("guardar_analisis", { id: E1, analisis }), leer, guardar)) as { result: { isError: boolean } };
+    expect(r.result.isError).toBe(false);
+    expect(guardados).toHaveLength(1);
+    const [id, guardado] = guardados[0] as [string, { motor: string; causas: { revisar: string }[] }];
+    expect(id).toBe(E1);
+    expect(guardado.motor).toBe("chatgpt");
+    expect(JSON.stringify(guardado)).not.toContain("999");
+  });
+
+  it("guardar_analisis no guarda algo vacío ni sin permiso", async () => {
+    const { leer } = base();
+    let veces = 0;
+    const guardar: GuardarAnalisis = async () => {
+      veces++;
+      return false;
+    };
+    const vacio = (await responderMcp(llamar("guardar_analisis", { id: E1, analisis: {} }), leer, guardar)) as { result: { isError: boolean } };
+    expect(vacio.result.isError).toBe(true);
+    expect(veces).toBe(0);
+    const ajeno = (await responderMcp(llamar("guardar_analisis", { id: E1, analisis: { resumen: "x", causas: [] } }), leer, guardar)) as { result: { isError: boolean } };
+    expect(ajeno.result.isError).toBe(true);
+    const sinGuardar = (await responderMcp(llamar("guardar_analisis", { id: E1, analisis: { resumen: "x" } }), leer)) as { result: { isError: boolean } };
+    expect(sinGuardar.result.isError).toBe(true);
   });
 
   it("nunca pide datos de clientes ni dinero", async () => {

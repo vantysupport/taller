@@ -1,11 +1,11 @@
 import { responderMcp, type MensajeMcp } from "@/lib/servidor/mcp";
-import { baseSupabase, direccionMetadatos, lectorConToken, validarToken } from "@/lib/servidor/mcpAcceso";
+import { baseSupabase, direccionMetadatos, guardadorConToken, lectorConToken, validarToken } from "@/lib/servidor/mcpAcceso";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 /*
- * Servidor MCP (HTTP, sin sesiones) para conectar ChatGPT con el taller, en solo lectura.
+ * Servidor MCP (HTTP, sin sesiones) para conectar ChatGPT con el taller: lee y solo puede guardar el análisis de un escaneo.
  * En ChatGPT: Plugins → + → «Add custom MCP server», con esta dirección y autenticación OAuth.
  */
 
@@ -44,12 +44,13 @@ export async function POST(req: Request) {
   }
 
   const leer = lectorConToken(token, base);
+  const guardar = guardadorConToken(token, base);
   if (Array.isArray(mensaje)) {
     if (mensaje.length === 0 || mensaje.length > 20) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Solicitud no válida" } }, 400);
-    const respuestas = (await Promise.all(mensaje.map((m) => responderMcp(m as MensajeMcp, leer)))).filter((r) => r !== null);
+    const respuestas = (await Promise.all(mensaje.map((m) => responderMcp(m as MensajeMcp, leer, guardar)))).filter((r) => r !== null);
     return respuestas.length ? json(respuestas) : new Response(null, { status: 202 });
   }
-  const respuesta = await responderMcp(mensaje as MensajeMcp, leer);
+  const respuesta = await responderMcp(mensaje as MensajeMcp, leer, guardar);
   return respuesta ? json(respuesta) : new Response(null, { status: 202 });
 }
 

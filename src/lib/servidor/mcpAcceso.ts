@@ -1,4 +1,5 @@
-import type { LeerTabla } from "./mcp";
+import type { AnalisisEscaner } from "../escaner";
+import type { GuardarAnalisis, LeerTabla } from "./mcp";
 
 /*
  * Acceso del servidor MCP: ChatGPT entra con OAuth (el servidor OAuth de Supabase) y cada consulta
@@ -83,5 +84,21 @@ export function lectorConToken(token: string, base: { url: string; llave: string
     if (!r.ok) throw new Error(`base ${r.status}`);
     const filas = await r.json();
     return Array.isArray(filas) ? filas : [];
+  };
+}
+
+/** Lo único que se escribe: la columna «analisis» de un escaneo del usuario. */
+export function guardadorConToken(token: string, base: { url: string; llave: string }): GuardarAnalisis {
+  return async (id: string, analisis: AnalisisEscaner) => {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
+    const r = await fetch(`${base.url}/rest/v1/escaneos?id=eq.${id}&select=id`, {
+      method: "PATCH",
+      headers: { apikey: base.llave, Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json", Prefer: "return=representation" },
+      body: JSON.stringify({ analisis }),
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) return false;
+    const filas = await r.json().catch(() => []);
+    return Array.isArray(filas) && filas.length === 1;
   };
 }

@@ -23,6 +23,7 @@ import { SelectorSII } from "@/componentes/SelectorSII";
 import type { DatosModelo } from "@/lib/seleccion";
 import { VivoContinuo, VolverAlVivo } from "@/componentes/VivoContinuo";
 import { AsistenteVivo } from "@/componentes/AsistenteVivo";
+import { AnalizarEnChatgpt } from "@/componentes/AnalizarEnChatgpt";
 import { FuncionesEspeciales } from "@/componentes/FuncionesEspeciales";
 import { leerResultadoElm, resultadoEnDireccion } from "@/lib/obd";
 import { colorDe, marcasDe, medidasDe, type Carroceria } from "@/lib/auto3d";
@@ -36,6 +37,7 @@ import { analizarConIA, buscarVin, leerCapturaConIA, leerInformeConIA, motivoSin
 import { buscar, ordenActiva } from "@/lib/busqueda";
 import { textoVehiculo } from "@/lib/citas";
 import { explicarCodigo, leerCodigos } from "@/lib/codigos";
+import { baseDe } from "@/lib/baseCodigo";
 import { explicarSubtipo, textoSubtipo } from "@/lib/subtipos";
 import {
   antecedentes, codigoBase, compararParametros, MAX_UBICACIONES, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
@@ -50,17 +52,6 @@ import { actualizar, anotar, avisar, borrar, guardarEscaneo, useTaller } from "@
 import { NOMBRE_TIPO, TIPOS_VEHICULO, type Escaneo, type Guia, type TipoVehiculo, type Vehiculo } from "@/lib/tipos";
 
 /** Lo que dice la base de códigos, para la IA. */
-function baseDe(codigo: string): string {
-  const info = explicarCodigo(codigoBase(codigo));
-  const subtipo = textoSubtipo(codigo);
-  const marca = info.generico ? "" : "Código propio del fabricante: su significado es el que da el escáner para esta marca.";
-  const base = info.familia
-    ? `${info.titulo ?? info.sistema}. Causas comunes: ${info.familia.causas.join("; ")}. Revisar: ${info.familia.revisar.join("; ")}.`
-    : info.titulo ?? "";
-  // El subtipo va primero: si no, se cortaría al final.
-  return [subtipo, marca, base].filter(Boolean).join(" ").slice(0, 600);
-}
-
 function ElegirVehiculo({ alElegir }: { alElegir: (v: Vehiculo) => void }) {
   const [texto, setTexto] = useState("");
   const vehiculos = useTaller((s) => s.vehiculos);
@@ -456,6 +447,8 @@ function Contenido() {
     if (pedido) setVehiculoId(pedido);
   }, [pedido]);
   const vehiculo = vehiculos.find((v) => v.id === vehiculoId) ?? null;
+  const vehiculoActual = useRef(vehiculo);
+  vehiculoActual.current = vehiculo;
   const orden = vehiculo ? ordenActiva(vehiculo.id, ordenes) : null;
 
   const [lectura, setLectura] = useState<LecturaEscaner | null>(null);
@@ -813,6 +806,15 @@ function Contenido() {
     if (guardado) void actualizar("escaneos", guardado, { analisis: nuevo });
   };
 
+  // El análisis que ChatGPT guardó por el conector: se muestra y queda en el historial del escaneo.
+  const llegoDeChatgpt = useCallback((a: AnalisisEscaner) => {
+    setAnalisis(a);
+    setAnalizadoCon(vehiculoActual.current?.id ?? null);
+    setBloque("analisis");
+    const id = guardadoActual.current;
+    if (id) void actualizar("escaneos", id, { analisis: a });
+  }, []);
+
   // Para las funciones especiales: el vehículo elegido o el que se escribió («Toyota Yaris 2012»).
   const paraFuncion = useMemo(() => {
     if (vehiculo) return { marca: vehiculo.marca, modelo: vehiculo.modelo, anio: vehiculo.anio ? String(vehiculo.anio) : "", motor: vehiculo.motor ?? "", combustible: vehiculo.combustible ?? "" };
@@ -1075,6 +1077,13 @@ function Contenido() {
                 {ocupado ? <p className="cargando"><LoaderCircle size={22} className="girando" aria-hidden="true" /> {ocupado}</p> : <p>Todavía no hay análisis. La IA mira los códigos y los datos, y explica las causas probables y qué revisar, paso a paso.</p>}
                 {!ocupado && hayAlgo && <button type="button" className="boton" disabled={!iaLista} onClick={() => void analizar()}><Sparkles size={22} /> Analizar con IA</button>}
               </div>
+            )}
+            {hayAlgo && (
+              <AnalizarEnChatgpt
+                guardado={guardado} analisis={analisis} alLlegar={llegoDeChatgpt} deshabilitado={!!ocupado}
+                vehiculo={[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}
+                guardar={() => (lectura ? guardar(lectura, analisis, vehiculo, guardadoActual.current) : Promise.resolve(null))}
+              />
             )}
             {conHistorial && (
               <div className="fila-botones solo-pantalla">
