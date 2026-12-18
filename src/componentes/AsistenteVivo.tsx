@@ -74,7 +74,7 @@ export function AsistenteVivo({ vehiculo, combustible, codigos, parametros, grab
     const p = pregunta.trim().slice(0, MAX_PREGUNTA_CHAT);
     if (p.length < 2 || pensando) return;
     const filas = vivo.activo ? filasDesdeElm(vivo.pids, vivo.valores, vivo.rango) : filasDesdeLectura(parametros, grabacion);
-    const { datos, sistemas } = resumirDatos(filas, combustible);
+    const { datos, sistemas } = resumirDatos(filas, combustible, codigos.length ? { codigos: codigos.map((c) => c.codigo) } : undefined);
     const peticion: PeticionChatVivo = {
       vehiculo, combustible, enVivo: vivo.activo,
       segundos: vivo.activo && desde.current ? Math.round((Date.now() - desde.current) / 1000) : 0,

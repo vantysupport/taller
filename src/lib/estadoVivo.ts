@@ -1,4 +1,5 @@
 import { AJUSTE_CORTO, AJUSTE_LARGO, CARGA, MAF, MAP, MARIPOSA, RPM, SENSOR_VOLTAJE, SONDA, SONDA_ANTES, TEMP_REFRIGERANTE, VOLTAJE } from "@/lib/escaner";
+import type { Prueba06 } from "@/lib/obd06";
 import { normalizar } from "@/lib/texto";
 
 /** Un dato en vivo: su valor ahora y los anteriores (el más nuevo al final). */
@@ -18,6 +19,16 @@ export interface EstadoSistema {
   detalle: string;
 }
 
+/** Lo leído del auto que ayuda a juzgar en vivo lo que el OBD2 no muestra (CKP y CMP). */
+export interface ContextoVivo {
+  /** Los códigos de falla leídos («P0335», «P0016-00»…). */
+  codigos?: string[];
+  /** Las pruebas del modo 06 (fallas de encendido por cilindro y distribución variable). */
+  pruebas?: Prueba06[];
+}
+
+const AVANCE_VIVO = /avance del encendido|timing advance|ignition timing/;
+
 const uno = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
 const ultimos = (s: number[], n: number) => s.slice(-n);
 
@@ -25,7 +36,7 @@ const ultimos = (s: number[], n: number) => s.slice(-n);
  * El estado del vehículo, sistema por sistema, según los datos en vivo de este momento y los últimos segundos.
  * Son reglas generales (motor caliente) para orientar, no las del fabricante.
  */
-export function estadoVehiculo(datos: DatoEnVivo[], combustible = ""): EstadoSistema[] {
+export function estadoVehiculo(datos: DatoEnVivo[], combustible = "", contexto: ContextoVivo = {}): EstadoSistema[] {
   const diesel = /diesel|petroleo/.test(normalizar(combustible));
   const buscar = (re: RegExp, unidad?: RegExp, no?: RegExp) =>
     datos.find((d) => d.valor !== null && re.test(normalizar(d.nombre)) && (!unidad || unidad.test(normalizar(d.unidad))) && (!no || !no.test(normalizar(d.nombre))));
@@ -39,6 +50,7 @@ export function estadoVehiculo(datos: DatoEnVivo[], combustible = ""): EstadoSis
   const mariposa = buscar(MARIPOSA, /%/);
   const sonda = datos.find((d) => d.valor !== null && SONDA.test(normalizar(d.nombre)) && SONDA_ANTES.test(normalizar(d.nombre)) && /^v$/.test(normalizar(d.unidad)));
   const voltaje = buscar(VOLTAJE, /^v$/, SENSOR_VOLTAJE);
+  const avance = buscar(AVANCE_VIVO, /°|grado/);
 
   const vueltas = rpm?.valor ?? null;
   const andando = vueltas !== null && vueltas > 400;
@@ -64,6 +76,9 @@ export function estadoVehiculo(datos: DatoEnVivo[], combustible = ""): EstadoSis
     else if (vaiven > 200) agregar("Ralentí", "revisar", `Inestable: sube y baja ${Math.round(vaiven)} rpm. Revisar tomas de aire, cuerpo de aceleración sucio, bujías y bobinas.`);
     else agregar("Ralentí", "bien", `Estable en ${Math.round(vueltas)} rpm.`);
   }
+
+  // Sensores del cigüeñal y del árbol de levas: el OBD2 no los entrega, se deducen.
+  filas.push(ciguenalYLevas(rpm ?? null, avance ?? null, ralenti, contexto));
 
   // Mezcla de combustible
   if (!largo && !corto) agregar("Mezcla de combustible", "falta", "El auto no entrega los ajustes de combustible.");
@@ -122,6 +137,67 @@ export function estadoVehiculo(datos: DatoEnVivo[], combustible = ""): EstadoSis
     else agregar("Batería y alternador", "bien", `Batería con buena carga (${uno(v)} V). Enciende el motor para revisar el alternador.`);
   }
   return filas;
+}
+
+const CKP: [number, number][] = [[335, 339], [385, 389]];
+const CMP: [number, number][] = [[340, 349], [365, 369], [390, 394]];
+const SINCRONIA: [number, number][] = [[8, 9], [16, 19]];
+const VARIADOR: [number, number][] = [[10, 15], [20, 25]];
+
+/** Los códigos P0 leídos que caen en alguno de los rangos. */
+function codigosEn(codigos: string[], rangos: [number, number][]): string[] {
+  const hallados = codigos.flatMap((c) => {
+    const m = /^P0(\d{3})/i.exec(c.trim());
+    if (!m) return [];
+    const n = Number(m[1]);
+    return rangos.some(([a, b]) => n >= a && n <= b) ? [m[0].toUpperCase()] : [];
+  });
+  return [...new Set(hallados)];
+}
+
+/**
+ * Sensor del cigüeñal (CKP) y del árbol de levas (CMP). El OBD2 no entrega su señal:
+ * el CKP se juzga por las RPM (el computador las calcula con él) y el avance; el CMP por los códigos y el modo 06.
+ */
+export function ciguenalYLevas(rpm: DatoEnVivo | null, avance: DatoEnVivo | null, ralenti: boolean, contexto: ContextoVivo = {}): EstadoSistema {
+  const sistema = "Cigüeñal y levas (CKP / CMP)";
+  const fila = (estado: Semaforo, detalle: string): EstadoSistema => ({ sistema, estado, detalle });
+  const codigos = contexto.codigos ?? [];
+  const ckp = codigosEn(codigos, CKP);
+  const cmp = codigosEn(codigos, CMP);
+  const sincronia = codigosEn(codigos, SINCRONIA);
+  const variador = codigosEn(codigos, VARIADOR);
+  if (ckp.length) return fila("revisar", `Código del sensor del cigüeñal (${ckp.join(", ")}). Revisar el sensor, su conector y cables, y la rueda dentada (dientes dañados o sucia).`);
+  if (sincronia.length) return fila("revisar", `El cigüeñal y el árbol de levas no coinciden (${sincronia.join(", ")}). Revisar la distribución (cadena o correa estirada o saltada), el variador y el aceite.`);
+  if (cmp.length) return fila("revisar", `Código del sensor del árbol de levas (${cmp.join(", ")}). Revisar el sensor, su conector y cables, y la rueda del árbol de levas.`);
+
+  const pruebas = contexto.pruebas ?? [];
+  const variadorMalo = pruebas.some((p) => (p.mid === 0x35 || p.mid === 0x36) && !p.pasa);
+  const cilindros = new Set(pruebas.filter((p) => p.mid >= 0xa2 && p.mid <= 0xad && (!p.pasa || p.valor > 0)).map((p) => p.mid));
+  const avisos = [
+    variador.length ? `hay códigos del variador de levas (${variador.join(", ")})` : "",
+    variadorMalo ? "la prueba de distribución variable del modo 06 no pasa" : "",
+    cilindros.size >= 2 ? `hay fallas de encendido en ${cilindros.size} cilindros (puede ser la señal del cigüeñal, el encendido o el combustible)` : "",
+  ].filter(Boolean);
+  const cmpTexto = contexto.codigos || pruebas.length
+    ? " Sin códigos del árbol de levas ni de sincronización."
+    : " El CMP no se ve por OBD2: lee los códigos para revisarlo.";
+
+  if (!rpm || rpm.valor === null) {
+    if (avisos.length) return fila("atencion", `Atención: ${avisos.join("; ")}.`);
+    return fila("falta", "El auto no entrega las RPM, y sin ellas no se puede juzgar el CKP.");
+  }
+  const v = rpm.valor;
+  const s = ultimos(rpm.serie, 30);
+  // Las RPM caen a cero y vuelven sin que el motor se haya apagado: la señal del CKP se corta.
+  const corte = s.some((n, i) => n < 100 && s.slice(0, i).some((a) => a > 400) && s.slice(i + 1).some((b) => b > 400));
+  if (corte && v > 400) return fila("revisar", "Las RPM caen a 0 y vuelven con el motor andando: la señal del cigüeñal se corta. Revisar el sensor, el conector, los cables (roces, calor) y la rueda dentada.");
+  if (avisos.length) return fila("atencion", `El CKP da señal (${Math.round(v)} rpm), pero ${avisos.join("; ")}.`);
+  if (v < 50) return fila("falta", `Motor detenido. Al dar arranque deben aparecer unas 150 a 300 rpm: si el motor gira y marca 0 rpm, el sensor del cigüeñal no da señal.${cmpTexto}`);
+  if (v <= 400) return fila("bien", `Dando arranque: el CKP da señal (${Math.round(v)} rpm).${cmpTexto}`);
+  const av = avance && avance.valor !== null && ralenti ? ultimos(avance.serie, 20) : [];
+  if (av.length >= 8 && Math.max(...av) - Math.min(...av) > 20) return fila("atencion", `El avance del encendido salta mucho en ralentí (entre ${uno(Math.min(...av))} y ${uno(Math.max(...av))}°). Puede ser la señal del cigüeñal o su rueda dentada; revisa también las tomas de aire.`);
+  return fila("bien", `El CKP da señal: las RPM llegan sin cortes (${Math.round(v)} rpm).${cmpTexto} Se deduce de las RPM y los códigos: el OBD2 no entrega la señal directa.`);
 }
 
 /** El resumen en una frase. */

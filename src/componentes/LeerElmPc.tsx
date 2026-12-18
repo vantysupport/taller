@@ -1,11 +1,13 @@
 "use client";
 
 import { Activity, Bluetooth, LoaderCircle, Plug, Send, Square, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { aplicarEvento, EscaneoEnVivo, VISTA_INICIAL, type VistaEscaneo } from "@/componentes/EscaneoEnVivo";
 import { abrirBle, abrirPuerto, empaquetar, escanear, hayBle, hayPuertoSerie, pidsVivo, type Elm, type ResultadoWeb } from "@/lib/elmWeb";
 import { detenerVivo, empezarVivo as empezarVivoPc, grabadoHastaAhora, useVivoPc } from "@/lib/vivoPc";
 import { TablaVivo } from "@/componentes/VivoContinuo";
+import type { ContextoVivo } from "@/lib/estadoVivo";
+import { leerResultadoElm } from "@/lib/obd";
 
 type Etapa = { tipo: "inicio" } | { tipo: "leyendo"; texto: string; avance: number } | { tipo: "leido"; r: ResultadoWeb } | { tipo: "vivo"; r: ResultadoWeb };
 
@@ -18,6 +20,12 @@ export function LeerElmPc({ alLeer, marca = "", combustible = "" }: { alLeer: (d
   const [error, setError] = useState("");
   const elm = useRef<Elm | null>(null);
   const control = useRef<AbortController | null>(null);
+  // Los códigos y el modo 06 ya leídos: con ellos se juzgan en vivo el CKP y el CMP.
+  const leidoVivo = etapa.tipo === "vivo" ? etapa.r : null;
+  const contexto = useMemo((): ContextoVivo | undefined => {
+    const l = leidoVivo && leerResultadoElm(empaquetar(leidoVivo), marca);
+    return l ? { codigos: l.lectura.codigos.map((c) => c.codigo), pruebas: l.red.pruebas } : undefined;
+  }, [leidoVivo, marca]);
 
   useEffect(() => setApoyo({ puerto: hayPuertoSerie(), ble: hayBle() }), []);
   useEffect(() => () => {
@@ -119,7 +127,7 @@ export function LeerElmPc({ alLeer, marca = "", combustible = "" }: { alLeer: (d
       <div className="leer-elm-pc">
         <p className="suave">Los valores se actualizan solos y se van grabando. Con el motor caliente: deja en ralentí, acelera a 2500 rpm y suelta. Lo que salga en rojo está fuera de lo normal.</p>
         {vivoPc.error && <p className="paso-aviso">{vivoPc.error}</p>}
-        <TablaVivo vivo={vivoPc} combustible={combustible} />
+        <TablaVivo vivo={vivoPc} combustible={combustible} contexto={contexto} />
         <div className="fila-botones">
           <button type="button" className="boton" onClick={() => verResultadoSinParar(etapa.r)}><Send size={20} aria-hidden="true" /> Ver el resultado (los datos en vivo siguen)</button>
           <button type="button" className="boton claro" onClick={() => void terminarVivo(etapa.r)}><Square size={18} aria-hidden="true" /> Detener y ver el resultado</button>

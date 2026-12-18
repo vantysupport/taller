@@ -55,7 +55,7 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.9";
+    private static final String VERSION = "1.4.0";
     /** El vehículo es diésel (lo dice el Escáner): no se juzgan el MAP, la mariposa ni la sonda como en bencina. */
     private static volatile boolean diesel;
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
@@ -705,6 +705,8 @@ public class LeerAutoActivity extends Activity {
             else if (cuenta >= 8 && mx - mn > 200) f.add(new String[] { "revisar", "Ralentí: inestable, sube y baja " + Math.round(mx - mn) + " rpm. Revisar tomas de aire, cuerpo de aceleración, bujías y bobinas." });
             else f.add(new String[] { "bien", "Ralentí: estable en " + Math.round(rpm) + " rpm." });
         }
+        // Cigüeñal y levas: el OBD2 no entrega su señal. El CKP se deduce de las RPM y el avance; el CMP, de los códigos.
+        f.add(ciguenalYLevas(h, rpm, ralenti));
         // Mezcla
         if (Double.isNaN(lt) && Double.isNaN(ct)) f.add(new String[] { "falta", "Mezcla: el auto no entrega los ajustes de combustible." });
         else {
@@ -748,6 +750,32 @@ public class LeerAutoActivity extends Activity {
             else f.add(new String[] { "bien", "Batería: buena carga (" + uno1(volt) + " V)." });
         }
         return f;
+    }
+
+    /** Sensor del cigüeñal (CKP) y del árbol de levas (CMP), deducidos: el OBD2 no entrega su señal. */
+    private static String[] ciguenalYLevas(Map<Integer, List<Double>> h, double rpm, boolean ralenti) {
+        String cmp = " Los códigos del árbol de levas (CMP) se revisan en el Escáner.";
+        if (Double.isNaN(rpm)) return new String[] { "falta", "Cigüeñal y levas: el auto no entrega las RPM, y sin ellas no se puede juzgar el CKP." };
+        List<Double> r = h.get(0x0C);
+        int desde = Math.max(0, r.size() - 30);
+        boolean corte = false;
+        for (int i = desde; i < r.size() && !corte; i++) {
+            if (r.get(i) >= 100) continue;
+            boolean antes = false, despues = false;
+            for (int j = desde; j < i; j++) if (r.get(j) > 400) antes = true;
+            for (int j = i + 1; j < r.size(); j++) if (r.get(j) > 400) despues = true;
+            corte = antes && despues;
+        }
+        if (corte && rpm > 400) return new String[] { "revisar", "Cigüeñal (CKP): las RPM caen a 0 y vuelven con el motor andando, la señal se corta. Revisar el sensor, el conector, los cables y la rueda dentada." };
+        if (rpm < 50) return new String[] { "falta", "Cigüeñal (CKP): motor detenido. Al dar arranque deben aparecer unas 150 a 300 rpm; si el motor gira y marca 0 rpm, el sensor no da señal." };
+        if (rpm <= 400) return new String[] { "bien", "Cigüeñal (CKP): dando arranque, da señal (" + Math.round(rpm) + " rpm)." + cmp };
+        List<Double> a = h.get(0x0E);
+        if (ralenti && a != null && a.size() >= 8) {
+            double mn = Double.MAX_VALUE, mx = -Double.MAX_VALUE;
+            for (int i = Math.max(0, a.size() - 20); i < a.size(); i++) { mn = Math.min(mn, a.get(i)); mx = Math.max(mx, a.get(i)); }
+            if (mx - mn > 20) return new String[] { "atencion", "Cigüeñal (CKP): el avance salta mucho en ralentí (" + uno1(mn) + " a " + uno1(mx) + " °). Puede ser la señal del cigüeñal o su rueda dentada; revisa también tomas de aire." };
+        }
+        return new String[] { "bien", "Cigüeñal (CKP): da señal, las RPM llegan sin cortes (" + Math.round(rpm) + " rpm)." + cmp };
     }
 
     private void pintarEstado(TextView vista, List<String[]> filas) {

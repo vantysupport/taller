@@ -1050,7 +1050,7 @@ function Contenido() {
           </div>
 
           <div className="bloque-resultado" hidden={bloqueVisible !== "datos"}>
-            <VivoContinuo combustible={combustibleAuto} />
+            <VivoContinuo combustible={combustibleAuto} contexto={{ codigos: lectura.codigos.map((c) => c.codigo), pruebas: lectura.red?.pruebas }} />
             {vivoEnApp && <VolverAlVivo />}
             <Lectura parte="datos" lectura={lectura} combustible={combustibleAuto} />
             {lectura.parametros.length === 0 && !vivoPc.activo && <p className="nota">Esta lectura no trae datos en vivo. Con el ELM327 conectado se leen y se revisan en tiempo real.</p>}

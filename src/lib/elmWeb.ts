@@ -8,7 +8,7 @@
 import { numeroProtocolo, PRIORIDAD_VIVO, tramas } from "@/lib/obd";
 import { pedidosFoto } from "@/lib/obdMas";
 
-export const VERSION_WEB = "web-1.3.9";
+export const VERSION_WEB = "web-1.4.0";
 
 /** Un canal de texto con el ELM327 (puerto serie o BLE). */
 export interface Canal {

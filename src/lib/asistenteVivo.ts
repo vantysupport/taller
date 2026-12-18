@@ -1,5 +1,5 @@
 import { compararParametros, type CodigoLeido, type ParametroLeido } from "./escaner";
-import { estadoVehiculo, type EstadoSistema } from "./estadoVivo";
+import { estadoVehiculo, type ContextoVivo, type EstadoSistema } from "./estadoVivo";
 import { datoVivo, type SerieVivo } from "./obd";
 
 /*
@@ -81,7 +81,7 @@ export interface FilaVivo {
 }
 
 /** Arma el resumen de cada dato con su referencia de lo normal, y el estado por sistema. */
-export function resumirDatos(filas: FilaVivo[], combustible = ""): { datos: DatoResumen[]; sistemas: EstadoSistema[] } {
+export function resumirDatos(filas: FilaVivo[], combustible = "", contexto?: ContextoVivo): { datos: DatoResumen[]; sistemas: EstadoSistema[] } {
   const conDato = filas.filter((f) => f.hay);
   const revision = new Map(compararParametros(conDato.map((f) => ({ nombre: f.nombre, valor: f.valor, unidad: f.unidad, modulo: "" })), combustible).map((c) => [c.nombre, c]));
   const datos = conDato.slice(0, MAX_DATOS).map((f): DatoResumen => {
@@ -98,7 +98,7 @@ export function resumirDatos(filas: FilaVivo[], combustible = ""): { datos: Dato
     };
   });
   const numero = (v: string) => (Number.isFinite(Number(v)) ? Number(v) : null);
-  const sistemas = estadoVehiculo(filas.map((f) => ({ nombre: f.nombre, unidad: f.unidad, valor: f.hay ? numero(f.valor) : null, serie: f.serie })), combustible);
+  const sistemas = estadoVehiculo(filas.map((f) => ({ nombre: f.nombre, unidad: f.unidad, valor: f.hay ? numero(f.valor) : null, serie: f.serie })), combustible, contexto);
   return { datos, sistemas };
 }
 

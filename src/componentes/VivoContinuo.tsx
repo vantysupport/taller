@@ -2,7 +2,7 @@
 
 import { Activity, CircleAlert, CircleCheck, CircleDashed, Square, TriangleAlert } from "lucide-react";
 import { compararParametros, type Comparacion } from "@/lib/escaner";
-import { estadoVehiculo, resumenEstado } from "@/lib/estadoVivo";
+import { estadoVehiculo, resumenEstado, type ContextoVivo } from "@/lib/estadoVivo";
 import { datoVivo } from "@/lib/obd";
 import { detenerVivo, useVivoPc, type EstadoVivoPc } from "@/lib/vivoPc";
 
@@ -35,7 +35,7 @@ function Grafica({ serie, limites, mal }: { serie: number[]; limites?: [number, 
  * Análisis en tiempo real: el estado del vehículo por sistema y cada dato con su gráfica,
  * su valor normal y si está bien o mal. Todo se actualiza con cada lectura del ELM327.
  */
-export function TablaVivo({ vivo, combustible = "" }: { vivo: EstadoVivoPc; combustible?: string }) {
+export function TablaVivo({ vivo, combustible = "", contexto }: { vivo: EstadoVivoPc; combustible?: string; contexto?: ContextoVivo }) {
   const filas = vivo.pids.flatMap((pid) => {
     const actual = datoVivo(pid, vivo.valores.get(pid) ?? "");
     const historial = (vivo.rango.get(pid) ?? []).slice(-120).map((h) => datoVivo(pid, h));
@@ -52,7 +52,7 @@ export function TablaVivo({ vivo, combustible = "" }: { vivo: EstadoVivoPc; comb
   const revision = new Map<string, Comparacion>(
     compararParametros(filas.filter((f) => f.hay).map((f) => ({ nombre: f.nombre, valor: f.valor, unidad: f.unidad, modulo: "" })), combustible).map((c) => [c.nombre, c]),
   );
-  const sistemas = estadoVehiculo(filas.map((f) => ({ nombre: f.nombre, unidad: f.unidad, valor: f.hay ? f.numero : null, serie: f.serie })), combustible);
+  const sistemas = estadoVehiculo(filas.map((f) => ({ nombre: f.nombre, unidad: f.unidad, valor: f.hay ? f.numero : null, serie: f.serie })), combustible, contexto);
   const resumen = resumenEstado(sistemas);
   const IconoResumen = ICONO_ESTADO[resumen.estado];
   // Primero lo que está mal, después lo revisado y al final lo demás.
@@ -97,14 +97,14 @@ export function TablaVivo({ vivo, combustible = "" }: { vivo: EstadoVivoPc; comb
 }
 
 /** En el resultado: los datos en vivo siguen llegando mientras el ELM327 esté conectado al computador. */
-export function VivoContinuo({ combustible = "" }: { combustible?: string }) {
+export function VivoContinuo({ combustible = "", contexto }: { combustible?: string; contexto?: ContextoVivo }) {
   const vivo = useVivoPc();
   if (!vivo.activo && !vivo.error) return null;
   return (
     <section className="panel vivo-continuo solo-pantalla">
       <h2><Activity size={24} aria-hidden="true" /> Análisis en tiempo real {vivo.activo && <span className="en-vivo">● EN VIVO</span>}</h2>
       {vivo.error ? <p className="paso-aviso">{vivo.error}</p> : <p className="suave">Siguen llegando mientras el ELM327 esté conectado. Con el motor caliente: deja en ralentí, acelera a 2500 rpm y suelta, y mira qué se pone en rojo.</p>}
-      {vivo.activo && <TablaVivo vivo={vivo} combustible={combustible} />}
+      {vivo.activo && <TablaVivo vivo={vivo} combustible={combustible} contexto={contexto} />}
       {vivo.activo && <button type="button" className="boton claro" onClick={() => void detenerVivo()}><Square size={18} aria-hidden="true" /> Detener y desconectar</button>}
     </section>
   );
