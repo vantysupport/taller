@@ -1511,3 +1511,122 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .obd-foto-falla p { margin: 0.2rem 0; }
 .obd-foto-falla code { overflow-wrap: anywhere; }
 .obd-foto-dato { display: contents; }
+
+/* ======================================================================
+ * Diseño profesional para toda la app (va al final: manda sobre lo de arriba).
+ * Mismo lenguaje en todas las páginas: cabecera con ícono, tarjetas limpias,
+ * listas con borde suave, pestañas tipo control y avisos que no tapan la pantalla.
+ * ====================================================================== */
+:root {
+  --fondo: #f4f6fa;
+  --linea: #e2e7f0;
+  --sombra: 0 1px 2px rgb(16 24 64 / 5%), 0 1px 6px rgb(16 24 64 / 4%);
+  --sombra-alta: 0 6px 16px rgb(16 24 64 / 8%), 0 16px 32px rgb(16 24 64 / 8%);
+}
+body { background: var(--fondo); }
+.contenido { gap: 1.1rem; }
+
+/* Cabecera de cada página */
+.pagina-cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1rem; padding: 1rem 1.2rem; border: 1px solid var(--linea); border-radius: 18px; background: linear-gradient(180deg, #fff 0%, #fbfcff 100%); box-shadow: var(--sombra); position: relative; overflow: hidden; }
+.pagina-cabecera::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: linear-gradient(180deg, var(--azul), var(--marino)); }
+.pagina-icono { flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 14px; background: linear-gradient(135deg, #1d5cf0, var(--marino)); color: #fff; box-shadow: 0 6px 14px rgb(15 75 224 / 25%); }
+.pagina-texto { flex: 1 1 16rem; min-width: 0; display: grid; gap: 0.15rem; }
+.pagina-texto h1 { font-size: 1.55rem; }
+.pagina-texto p { color: var(--suave); }
+.pagina-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* Menú lateral con grupos */
+.menu { padding-top: 1.1rem; }
+.menu-grupo { margin: 0.7rem 0.75rem 0.2rem; color: #7a86a3; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.menu-grupo:first-child { margin-top: 0.2rem; }
+.menu-enlaces a { min-height: 2.45rem; }
+.menu-enlaces a[aria-current] { background: linear-gradient(90deg, var(--azul-claro), #f3f7ff); }
+
+/* Avisos: una franja compacta; los demás se abren con un toque */
+.avisos-citas { gap: 0.45rem; padding: 0.55rem; border: 1px solid var(--linea); border-radius: 16px; background: #fff; box-shadow: var(--sombra); }
+.avisos-cabecera { display: flex; align-items: center; gap: 0.45rem; padding: 0 0.35rem; color: var(--marino); }
+.avisos-cabecera svg { color: var(--azul); }
+.avisos-cabecera .boton.texto { margin-left: auto; min-height: 2.2rem; font-size: 0.92rem; }
+.aviso-cita { padding: 0.55rem 0.8rem; border-radius: 12px; box-shadow: none; }
+.aviso-cita strong { font-size: 1rem; }
+.aviso-cita > svg { width: 1.4rem; height: 1.4rem; }
+.aviso-cita .boton { min-height: 2.4rem; padding-block: 0.25rem; }
+
+/* Tarjetas (paneles) */
+.panel { border-radius: 16px; border-color: var(--linea); padding: 1.1rem 1.2rem; }
+.panel > h2:first-child, .panel > .panel-titulo:first-child, .panel > .seccion-titulo:first-child { padding-bottom: 0.6rem; border-bottom: 1px solid var(--linea); }
+.panel h2 { display: flex; align-items: center; gap: 0.5rem; }
+.panel h2 > svg { color: var(--azul); }
+.seccion > h2:first-child, .seccion-titulo h2 { display: flex; align-items: center; gap: 0.5rem; }
+.seccion > h2:first-child::before, .seccion-titulo h2::before { content: ""; width: 4px; height: 1.1em; border-radius: 2px; background: var(--azul); }
+
+/* Pestañas tipo control segmentado */
+.pestanas { padding: 0.25rem; border: 1px solid var(--linea); border-radius: 14px; background: #eef2f9; }
+.pestanas button { border-radius: 10px; color: var(--suave); }
+.pestanas button[aria-pressed="true"] { color: var(--marino); box-shadow: 0 1px 3px rgb(16 24 64 / 14%), 0 0 0 1px rgb(15 75 224 / 12%); }
+.pestanas button[aria-pressed="true"] svg { color: var(--azul); }
+
+/* Listas y filas */
+.fila { border-color: var(--linea); border-radius: 14px; }
+.fila:hover { border-color: #b9c9f0; box-shadow: var(--sombra-alta); }
+.tarjeta { border-radius: 14px; }
+
+/* Campos */
+input:not([type="checkbox"], [type="radio"]), select, textarea { border: 1.5px solid #c3cce0; border-radius: 11px; transition: border-color 0.15s, box-shadow 0.15s; }
+input:not([type="checkbox"], [type="radio"]):hover, select:hover, textarea:hover { border-color: #8fa0c4; }
+.campo > span, .combo-etiqueta { color: var(--marino); font-size: 0.95rem; }
+
+/* Botones */
+.boton { border-radius: 11px; }
+.boton:not(.claro, .texto, .peligro) { background: linear-gradient(180deg, #1d5cf0, var(--azul)); }
+.boton:not(.claro, .texto, .peligro):hover:not(:disabled) { background: var(--azul-oscuro); }
+
+/* Tablas */
+table th { background: #f3f6fb; color: var(--marino); font-size: 0.9rem; }
+
+/* Insignias */
+.insignia { border-width: 1.5px; }
+
+/* Lo vacío */
+.vacio { border: 1.5px dashed #b8c3da; border-radius: 16px; }
+
+@media (max-width: 640px) {
+  .pagina-cabecera { padding: 0.8rem 0.9rem; gap: 0.7rem; }
+  .pagina-icono { width: 2.5rem; height: 2.5rem; border-radius: 12px; }
+  .pagina-texto h1 { font-size: 1.3rem; }
+  .pagina-texto p { font-size: 0.92rem; }
+  .pagina-acciones { width: 100%; }
+  .avisos-citas { padding: 0.45rem; }
+  .aviso-cita { grid-template-columns: auto minmax(0, 1fr); }
+  .aviso-cita > .fila-botones { grid-column: 1 / -1; }
+}
+@media print {
+  .pagina-cabecera { box-shadow: none; border: 0; padding: 0; }
+  .pagina-cabecera::before, .pagina-icono, .avisos-citas { display: none; }
+}
+
+/* Inicio: saludo como portada del taller */
+.inicio-cabecera { padding: 1.2rem 1.4rem; border-radius: 20px; background: radial-gradient(600px 220px at 100% 0%, rgb(255 255 255 / 14%), transparent 60%), linear-gradient(120deg, var(--marino) 0%, var(--azul-oscuro) 60%, var(--azul) 100%); color: #fff; box-shadow: var(--sombra-alta); }
+.inicio-cabecera h1 { color: #fff; }
+.inicio-fecha { color: #c9d8ff; text-transform: capitalize; }
+.inicio-resumen { color: rgb(255 255 255 / 88%); }
+.cifra { border-radius: 16px; }
+.cifra-texto strong { font-size: 1.45rem; }
+
+/* Cifras (cobros, día del taller): con una franja de color arriba */
+.cifras > div { position: relative; overflow: hidden; border-radius: 14px; padding-top: 0.75rem; }
+.cifras > div::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--azul), #7aa2ff); }
+.cifras dd { font-size: 1.35rem; }
+
+@media (max-width: 640px) {
+  .inicio-cabecera { padding: 1rem; border-radius: 16px; }
+  .inicio-cabecera h1 { font-size: 1.6rem; }
+}
+
+/* Ficha del vehículo: la cabecera como tarjeta, igual que las demás páginas */
+.ficha-cabecera { padding: 1rem 1.1rem; border: 1px solid var(--linea); border-radius: 18px; background: #fff; box-shadow: var(--sombra); position: relative; overflow: hidden; }
+.ficha-cabecera::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: linear-gradient(180deg, var(--azul), var(--marino)); }
+.ficha-cabecera h1 { font-size: 1.55rem; }
+.ficha-datos button { position: relative; overflow: hidden; border-radius: 14px; box-shadow: var(--sombra); }
+.ficha-datos button::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--azul), #7aa2ff); }
+@media print { .ficha-cabecera { border: 0; box-shadow: none; padding: 0; } .ficha-cabecera::before { display: none; } }

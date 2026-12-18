@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { deCampoFecha, dinero, paraCampoFecha, placaBonita } from "@/lib/texto";
 import { avisar } from "@/lib/store";
-import { Frown, Meh, Smile, type LucideIcon } from "lucide-react";
+import { BookOpenText, CalendarClock, CarFront, CircleHelp, ClipboardList, ClipboardPen, FilePlus2, History, LayoutGrid, Settings, Smartphone, Tag, Users, Wallet, Frown, Meh, Smile, type LucideIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
 import type { Cuenta } from "@/lib/cuentas";
 import { CALIFICACIONES, NOMBRE_CALIFICACION, NOMBRE_ESTADO, NOMBRE_TIPO_CLIENTE, type Calificacion, type EstadoOrden, type Perfil, type TipoCliente } from "@/lib/tipos";
 
@@ -137,11 +138,36 @@ export function CampoFecha({ etiqueta, valor, conHora = false, alGuardar }: {
   );
 }
 
-export function Titulo({ children, acciones }: { children: ReactNode; acciones?: ReactNode }) {
+/** El ícono y la línea que explica cada sección, para la cabecera de su página. */
+const CABECERAS: Record<string, { Icono: LucideIcon; detalle: string }> = {
+  "/vehiculos": { Icono: CarFront, detalle: "Los vehículos que están en el taller y los que ya se entregaron." },
+  "/historial": { Icono: History, detalle: "Todo lo que se ha hecho en el taller, por fecha." },
+  "/citas": { Icono: CalendarClock, detalle: "Agenda de visitas, confirmaciones y recordatorios por WhatsApp." },
+  "/cobros": { Icono: Wallet, detalle: "Lo que entra, lo que sale, lo que te queda y lo que te deben." },
+  "/precios": { Icono: Tag, detalle: "Cuánto has cobrado por cada trabajo, para cotizar igual." },
+  "/clientes": { Icono: Users, detalle: "Nombres, teléfonos y los vehículos de cada cliente." },
+  "/guias": { Icono: BookOpenText, detalle: "Tus apuntes de cómo hacer cada reparación, con fotos y pasos." },
+  "/ordenes": { Icono: ClipboardList, detalle: "Todas las órdenes de trabajo, por etapa o por número." },
+  "/android": { Icono: Smartphone, detalle: "La app para leer el auto con el ELM327 y compartir informes." },
+  "/ajustes": { Icono: Settings, detalle: "Letra, voz, datos del taller y del WhatsApp." },
+  "/ayuda": { Icono: CircleHelp, detalle: "Instrucciones paso a paso de cada parte de la app." },
+  "/mas": { Icono: LayoutGrid, detalle: "Todas las secciones del taller." },
+  "/nueva": { Icono: FilePlus2, detalle: "Recibe un vehículo: cliente, vehículo y lo que hay que hacer." },
+  "/anotar": { Icono: ClipboardPen, detalle: "Anota el trabajo que hiciste en un vehículo." },
+};
+
+export function Titulo({ children, acciones, detalle }: { children: ReactNode; acciones?: ReactNode; detalle?: ReactNode }) {
+  const ruta = usePathname();
+  const cabecera = CABECERAS[ruta];
+  const Icono = cabecera?.Icono;
   return (
-    <header className="titulo">
-      <h1>{children}</h1>
-      {acciones}
+    <header className="titulo pagina-cabecera">
+      {Icono && <span className="pagina-icono" aria-hidden="true"><Icono size={26} /></span>}
+      <div className="pagina-texto">
+        <h1>{children}</h1>
+        {(detalle ?? cabecera?.detalle) && <p>{detalle ?? cabecera?.detalle}</p>}
+      </div>
+      {acciones && <div className="pagina-acciones">{acciones}</div>}
     </header>
   );
 }

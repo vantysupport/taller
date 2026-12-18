@@ -122,7 +122,16 @@ export function Marco({ children }: { children: ReactNode }) {
           <button type="button" className="menu-hablar" onClick={abrirAsistente}><span><Mic size={26} aria-hidden="true" /></span><span>Hablar</span></button>
         )}
         <AvisoLlamada />
-        <div className="menu-enlaces">{[INICIO, VEHICULOS, HISTORIAL, ...FRECUENTES, { ...MAS, incluye: rutas(RESTO) }].map(enlace)}</div>
+        <div className="menu-enlaces">
+          <p className="menu-grupo">Taller</p>
+          {[INICIO, VEHICULOS, HISTORIAL, ...FRECUENTES.filter((s) => ["/citas", "/clientes"].includes(s.ruta))].map(enlace)}
+          <p className="menu-grupo">Dinero</p>
+          {FRECUENTES.filter((s) => ["/cobros", "/precios"].includes(s.ruta)).map(enlace)}
+          <p className="menu-grupo">Diagnóstico</p>
+          {FRECUENTES.filter((s) => ["/escaner", "/guias"].includes(s.ruta)).map(enlace)}
+          <p className="menu-grupo">Otros</p>
+          {[{ ...MAS, incluye: rutas(RESTO) }].map(enlace)}
+        </div>
         {modoDemo && <p className="menu-demo"><strong>Modo demo</strong>Los datos son de ejemplo y quedan solo en este navegador.</p>}
       </nav>
 

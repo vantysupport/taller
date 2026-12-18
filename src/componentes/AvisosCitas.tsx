@@ -21,6 +21,7 @@ export function AvisosCitas() {
   const bot = useBot((s) => s.bot);
   const ahora = useAhora(15_000);
   const [, setCambios] = useState(0);
+  const [todos, setTodos] = useState(false);
   const enviando = useRef(new Set<string>());
 
   useEffect(() => {
@@ -118,11 +119,10 @@ export function AvisosCitas() {
     marcarAvisada("vistas", clave);
     setCambios((n) => n + 1);
   };
-  return (
-    <div className="avisos-citas" role="status">
-      {respondidas.filter((c) => !vistas.has(claveRespuesta(c))).map((c) => <AvisoRespuesta key={claveRespuesta(c)} cita={c} ahora={ahora} alCerrar={() => cerrar(claveRespuesta(c))} />)}
-      {recordar.map(({ cita: c, tipo }) => <AvisoWhatsApp key={`${c.id}|${tipo}`} cita={c} tipo={tipo} ahora={ahora} />)}
-      {porVer.map((c) => {
+  const lista = [
+      ...respondidas.filter((c) => !vistas.has(claveRespuesta(c))).map((c) => <AvisoRespuesta key={claveRespuesta(c)} cita={c} ahora={ahora} alCerrar={() => cerrar(claveRespuesta(c))} />),
+      ...recordar.map(({ cita: c, tipo }) => <AvisoWhatsApp key={`${c.id}|${tipo}`} cita={c} tipo={tipo} ahora={ahora} />),
+      ...porVer.map((c) => {
         const { nombre } = personaDe(c, clientes);
         const vehiculo = vehiculoDe(c, vehiculos);
         return (
@@ -146,8 +146,23 @@ export function AvisosCitas() {
             </div>
           </div>
         );
-      })}
-    </div>
+      }),
+  ];
+  if (!lista.length) return null;
+  // Se ve el primero; los demás se abren con un toque, para que los avisos no tapen la pantalla.
+  return (
+    <section className="avisos-citas" role="status" aria-label="Avisos">
+      <header className="avisos-cabecera">
+        <Bell size={18} aria-hidden="true" />
+        <strong>{lista.length === 1 ? "1 aviso" : `${lista.length} avisos`}</strong>
+        {lista.length > 1 && (
+          <button type="button" className="boton texto" aria-expanded={todos} onClick={() => setTodos((t) => !t)}>
+            {todos ? "Ver solo el primero" : `Ver los ${lista.length}`}
+          </button>
+        )}
+      </header>
+      {todos ? lista : lista.slice(0, 1)}
+    </section>
   );
 }
 
