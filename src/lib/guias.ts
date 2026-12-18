@@ -1,4 +1,5 @@
-import type { InfoCodigo } from "./codigos";
+import { explicarCodigo, type InfoCodigo } from "./codigos";
+import { MAX_UBICACIONES } from "./escaner";
 import { sitioDe, VALOR_TECNICO } from "./fuentes";
 import { normalizar } from "./texto";
 import { NOMBRE_CATEGORIA_GUIA, NOMBRE_TIPO, type CategoriaGuia, type DatoGuia, type Guia, type Vehiculo } from "./tipos";
@@ -388,4 +389,24 @@ export function guiasDelCodigo(info: InfoCodigo, guias: Guia[]): Guia[] {
       return buscadas.some((b) => texto.includes(` ${b} `));
     })
     .slice(0, 6);
+}
+
+type ParaGuias = Pick<Vehiculo, "marca" | "modelo" | "anio" | "tipo">;
+
+/** Primero las guías que coinciden con los códigos; después las campañas y guías del vehículo. */
+export function guiasDelEscaneo(v: ParaGuias | null, datos: { marca: string; modelo: string; anio: string }, codigos: string[], todas: Guia[]): Guia[] {
+  // Las ubicaciones de piezas van aparte.
+  todas = todas.filter((g) => g.categoria !== "ubicacion");
+  // Si no está registrado, se usan la marca, el modelo y el año del informe.
+  const delVehiculo = v ? guiasPara(v, todas) : datos.marca ? guiasPara({ marca: datos.marca, modelo: datos.modelo, anio: Number(datos.anio) || null, tipo: null as never }, todas) : [];
+  // Del vehículo, las que hablan del mismo sistema. De las demás, solo las que nombran el código.
+  const delCodigo = codigos.flatMap((c) => [...guiasDelCodigo(explicarCodigo(c), delVehiculo), ...guiasDelCodigo({ ...explicarCodigo(c), familia: null }, todas)]);
+  return [...new Set([...delCodigo, ...delVehiculo])].slice(0, 8);
+}
+
+/** Las ubicaciones de piezas que el taller confirmó para este modelo. */
+export function ubicacionesPara(v: ParaGuias | null, datos: { marca: string; modelo: string; anio: string }, todas: Guia[]): Guia[] {
+  const lista = todas.filter((g) => g.categoria === "ubicacion" && g.marca);
+  const elegidas = v ? guiasPara(v, lista) : datos.marca ? guiasPara({ marca: datos.marca, modelo: datos.modelo, anio: Number(datos.anio) || null, tipo: null as never }, lista) : [];
+  return elegidas.slice(0, MAX_UBICACIONES);
 }

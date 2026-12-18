@@ -5,6 +5,7 @@ import { contenidoToken, destinoPermitido, lectorConToken, metadatosRecurso, val
 const V1 = "11111111-1111-1111-1111-111111111111";
 const O1 = "22222222-2222-2222-2222-222222222222";
 const E1 = "33333333-3333-3333-3333-333333333333";
+const G1 = "44444444-4444-4444-4444-444444444444";
 
 /** Base falsa: guarda las consultas y devuelve filas según la tabla. */
 function base() {
@@ -23,6 +24,12 @@ function base() {
         red: { nombreRed: "CAN 11 bits", bateria: "12.4V", identificacion: { vin: "KMFZSZ7KAKU000000", calibracion: ["X1"], computador: ["ECM"] }, modulos: [{ direccion: "7E0", nombre: "Motor", fallas: 1, serie: "ABC" }] },
         analisis: { resumen: "Falta presión", causas: [], pasos: [], fuentes: [{ url: "x" }] },
       }];
+    }
+    if (tabla === "guias") {
+      return [
+        { id: G1, titulo: "Ubicación: Bomba de alta presión", categoria: "ubicacion", marca: "Hyundai", modelo: "Porter", zona: "motor_izquierda", pasos: "Al lado izquierdo del motor, bajo el múltiple.", datos: [], fijada: false },
+        { id: "g2", titulo: "Ubicación: Bomba de alta presión", categoria: "ubicacion", marca: "Toyota", modelo: "Hilux", zona: "motor_derecha", pasos: "Otro vehículo", datos: [], fijada: false },
+      ];
     }
     return [];
   };
@@ -83,6 +90,34 @@ describe("servidor MCP", () => {
     expect(JSON.stringify(guardado)).not.toContain("999");
   });
 
+  it("ChatGPT recibe las ubicaciones confirmadas del taller y su número pasa a ser la guía", async () => {
+    const { leer } = base();
+    const caso = textoDe(await responderMcp(llamar("ver_escaneo", { id: E1 }), leer));
+    expect(caso.para_analizar.ubicaciones).toEqual([{ pieza: "Bomba de alta presión", zona: "motor_izquierda", detalle: "Al lado izquierdo del motor, bajo el múltiple." }]);
+    expect(caso.como_analizar).toContain("fuentes");
+    const guardados: unknown[] = [];
+    const guardar: GuardarAnalisis = async (_id, a) => (guardados.push(a), true);
+    const analisis = { resumen: "Falta presión en el riel.", causas: [{ causa: "Bomba de alta presión gastada", probabilidad: "alta", por_que: "P0087 con 180 bar", revisar: "Medir", origen: "base", pieza: "Bomba de alta", componente: "Otra o ninguna", zona: "Ninguna", certeza: "No estoy seguro", ubicacion: "Lado izquierdo del motor", taller: 0 }], pasos: [] };
+    await responderMcp(llamar("guardar_analisis", { id: E1, analisis }), leer, guardar);
+    const causa = (guardados[0] as { causas: Record<string, unknown>[] }).causas[0];
+    expect(causa.ubicacion_guia).toBe(G1);
+    expect(causa).not.toHaveProperty("taller");
+  });
+
+  it("las cifras de internet se guardan solo si vienen con sus páginas", async () => {
+    const { leer } = base();
+    const guardados: unknown[] = [];
+    const guardar: GuardarAnalisis = async (_id, a) => (guardados.push(a), true);
+    const analisis = { resumen: "Falta presión en el riel.", causas: [{ causa: "Regulador del riel", probabilidad: "media", por_que: "P0087", revisar: "En ralentí debe marcar 250 bar.", origen: "internet" }], pasos: [] };
+    const internet = "Presión del riel en ralentí: 250 bar (manual de taller).";
+    await responderMcp(llamar("guardar_analisis", { id: E1, analisis, internet }), leer, guardar);
+    await responderMcp(llamar("guardar_analisis", { id: E1, analisis, internet, fuentes: [{ titulo: "Manual Porter", url: "https://ejemplo.cl/porter" }] }), leer, guardar);
+    const [sinPaginas, conPaginas] = guardados as { causas: { revisar: string }[]; fuentes: unknown[] }[];
+    expect(JSON.stringify(sinPaginas)).not.toContain("250");
+    expect(conPaginas.causas[0].revisar).toContain("250 bar");
+    expect(conPaginas.fuentes).toEqual([{ titulo: "Manual Porter", url: "https://ejemplo.cl/porter" }]);
+  });
+
   it("guardar_analisis no guarda algo vacío ni sin permiso", async () => {
     const { leer } = base();
     let veces = 0;
@@ -106,7 +141,7 @@ describe("servidor MCP", () => {
     await responderMcp(llamar("listar_escaneos"), leer);
     await responderMcp(llamar("ver_escaneo", { id: E1 }), leer);
     await responderMcp(llamar("buscar_vehiculos", { texto: "porter" }), leer);
-    expect(pedidas.every((p) => /^(vehiculos|ordenes|trabajos|eventos|escaneos)\?/.test(p))).toBe(true);
+    expect(pedidas.every((p) => /^(vehiculos|ordenes|trabajos|eventos|escaneos|guias)\?/.test(p))).toBe(true);
     expect(pedidas.join(" ")).not.toMatch(/cliente_id|vin|valor|telefono|\*|cobro/);
   });
 

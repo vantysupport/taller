@@ -6,7 +6,7 @@ import type { GuardarAnalisis, LeerTabla } from "./mcp";
  * a la base va con el token del usuario, así que solo ve lo de su taller (RLS).
  */
 
-export const TABLAS_MCP = ["vehiculos", "ordenes", "trabajos", "eventos", "escaneos"] as const;
+export const TABLAS_MCP = ["vehiculos", "ordenes", "trabajos", "eventos", "escaneos", "guias"] as const;
 
 /** Sitios a los que se puede autorizar desde la página de permiso. */
 export const DESTINOS_PERMITIDOS = ["chatgpt.com", "chat.openai.com"] as const;

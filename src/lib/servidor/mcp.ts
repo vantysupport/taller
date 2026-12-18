@@ -1,6 +1,8 @@
 import { baseDe } from "../baseCodigo";
 import { explicarCodigo } from "../codigos";
-import { compararParametros, leerAnalisis, REFERENCIAS_GENERALES, sinCifrasInventadas, type AnalisisEscaner, type ParametroLeido } from "../escaner";
+import { codigoBase, compararParametros, leerAnalisis, REFERENCIAS_GENERALES, sinCifrasInventadas, type AnalisisEscaner, type ParametroLeido } from "../escaner";
+import { guiasDelEscaneo, ubicacionesPara } from "../guias";
+import type { Guia } from "../tipos";
 import { ESQUEMA_ANALISIS, INSTRUCCIONES_ANALISIS } from "./groq";
 
 /*
@@ -34,6 +36,8 @@ const VEHICULO = "id,placa,tipo,marca,modelo,version,anio,motor,cilindros,potenc
 const ORDEN = "id,numero,vehiculo_id,estado,motivo,diagnostico,notas,km_ingreso,fecha_prometida,creado_en,terminado_en,entregado_en";
 const TRABAJO = "orden_id,titulo,detalle,piezas,estado,urgente,hecho_en,creado_en";
 const EVENTO = "orden_id,tipo,texto,creado_en";
+/** Guías y ubicaciones de piezas del taller (sin fotos ni archivos). */
+const GUIA = "id,titulo,categoria,marca,modelo,anio_desde,anio_hasta,tipo,motor,pasos,datos,repuestos,herramientas,tiempo_min,zona,fijada";
 
 const uuid = (x: unknown) => (typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x) ? x : null);
 const entero = (x: unknown, def: number, max: number) => (typeof x === "number" && Number.isInteger(x) && x > 0 ? Math.min(x, max) : def);
@@ -77,10 +81,13 @@ function escaneoParaIA(e: Fila): Fila {
 }
 
 /** Todo lo que necesita la IA para analizar un escaneo, armado igual que en la app. */
-async function casoDeEscaneo(id: string, leer: LeerTabla): Promise<{ escaneo: Fila; datos: Fila } | null> {
+async function casoDeEscaneo(id: string, leer: LeerTabla): Promise<{ escaneo: Fila; datos: Fila; ubicaciones: Guia[] } | null> {
   const e = ((await leer("escaneos", `select=id,creado_en,vehiculo_id,marca,modelo,anio,km,codigos,parametros,red,analisis&id=eq.${id}`)) as Fila[])[0];
   if (!e) return null;
   const vid = uuid(e.vehiculo_id);
+  const guiasTaller = leer("guias", `select=${GUIA}&order=creado_en.desc&limit=500`)
+    .then((f) => (f as Fila[]).map((g) => ({ ...g, datos: Array.isArray(g.datos) ? g.datos : [], pasos: String(g.pasos ?? ""), fotos: [], archivos: [] }) as unknown as Guia))
+    .catch(() => [] as Guia[]);
   const [v, anteriores, ordenes] = vid
     ? await Promise.all([
         leer("vehiculos", `select=${VEHICULO}&id=eq.${vid}`).then((f) => (f as Fila[])[0] ?? null),
@@ -95,6 +102,13 @@ async function casoDeEscaneo(id: string, leer: LeerTabla): Promise<{ escaneo: Fi
   const parametros = (Array.isArray(e.parametros) ? e.parametros : []) as ParametroLeido[];
   const codigos = (Array.isArray(e.codigos) ? e.codigos : []) as Fila[];
   const fecha = (x: unknown) => String(x ?? "").slice(0, 10);
+  // Las mismas guías y ubicaciones confirmadas que usa el análisis de la app.
+  const todas = await guiasTaller;
+  const paraGuias = { marca: String(v?.marca ?? e.marca ?? ""), modelo: String(v?.modelo ?? e.modelo ?? ""), anio: Number(v?.anio ?? e.anio) || null, tipo: (v?.tipo ?? null) as never };
+  const conVehiculo = paraGuias.marca ? paraGuias : null;
+  const delInforme = { marca: paraGuias.marca, modelo: paraGuias.modelo, anio: String(paraGuias.anio ?? "") };
+  const ubicaciones = ubicacionesPara(conVehiculo, delInforme, todas);
+  const guias = guiasDelEscaneo(conVehiculo, delInforme, [...new Set(codigos.map((c) => codigoBase(String(c.codigo ?? ""))).filter(Boolean))], todas);
   const datos = {
     vehiculo: {
       marca: v?.marca ?? e.marca ?? "", modelo: v?.modelo ?? e.modelo ?? "", anio: String(v?.anio ?? e.anio ?? ""),
@@ -111,10 +125,17 @@ async function casoDeEscaneo(id: string, leer: LeerTabla): Promise<{ escaneo: Fi
       return `${fecha(a.creado_en)}${a.km ? ` (${a.km} km)` : ""}: ${cods}${resumen ? `. ${resumen}` : ""}`.slice(0, 400);
     }),
     trabajos: trabajos.map((t) => `${fecha(t.hecho_en ?? t.creado_en)}: ${t.titulo}${t.estado === "hecho" ? " (hecho)" : " (pendiente)"}`.slice(0, 200)),
-    ubicaciones: [], guias: [], internet: "",
+    ubicaciones: ubicaciones.map((g) => ({ pieza: g.titulo.replace(/^ubicaci[oó]n:\s*/i, ""), zona: g.zona ?? "", detalle: g.pasos.slice(0, 400) })),
+    guias: guias.map((g) => g.titulo),
+    internet: "",
   };
-  return { escaneo: e, datos };
+  return { escaneo: e, datos, ubicaciones };
 }
+
+/** Lo que se agrega a las reglas cuando analiza ChatGPT, que puede buscar en internet por su cuenta. */
+export const PARA_CHATGPT = `Además, como tú puedes buscar en internet: antes de escribir, busca para esta misma marca, modelo, año y motor dónde está cada pieza que vas a nombrar (y cómo se llega a ella), el conector con sus pines y colores de cables, los valores del fabricante que necesites y los boletines técnicos (TSB) o fallas conocidas con estos códigos. Usa solo lo que encuentres en una fuente para este modelo; si no lo encuentras, sigue las reglas de arriba (ubicación habitual o «No estoy seguro…», pin y color vacíos, comparar con el manual).
+Lo que confirmes en una fuente para este modelo: certeza «Confirmada…», origen "internet" y, en los cables, seguro true. Pon esas páginas en «fuentes» (hasta 3, con título y dirección) y en «internet» copia los datos que sacaste de ellas, con sus cifras (presiones, voltajes, resistencias, torques, pines, colores). Las cifras que no estén en los datos del escaneo ni en «internet» se borran al guardar.
+Llena siempre pieza, componente, zona, certeza y ubicacion en cada causa y en cada paso que se haga en una pieza: con eso la app dibuja dónde está la pieza en el vehículo. Si la pieza es una de las «ubicaciones» del taller, usa su número en «taller».`;
 
 export const HERRAMIENTAS: Herramienta[] = [
   {
@@ -231,18 +252,26 @@ export const HERRAMIENTAS: Herramienta[] = [
       return {
         ...escaneoParaIA(caso.escaneo),
         para_analizar: caso.datos,
-        como_analizar: `Analiza este escaneo con estas reglas. Los datos de entrada están en «para_analizar». Entrega el resultado llamando a guardar_analisis con id "${id}" y el JSON en «analisis»; así aparece en la app del taller. Después, resume al mecánico lo principal en el chat.\n\n${INSTRUCCIONES_ANALISIS}`,
+        como_analizar: `Analiza este escaneo con estas reglas. Los datos de entrada están en «para_analizar». Entrega el resultado llamando a guardar_analisis con id "${id}" y el JSON en «analisis»; así aparece en la app del taller. Después, resume al mecánico lo principal en el chat.\n\n${INSTRUCCIONES_ANALISIS}\n\n${PARA_CHATGPT}`,
       };
     },
   },
   {
     name: "guardar_analisis",
     title: "Guardar el análisis en la app",
-    description: "Guarda en la app del taller el análisis que hiciste de un escaneo (sigue las reglas de «como_analizar» de ver_escaneo). Reemplaza el análisis anterior de ese escaneo. Es lo único que este conector puede escribir.",
+    description: "Guarda en la app del taller el análisis que hiciste de un escaneo (sigue las reglas de «como_analizar» de ver_escaneo), con las páginas de internet que usaste. Con la ubicación de cada pieza, la app dibuja dónde está. Reemplaza el análisis anterior de ese escaneo. Es lo único que este conector puede escribir.",
     escribe: true,
     inputSchema: {
       type: "object",
-      properties: { id: { type: "string", description: "Id del escaneo analizado." }, analisis: ESQUEMA_ANALISIS },
+      properties: {
+        id: { type: "string", description: "Id del escaneo analizado." },
+        analisis: ESQUEMA_ANALISIS,
+        fuentes: {
+          type: "array", maxItems: 3, description: "Las páginas de internet de donde sacaste datos para este modelo.",
+          items: { type: "object", properties: { titulo: { type: "string" }, url: { type: "string" } }, required: ["titulo", "url"], additionalProperties: false },
+        },
+        internet: { type: "string", description: "Los datos que sacaste de esas páginas, con sus cifras, pines y colores." },
+      },
       required: ["id", "analisis"],
       additionalProperties: false,
     },
@@ -252,10 +281,20 @@ export const HERRAMIENTAS: Herramienta[] = [
       if (!guardar) return { error: "Este conector no puede guardar." };
       const caso = await casoDeEscaneo(id, leer);
       if (!caso) return { error: "No encontré ese escaneo." };
-      const leido = leerAnalisis({ ...(typeof args.analisis === "object" && args.analisis !== null ? args.analisis : {}), fuentes: [] });
+      const leido = leerAnalisis({ ...(typeof args.analisis === "object" && args.analisis !== null ? args.analisis : {}), fuentes: Array.isArray(args.fuentes) ? args.fuentes : [] });
       if (!leido) return { error: "El análisis viene vacío: falta al menos el resumen o una causa." };
-      // Las cifras que no vienen en los datos del escaneo se quitan, igual que en el análisis de la app.
-      const analisis: AnalisisEscaner = { ...sinCifrasInventadas(leido, JSON.stringify(caso.datos)), motor: "chatgpt" };
+      // Las cifras que no vienen en los datos del escaneo ni en lo encontrado en internet (con sus páginas) se quitan.
+      const internet = leido.fuentes.length ? textoArg(args.internet, 6000) : "";
+      const limpio = sinCifrasInventadas(leido, JSON.stringify(caso.datos) + internet);
+      // El número de la ubicación del taller pasa a ser la guía, igual que en la app.
+      const conGuia = <T extends { taller?: number; ubicacion_guia?: string }>({ taller, ...c }: T): T =>
+        (taller !== undefined && caso.ubicaciones[taller] ? { ...c, ubicacion_guia: caso.ubicaciones[taller].id } : c) as T;
+      const analisis: AnalisisEscaner = {
+        ...limpio,
+        causas: limpio.causas.map(conGuia),
+        ...(limpio.detalle && { detalle: limpio.detalle.map(conGuia) }),
+        motor: "chatgpt",
+      };
       if (!(await guardar(id, analisis))) return { error: "No se pudo guardar. Revisa que el escaneo sea de tu taller." };
       return { guardado: true, mensaje: "Listo: el análisis ya está en la app, en la pestaña Análisis del escaneo." };
     },

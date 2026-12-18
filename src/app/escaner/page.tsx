@@ -40,11 +40,11 @@ import { explicarCodigo, leerCodigos } from "@/lib/codigos";
 import { baseDe } from "@/lib/baseCodigo";
 import { explicarSubtipo, textoSubtipo } from "@/lib/subtipos";
 import {
-  antecedentes, codigoBase, compararParametros, MAX_UBICACIONES, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
+  antecedentes, codigoBase, compararParametros, juntarLecturas, lecturaVacia, MAX_CAPTURAS, MAX_CODIGOS, NOMBRE_ESTADO_CODIGO, NOMBRE_ORIGEN, revisarParametros, textoParaNota, vehiculoDelInforme,
   type AnalisisEscaner, type Comparacion, type LecturaEscaner,
 } from "@/lib/escaner";
 import { sitioDe } from "@/lib/fuentes";
-import { guiasDelCodigo, guiasPara } from "@/lib/guias";
+import { guiasDelEscaneo, ubicacionesPara } from "@/lib/guias";
 import { prepararFoto } from "@/lib/imagen";
 import { leerPdf } from "@/lib/pdf";
 import { fechaHora } from "@/lib/texto";
@@ -337,24 +337,6 @@ function ElegirModelo({ datos, alCambiar, alBorrar }: { datos: DatosModelo; alCa
       )}
     </div>
   );
-}
-
-/** Primero las guías que coinciden con los códigos; después las campañas y guías del vehículo. */
-function guiasDelEscaneo(v: Vehiculo | null, datos: { marca: string; modelo: string; anio: string }, codigos: string[], todas: Guia[]): Guia[] {
-  // Las ubicaciones de piezas van aparte.
-  todas = todas.filter((g) => g.categoria !== "ubicacion");
-  // Si no está registrado, se usan la marca, el modelo y el año del informe.
-  const delVehiculo = v ? guiasPara(v, todas) : datos.marca ? guiasPara({ marca: datos.marca, modelo: datos.modelo, anio: Number(datos.anio) || null, tipo: null as never }, todas) : [];
-  // Del vehículo, las que hablan del mismo sistema. De las demás, solo las que nombran el código.
-  const delCodigo = codigos.flatMap((c) => [...guiasDelCodigo(explicarCodigo(c), delVehiculo), ...guiasDelCodigo({ ...explicarCodigo(c), familia: null }, todas)]);
-  return [...new Set([...delCodigo, ...delVehiculo])].slice(0, 8);
-}
-
-/** Las ubicaciones de piezas que el taller confirmó para este modelo. */
-function ubicacionesPara(v: Vehiculo | null, datos: { marca: string; modelo: string; anio: string }, todas: Guia[]): Guia[] {
-  const lista = todas.filter((g) => g.categoria === "ubicacion" && g.marca);
-  const elegidas = v ? guiasPara(v, lista) : datos.marca ? guiasPara({ marca: datos.marca, modelo: datos.modelo, anio: Number(datos.anio) || null, tipo: null as never }, lista) : [];
-  return elegidas.slice(0, MAX_UBICACIONES);
 }
 
 const codigosDe = (l: LecturaEscaner | null) => [...new Set((l?.codigos ?? []).map((c) => codigoBase(c.codigo)))];

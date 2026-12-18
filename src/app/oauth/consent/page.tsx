@@ -81,6 +81,7 @@ export default function Pagina() {
                   <li>Ver los vehículos: patente, marca, modelo, motor y kilometraje</li>
                   <li>Ver las visitas, los trabajos y las notas del mecánico</li>
                   <li>Ver los escaneos: códigos de falla, datos en vivo, módulos y análisis</li>
+                  <li>Ver tus guías y las ubicaciones de piezas que confirmaste</li>
                   <li>Guardar en la app el análisis que haga de un escaneo</li>
                 </ul>
               </div>
