@@ -1920,3 +1920,6 @@ a.chip:hover { transform: translateY(-1px); }
 .permiso-columnas h2 { margin: 0 0 0.4rem; font-size: 1.05rem; }
 .permiso-columnas ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; }
 .permiso-acciones { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+
+/* Qué IA hizo el análisis. */
+.analisis-motor { margin-left: 0.6rem; padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--azul-claro); color: var(--azul); font-size: 0.85rem; font-weight: 700; vertical-align: middle; }

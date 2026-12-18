@@ -482,8 +482,20 @@ export async function analizarEscaneo(p: PeticionAnalisis): Promise<AnalisisEsca
   // La comparación se calcula aquí, con reglas fijas: no depende de lo que mande el navegador.
   const comparacion = compararParametros(p.parametros, p.vehiculo.combustible);
   const datos = JSON.stringify({ ...p, comparacion, referencias: REFERENCIAS_GENERALES, internet: web?.fuentes.length ? web.respuesta : "" });
-  // La ruta tiene 60 s en total: lo que tomó internet se descuenta.
-  const signal = AbortSignal.timeout(Math.max(30_000, 56_000 - (Date.now() - inicio)));
+  // Con ChatGPT configurado, analiza ChatGPT; si no responde a tiempo, sigue Groq con el tiempo que queda.
+  if (chatgptConfigurado()) {
+    const plazo = Math.min(38_000, 56_000 - 16_000 - (Date.now() - inicio));
+    if (plazo > 10_000) {
+      try {
+        const analisis = await analizarConOpenAI(datos, web?.fuentes ?? [], AbortSignal.timeout(plazo));
+        return { ...sinCifrasInventadas(analisis, datos), motor: "chatgpt" };
+      } catch {
+        // Sin respuesta de ChatGPT: analiza Groq.
+      }
+    }
+  }
+  // La ruta tiene 60 s en total: lo que tomó internet (y ChatGPT, si falló) se descuenta.
+  const signal = AbortSignal.timeout(Math.max(14_000, 56_000 - (Date.now() - inicio)));
   let primera: unknown;
   for (const model of MODELOS) {
     try {
@@ -505,7 +517,7 @@ export async function analizarEscaneo(p: PeticionAnalisis): Promise<AnalisisEsca
       }, signal);
       const analisis = leerAnalisis({ ...((await contenidoDe(r, signal)) as object), fuentes: web?.fuentes ?? [] });
       if (!analisis) throw new FallaIA("servicio", 502);
-      return sinCifrasInventadas(analisis, datos);
+      return { ...sinCifrasInventadas(analisis, datos), motor: "groq" };
     } catch (e) {
       primera ??= e;
       if (!(e instanceof FallaIA) || (e.codigo !== "limite" && e.codigo !== "servicio")) throw e;
@@ -631,20 +643,21 @@ Responde en español simple de Chile, directo, como un colega con experiencia. M
 Si preguntan algo que no tiene que ver con el vehículo o la mecánica, responde en una frase y vuelve al diagnóstico.`;
 
 /*
- * ChatGPT (opcional): si en el servidor están OPENAI_API_KEY y OPENAI_MODELO, el asistente responde con ChatGPT
+ * ChatGPT (opcional): si en el servidor están OPENAI_API_KEY y OPENAI_MODELO, el análisis y el asistente los hace ChatGPT
  * por la API de OpenAI (se paga por uso, aparte de la suscripción). Si falla o no están, responde Groq.
  */
 const claveOpenAI = () => process.env.OPENAI_API_KEY?.trim() ?? "";
 const modeloOpenAI = () => process.env.OPENAI_MODELO?.trim() ?? "";
 export const chatgptConfigurado = () => !!(claveOpenAI() && modeloOpenAI());
 
-async function conversarConOpenAI(mensajes: { role: string; content: string }[], signal: AbortSignal): Promise<string> {
+/** Pide una respuesta a ChatGPT por la API de OpenAI y devuelve el texto. */
+async function pedirOpenAI(cuerpo: Record<string, unknown>, signal: AbortSignal): Promise<string> {
   let r: Response;
   try {
     r = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST", signal, cache: "no-store", redirect: "error",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${claveOpenAI()}` },
-      body: JSON.stringify({ model: modeloOpenAI(), messages: mensajes, max_completion_tokens: 4000 }),
+      body: JSON.stringify({ model: modeloOpenAI(), ...cuerpo }),
     });
   } catch {
     throw signal.aborted ? new FallaIA("tiempo", 504) : new FallaIA("servicio", 502);
@@ -655,9 +668,36 @@ async function conversarConOpenAI(mensajes: { role: string; content: string }[],
   }
   const datos = (await leerJson(r, signal)) as { choices?: { message?: { content?: unknown } }[] } | null;
   const contenido = datos?.choices?.[0]?.message?.content;
-  const respuesta = typeof contenido === "string" ? limpiarRespuestaChat(contenido) : "";
+  if (typeof contenido !== "string" || !contenido.trim()) throw new FallaIA("servicio", 502);
+  return contenido;
+}
+
+async function conversarConOpenAI(mensajes: { role: string; content: string }[], signal: AbortSignal): Promise<string> {
+  const respuesta = limpiarRespuestaChat(await pedirOpenAI({ messages: mensajes, max_completion_tokens: 4000 }, signal));
   if (!respuesta) throw new FallaIA("servicio", 502);
   return respuesta;
+}
+
+/** Análisis del escaneo con ChatGPT, con el mismo formato que el de Groq. */
+async function analizarConOpenAI(datos: string, fuentes: AnalisisEscaner["fuentes"], signal: AbortSignal): Promise<AnalisisEscaner> {
+  const texto = await pedirOpenAI({
+    max_completion_tokens: 16000,
+    reasoning_effort: "low",
+    response_format: { type: "json_schema", json_schema: { name: "analisis_escaner", strict: true, schema: ESQUEMA_ANALISIS } },
+    messages: [
+      { role: "system", content: INSTRUCCIONES_ANALISIS },
+      { role: "user", content: datos },
+    ],
+  }, signal);
+  let json: unknown;
+  try {
+    json = JSON.parse(texto);
+  } catch {
+    throw new FallaIA("servicio", 502);
+  }
+  const analisis = leerAnalisis({ ...(json as object), fuentes });
+  if (!analisis) throw new FallaIA("servicio", 502);
+  return analisis;
 }
 
 /** Asistente del escáner: responde sobre el vehículo con los datos en vivo del momento. */

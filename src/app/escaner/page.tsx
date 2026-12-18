@@ -173,7 +173,7 @@ function Analisis({ analisis, codigos, guias, para, vehiculo, comparacion, alUbi
 }) {
   return (
     <article className="panel escaner-analisis" id="r-analisis">
-      <h2><Sparkles size={24} aria-hidden="true" /> Análisis</h2>
+      <h2><Sparkles size={24} aria-hidden="true" /> Análisis{analisis.motor && <span className="analisis-motor">{analisis.motor === "chatgpt" ? "Hecho con ChatGPT" : "Hecho con Groq"}</span>}</h2>
       {analisis.resumen && <p className="escaner-resumen">{analisis.resumen}</p>}
       {analisis.ojo.map((o) => <p key={o} className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> {o}</p>)}
       {analisis.sistema && (

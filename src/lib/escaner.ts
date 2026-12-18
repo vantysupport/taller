@@ -197,6 +197,8 @@ export interface AnalisisEscaner {
   datos_clave?: string[];
   /** Qué buscar en internet para este caso: diagramas, boletines, fallas conocidas. */
   buscar?: string[];
+  /** Qué IA lo hizo. Los análisis antiguos no lo traen (fueron de Groq). */
+  motor?: "chatgpt" | "groq";
 }
 
 /** Lo que se envía para analizar. No lleva patente, VIN ni datos del cliente. */
@@ -548,6 +550,7 @@ export function leerAnalisis(x: unknown): AnalisisEscaner | null {
   if (sistema) Object.assign(analisis, { sistema });
   Object.assign(analisis, conLista("datos_clave", lista(x.datos_clave, 6, 400)), conLista("buscar", busquedas(x.buscar, 4)));
   if (disposicion) Object.assign(analisis, { disposicion });
+  if (x.motor === "chatgpt" || x.motor === "groq") Object.assign(analisis, { motor: x.motor });
   return analisis.resumen || analisis.causas.length ? analisis : null;
 }
 
