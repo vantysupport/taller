@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenText, CalendarClock, CarFront, CircleHelp, ClipboardList, History, House, Menu, Mic, ScanLine, Settings, Smartphone, Tag, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Bell, BookOpenText, CalendarClock, CarFront, CircleHelp, ClipboardList, History, House, LogOut, Maximize2, Menu, Mic, Minimize2, ScanLine, Settings, Smartphone, Tag, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -15,6 +15,7 @@ import { cargarDatos, cerrarAviso, modoDemo, olvidarSesion, useTaller } from "@/
 import { Acceso } from "./Acceso";
 import { Asistente } from "./Asistente";
 import { AvisosCitas } from "./AvisosCitas";
+import { CABECERAS } from "./Piezas";
 import { AvisoLlamada, LlamarConVoz } from "./LlamarConVoz";
 
 interface Seccion {
@@ -52,6 +53,47 @@ export const OTRAS = [...FRECUENTES, ...RESTO];
 const MAS: Seccion = { ruta: "/mas", nombre: "Más", ayuda: "", Icono: Menu };
 const rutas = (s: Seccion[]) => s.map((x) => x.ruta);
 
+/** El título de cada pantalla para la barra de arriba. */
+const TITULOS: Record<string, string> = {
+  "/": "Panel principal", "/orden": "Ficha del vehículo", "/vehiculo": "Ficha del vehículo", "/nueva": "Nuevo ingreso", "/anotar": "Anotar trabajo",
+  "/cita": "Cita", "/codigos": "Escáner y códigos",
+  ...Object.fromEntries([VEHICULOS, HISTORIAL, ...OTRAS, MAS].map((s) => [s.ruta, s.nombre])),
+};
+
+/** Barra de arriba (en el computador): dónde estoy, los avisos y pantalla completa. */
+function BarraPagina({ ruta, avisos, abiertos, alAvisos }: { ruta: string; avisos: number; abiertos: boolean; alAvisos: () => void }) {
+  const taller = useTaller((s) => s.perfil.nombre_taller);
+  const [completa, setCompleta] = useState(false);
+  useEffect(() => {
+    const cambio = () => setCompleta(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", cambio);
+    return () => document.removeEventListener("fullscreenchange", cambio);
+  }, []);
+  const titulo = TITULOS[ruta] ?? "repar.mecanic";
+  return (
+    <header className="barra-pagina">
+      <div className="barra-pagina-texto">
+        <p className="barra-pagina-titulo">{titulo}</p>
+        <p className="barra-pagina-sub">{taller || "repar.mecanic"} · {CABECERAS[ruta]?.detalle ?? "Gestión del taller"}</p>
+      </div>
+      <div className="barra-pagina-acciones">
+        <button
+          type="button" className="barra-boton" aria-label={completa ? "Salir de pantalla completa" : "Pantalla completa"} title={completa ? "Salir de pantalla completa" : "Pantalla completa"}
+          onClick={() => (document.fullscreenElement ? void document.exitFullscreen() : void document.documentElement.requestFullscreen?.().catch(() => undefined))}
+        >
+          {completa ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={20} aria-hidden="true" />}
+        </button>
+        {ruta !== "/" && (
+          <button type="button" className={`barra-boton campana${avisos ? " con-avisos" : ""}`} aria-expanded={abiertos} aria-label={avisos ? `Avisos: ${avisos}` : "Sin avisos"} title="Avisos" onClick={alAvisos}>
+            <Bell size={20} aria-hidden="true" />
+            {avisos > 0 && <span className="campana-numero">{avisos}</span>}
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
 export function Marco({ children }: { children: ReactNode }) {
   const ruta = usePathname();
   const sesion = useTaller((s) => s.sesion);
@@ -59,6 +101,12 @@ export function Marco({ children }: { children: ReactNode }) {
   const avisos = useTaller((s) => s.avisos);
   const [recuperando, setRecuperando] = useState(false);
   const asistente = usePanel((s) => s.abierto);
+  const correo = useTaller((s) => s.correo);
+  const taller = useTaller((s) => s.perfil.nombre_taller);
+  const [nAvisos, setNAvisos] = useState(0);
+  const [verAvisos, setVerAvisos] = useState(false);
+  // Al cambiar de pantalla, el panel de avisos se cierra.
+  useEffect(() => setVerAvisos(false), [ruta]);
 
   useEffect(() => aplicarLetra(letraGuardada()), []);
   useEffect(() => vigilarResumenes(), []);
@@ -114,9 +162,13 @@ export function Marco({ children }: { children: ReactNode }) {
       </div>
 
       <nav className="menu" aria-label="Principal">
-        <Link href="/" className="menu-logo">
+        <Link href="/" className="menu-taller">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="repar.mecanic" width={960} height={556} />
+          <img src="/icono-192.png" alt="" width={192} height={192} />
+          <span>
+            <strong>{taller || "repar.mecanic"}</strong>
+            <span className="menu-rol"><Wrench size={12} aria-hidden="true" /> Taller mecánico</span>
+          </span>
         </Link>
         {listo && (
           <button type="button" className="menu-hablar" onClick={abrirAsistente}><span><Mic size={26} aria-hidden="true" /></span><span>Hablar</span></button>
@@ -133,9 +185,20 @@ export function Marco({ children }: { children: ReactNode }) {
           {[{ ...MAS, incluye: rutas(RESTO) }].map(enlace)}
         </div>
         {modoDemo && <p className="menu-demo"><strong>Modo demo</strong>Los datos son de ejemplo y quedan solo en este navegador.</p>}
+        <div className="menu-usuario">
+          <Link href="/ajustes" className="menu-persona" aria-label="Ajustes de la cuenta">
+            <span className="menu-avatar" aria-hidden="true">{(taller || correo || "R").trim().charAt(0).toUpperCase()}</span>
+            <span><strong>{taller || "repar.mecanic"}</strong><small>{correo ?? (modoDemo ? "Modo demo" : "")}</small></span>
+            <Settings size={18} aria-hidden="true" />
+          </Link>
+          {supabase && (
+            <button type="button" className="menu-salir" onClick={() => void supabase!.auth.signOut({ scope: "local" })}><LogOut size={18} aria-hidden="true" /> Cerrar sesión</button>
+          )}
+        </div>
       </nav>
 
       <main id="contenido" className="contenido">
+        {listo && <BarraPagina ruta={ruta} avisos={nAvisos} abiertos={verAvisos} alAvisos={() => setVerAvisos((v) => !v)} />}
         {sesion === "cargando" && <p className="cargando" role="status">Cargando el taller…</p>}
         {sesion === "error" && (
           <div className="vacio">
@@ -144,7 +207,11 @@ export function Marco({ children }: { children: ReactNode }) {
             <button type="button" className="boton" onClick={() => window.location.reload()}>Reintentar</button>
           </div>
         )}
-        {listo && <AvisosCitas />}
+        {listo && (
+          <div className={`avisos-zona${ruta === "/" ? " en-inicio" : verAvisos ? " flotante abierto" : " flotante"}`}>
+            <AvisosCitas alContar={setNAvisos} />
+          </div>
+        )}
         {listo && children}
       </main>
 

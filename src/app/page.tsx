@@ -1,13 +1,14 @@
 "use client";
 
 import {
-  CalendarClock, CalendarDays, CalendarPlus, CarFront, ChevronRight, CircleCheck, Clock, HandCoins, Hourglass, Mic, NotebookPen, SquarePen, TriangleAlert, Wallet, Wrench,
+  BarChart3, CalendarClock, CalendarDays, CalendarPlus, CarFront, ChevronRight, CircleCheck, Clock, HandCoins, Hourglass, Mic, NotebookPen, SquarePen, TriangleAlert, Wallet, Wrench,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
 import { Buscador } from "@/componentes/Buscador";
+import { Contador, GraficoSemana, Indicador, Reloj } from "@/componentes/Panel";
 import { nombreAuto } from "@/componentes/FilaOrden";
 import { EstadoPago, Placa } from "@/componentes/Piezas";
 import { TextoTiempo, useAhora } from "@/componentes/Tiempo";
@@ -39,14 +40,6 @@ function frase(enTaller: number, terminados: number, citas: number): string {
   return `Hay ${enLista([`${plural(enTaller, "vehículo", "vehículos")} en el taller`, ...hoy])}.`;
 }
 
-function Cifra({ href, Icono, valor, texto, tono = "" }: { href: string; Icono: LucideIcon; valor: string; texto: string; tono?: string }) {
-  return (
-    <Link href={href} className={`cifra ${tono}`}>
-      <span className="cifra-icono"><Icono aria-hidden="true" /></span>
-      <span className="cifra-texto"><strong>{valor}</strong><span>{texto}</span></span>
-    </Link>
-  );
-}
 
 /** Un vehículo del tablero: qué es, de quién, cuánto lleva y cuánto avanzó. */
 function Tarjeta({ orden, suyos, ahora }: { orden: Orden; suyos: Trabajo[]; ahora: number }) {
@@ -134,6 +127,26 @@ function Inicio() {
     [eventos, hoy],
   );
 
+  // Los últimos 7 días: vehículos que entraron y que se terminaron cada día.
+  const semana = useMemo(() => {
+    const dias = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(ahora);
+      d.setDate(d.getDate() - i);
+      const clave = diaDe(d.getTime());
+      dias.push({
+        dia: clave,
+        nombre: capitalizar(d.toLocaleDateString("es-CL", { weekday: "short" }).replace(".", "")),
+        a: ordenes.filter((o) => o.estado !== "cancelado" && diaDe(o.creado_en) === clave).length,
+        b: ordenes.filter((o) => o.estado === "terminado" && o.terminado_en && diaDe(o.terminado_en) === clave).length,
+      });
+    }
+    return dias;
+  }, [ordenes, ahora]);
+  const ingresosSemana = semana.reduce((n, d) => n + d.a, 0);
+  const entregadosSemana = semana.reduce((n, d) => n + d.b, 0);
+  const plata = (n: number) => dinero(Math.round(n), perfil);
+
   const fecha = capitalizar(new Date(ahora).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" }));
   const filaCita = (c: (typeof agenda)[number]) => {
     const vehiculo = vehiculoDe(c, vehiculos);
@@ -153,18 +166,20 @@ function Inicio() {
 
   return (
     <div className="inicio">
-      <header className="inicio-cabecera">
-        <p className="inicio-fecha">{fecha}</p>
-        <h1>{saludo(new Date(ahora).getHours())}</h1>
-        <p className="inicio-resumen">{frase(enTaller.length, terminadosHoy.length, citasHoy.length)}</p>
-      </header>
-
-      {(urgentes.length > 0 || atrasadas.length > 0) && (
-        <div className="alertas" role="status">
-          {urgentes.length > 0 && <Link href={`/orden?id=${urgentes[0].id}`} className="alerta"><TriangleAlert aria-hidden="true" /> {plural(urgentes.length, "vehículo tiene", "vehículos tienen")} un trabajo urgente</Link>}
-          {atrasadas.length > 0 && <Link href="/citas" className="alerta"><Clock aria-hidden="true" /> {plural(atrasadas.length, "cita ya pasó", "citas ya pasaron")} y sigue pendiente</Link>}
+      <header className="inicio-cabecera inicio-portada">
+        <div className="portada-texto">
+          <p className="inicio-fecha">{fecha}</p>
+          <h1>{saludo(new Date(ahora).getHours())}, <span className="portada-nombre">{perfil.nombre_taller || "taller"}</span> <span className="portada-mano" aria-hidden="true">👋</span></h1>
+          <p className="inicio-resumen">{frase(enTaller.length, terminadosHoy.length, citasHoy.length)}</p>
+          <p className="portada-chips">
+            <Link href="/citas" className="chip verde"><CalendarDays aria-hidden="true" /> {plural(citasHoy.length, "cita hoy", "citas hoy")}</Link>
+            <Link href="/vehiculos" className="chip azul"><CarFront aria-hidden="true" /> {enTaller.length} en el taller</Link>
+            {urgentes.length > 0 && <Link href={`/orden?id=${urgentes[0].id}`} className="chip ambar"><TriangleAlert aria-hidden="true" /> {plural(urgentes.length, "urgente", "urgentes")}</Link>}
+            {atrasadas.length > 0 && <Link href="/citas" className="chip rojo"><Clock aria-hidden="true" /> {plural(atrasadas.length, "cita atrasada", "citas atrasadas")}</Link>}
+          </p>
         </div>
-      )}
+        <Reloj />
+      </header>
 
       <div className="inicio-acciones">
         <button type="button" className="accion-hablar" onClick={pedirGuia}>
@@ -180,12 +195,12 @@ function Inicio() {
 
       <section className="seccion" aria-labelledby="titulo-hoy">
         <h2 id="titulo-hoy">Hoy en el taller</h2>
-        <div className="cifras-hoy">
-          <Cifra href="/vehiculos" Icono={CarFront} valor={String(enTaller.length)} texto="En el taller" />
-          <Cifra href="/historial" Icono={CircleCheck} valor={String(terminadosHoy.length)} texto="Terminados hoy" tono="verde" />
-          <Cifra href="/citas" Icono={CalendarDays} valor={String(citasHoy.length)} texto="Citas hoy" tono="violeta" />
-          <Cifra href="/cobros" Icono={Wallet} valor={dinero(cobradoHoy, perfil)} texto="Cobrado hoy" tono="verde" />
-          <Cifra href="/cobros?ver=deudas" Icono={HandCoins} valor={dinero(porCobrar, perfil)} texto="Te deben" tono={porCobrar > 0 ? "ambar" : ""} />
+        <div className="indicadores">
+          <Indicador href="/vehiculos" titulo="En el taller" Icono={CarFront} valor={<Contador valor={enTaller.length} />} detalle={`${porEmpezar.length} por empezar · ${enReparacion.length} en reparación`} />
+          <Indicador href="/historial" titulo="Terminados hoy" Icono={CircleCheck} tono="verde" valor={<Contador valor={terminadosHoy.length} />} detalle={`${entregadosSemana} en los últimos 7 días`} />
+          <Indicador href="/citas" titulo="Citas hoy" Icono={CalendarDays} tono="violeta" valor={<Contador valor={citasHoy.length} />} detalle={atrasadas.length ? `${atrasadas.length} atrasada${atrasadas.length === 1 ? "" : "s"}` : `${citasManana.length} mañana`} destacado={atrasadas.length > 0} />
+          <Indicador href="/cobros" titulo="Cobrado hoy" Icono={Wallet} tono="verde" valor={<Contador valor={cobradoHoy} formato={plata} />} detalle="Pagos recibidos hoy" />
+          <Indicador href="/cobros?ver=deudas" titulo="Te deben" Icono={HandCoins} tono="ambar" valor={<Contador valor={porCobrar} formato={plata} />} detalle={porCobrar > 0 ? "Requieren seguimiento" : "Todo al día"} destacado={porCobrar > 0} />
         </div>
       </section>
 
@@ -203,6 +218,14 @@ function Inicio() {
         </section>
 
         <div className="inicio-lado">
+          <section className="panel" aria-labelledby="titulo-semana">
+            <div className="panel-titulo">
+              <h2 id="titulo-semana"><span className="titulo-icono"><BarChart3 aria-hidden="true" /></span> Últimos 7 días</h2>
+              <strong className="panel-cifra">{ingresosSemana}</strong>
+            </div>
+            <GraficoSemana dias={semana} nombreA="Ingresados" nombreB="Terminados" />
+          </section>
+
           <section className="panel" aria-labelledby="titulo-agenda">
             <div className="panel-titulo">
               <h2 id="titulo-agenda">Agenda</h2>

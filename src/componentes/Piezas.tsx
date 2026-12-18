@@ -139,7 +139,7 @@ export function CampoFecha({ etiqueta, valor, conHora = false, alGuardar }: {
 }
 
 /** El ícono y la línea que explica cada sección, para la cabecera de su página. */
-const CABECERAS: Record<string, { Icono: LucideIcon; detalle: string }> = {
+export const CABECERAS: Record<string, { Icono: LucideIcon; detalle: string }> = {
   "/vehiculos": { Icono: CarFront, detalle: "Los vehículos que están en el taller y los que ya se entregaron." },
   "/historial": { Icono: History, detalle: "Todo lo que se ha hecho en el taller, por fecha." },
   "/citas": { Icono: CalendarClock, detalle: "Agenda de visitas, confirmaciones y recordatorios por WhatsApp." },

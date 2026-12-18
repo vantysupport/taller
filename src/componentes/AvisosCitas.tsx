@@ -14,7 +14,7 @@ import { capitalizar } from "@/lib/texto";
 import { useAhora } from "./Tiempo";
 
 /** Avisa de las citas desde cualquier pantalla: aquí mismo y, si se activó, con una notificación del equipo. */
-export function AvisosCitas() {
+export function AvisosCitas({ alContar }: { alContar?: (n: number) => void } = {}) {
   const router = useRouter();
   const { citas, clientes, vehiculos, perfil } = useTaller();
   const permiso = usePermiso((s) => s.permiso);
@@ -148,7 +148,9 @@ export function AvisosCitas() {
         );
       }),
   ];
-  if (!lista.length) return null;
+  const cuantos = lista.length;
+  useEffect(() => alContar?.(cuantos), [cuantos, alContar]);
+  if (!cuantos) return null;
   // Se ve el primero; los demás se abren con un toque, para que los avisos no tapen la pantalla.
   return (
     <section className="avisos-citas" role="status" aria-label="Avisos">
