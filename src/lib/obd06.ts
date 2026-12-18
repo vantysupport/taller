@@ -135,7 +135,7 @@ export function leerModo06(trs: TramaObd[]): Prueba06[] {
       pruebas.push({ mid, tid, nombre: `${nombreMid(mid)}: ${nombreTid(mid, tid)}`, valor: escalar(v), min: escalar(mn), max: escalar(mx), unidad, pasa: v >= mn && v <= mx });
     }
   }
-  return pruebas.slice(0, 80);
+  return pruebas.slice(0, 400);
 }
 
 export interface Identificacion {

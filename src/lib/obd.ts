@@ -6,6 +6,7 @@
 import { normalizar } from "@/lib/texto";
 import { anioDeVin, marcaDeVin } from "@/lib/vin";
 import { leerIdentificacion, leerModo06, leerMonitores, type Identificacion, type Monitores, type Prueba06 } from "@/lib/obd06";
+import { leerFotos, leerRendimiento, proporcion, type FotoModulo, type Rendimiento } from "./obdMas";
 import { MAX_PARAMETROS } from "@/lib/escaner";
 import type { CodigoLeido, EstadoCodigo, LecturaEscaner, ParametroLeido } from "@/lib/escaner";
 
@@ -23,6 +24,8 @@ export interface ModuloLeido {
   /** Versión de software y número de serie, si el módulo los dice. */
   software?: string;
   serie?: string;
+  /** El cuadro congelado que guardó este módulo con cada falla (UDS 19 04). */
+  fotos?: FotoModulo[];
 }
 
 export interface RedLeida {
@@ -49,6 +52,8 @@ export interface RedLeida {
   /** Modo 06: las pruebas que hizo el computador, con sus límites. */
   pruebas?: Prueba06[];
   identificacion?: Identificacion;
+  /** Modo 09: cuántas veces terminó cada monitor frente a cuántas pudo. */
+  rendimiento?: Rendimiento;
 }
 
 /** Un dato grabado en vivo: los segundos y el valor en cada momento. */
@@ -70,7 +75,7 @@ export interface LecturaObd {
 }
 
 interface Par { c: string; r: string }
-interface ModuloCrudo { software?: unknown; serie?: unknown; id: string; presente?: string; nombre?: string; pieza?: string; dtc?: string; dtc_kwp?: string }
+interface ModuloCrudo { fotos?: unknown; software?: unknown; serie?: unknown; id: string; presente?: string; nombre?: string; pieza?: string; dtc?: string; dtc_kwp?: string }
 interface CrudoVivo { pids?: unknown; t?: unknown; m?: unknown }
 interface Crudo { vivo_sigue?: boolean; corte?: string; app?: string; vivo?: CrudoVivo; v?: number; elm?: string; bateria?: string; protocolo?: string; obd?: Par[]; sin_respuesta?: boolean; modulos?: ModuloCrudo[]; borrado?: boolean; despues?: Par[] }
 
@@ -455,7 +460,7 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
   };
 
   // Los módulos encontrados, con su nombre.
-  const crudos = (Array.isArray(crudo.modulos) ? crudo.modulos : []).filter(esObjeto).slice(0, 60)
+  const crudos = (Array.isArray(crudo.modulos) ? crudo.modulos : []).filter(esObjeto).slice(0, 256)
     .map((m) => ({ m, direccion: texto(m.id, 8).toUpperCase() }))
     .filter(({ direccion }) => /^[0-9A-F]{3}$/.test(direccion) || /^18DA[0-9A-F]{2}F1$/.test(direccion))
     // Solo vale si contestó con su propia dirección de respuesta (la suya + 8). Algunos ELM327 dejan pasar al
@@ -536,9 +541,14 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
     const fallas = codigosModulo(texto(m.dtc), texto(m.dtc_kwp), protocolo);
     const sinLectura = !tramas(texto(m.dtc), protocolo).some((t) => t.datos[0] === 0x59) && !tramas(texto(m.dtc_kwp), protocolo).some((t) => t.datos[0] === 0x58);
     for (const f of fallas) agregar(f.codigo, f.estado, nombre);
+    const fotos = leerFotos((Array.isArray(m.fotos) ? m.fotos : []).slice(0, 20).flatMap((r) => tramas(texto(r), protocolo)), datoVivo);
+    for (const f of fotos) {
+      for (const x of f.datos) parametros.push({ nombre: `Cuadro congelado de ${nombre} (${f.codigo}): ${x.nombre}`, valor: x.valor, unidad: x.unidad, modulo: `Cuadro congelado: ${nombre}` });
+    }
     modulos.push({
       direccion, nombre, probable, pieza: textoUds(texto(m.pieza), protocolo, 0xf187), fallas: 0, sinLectura,
       software: textoUds(texto(m.software), protocolo, 0xf189), serie: textoUds(texto(m.serie), protocolo, 0xf18c),
+      ...(fotos.length && { fotos }),
     });
   }
   for (const m of modulos) m.fallas = codigos.filter((c) => c.modulo === m.nombre).length;
@@ -565,6 +575,13 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
   for (const p of pruebas.filter((x) => !x.pasa || (x.mid >= 0xa2 && x.mid <= 0xad && x.valor > 0)).slice(0, 15)) {
     parametros.push({ nombre: `Prueba del computador: ${p.nombre}`, valor: `${p.valor}${p.pasa ? "" : " (NO PASA)"}`, unidad: p.unidad, modulo: "Pruebas (modo 06)" });
   }
+  const rendimiento = leerRendimiento(tramas(de0("0908"), protocolo), tramas(de0("090B"), protocolo));
+  if (rendimiento) {
+    for (const x of rendimiento.lista) {
+      const p = proporcion(x);
+      parametros.push({ nombre: `Rendimiento del monitor: ${x.nombre}`, valor: `${x.completadas} de ${x.condiciones}${p !== null ? ` (${p.toFixed(2)})` : ""}`, unidad: "", modulo: "Rendimiento de monitores (modo 09)" });
+    }
+  }
   const identificacion = leerIdentificacion(tramas(de0("0904"), protocolo), tramas(de0("0906"), protocolo), tramas(de0("090A"), protocolo));
   // Cuántos datos en vivo dice tener el auto: los bits de los mapas 0100, 0120, 0140…
   const ofrecidos = new Set<number>();
@@ -586,7 +603,7 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
 
   return {
     ...(vivo.length && { vivo }),
-    lectura: { vehiculo: { marca: marcaVin, modelo: "", anio: anioVin ? String(anioVin) : "", vin, km: "" }, codigos: codigos.slice(0, 40), parametros: parametros.slice(0, MAX_PARAMETROS) },
+    lectura: { vehiculo: { marca: marcaVin, modelo: "", anio: anioVin ? String(anioVin) : "", vin, km: "" }, codigos: codigos.slice(0, 200), parametros: parametros.slice(0, MAX_PARAMETROS) },
     red: {
       protocolo,
       nombreRed: PROTOCOLOS[protocolo] ?? "Desconocida",
@@ -602,6 +619,7 @@ export function leerResultadoElm(base64: string, marca = ""): LecturaObd | null 
       ...(monitores?.lista.length && { monitores }),
       ...(pruebas.length && { pruebas }),
       ...(hayId && { identificacion }),
+      ...(rendimiento && { rendimiento }),
       ...(seBorro && { borrado: { aceptado: crudo.borrado === true, antes, volvieron: [...new Set([...codigosObd(de("03"), protocolo, 0x03), ...codigosObd(de("07"), protocolo, 0x07)].map((c) => c.codigo))] } }),
     },
     sinRespuesta: crudo.sin_respuesta === true,

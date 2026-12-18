@@ -1503,3 +1503,11 @@ input::placeholder, textarea::placeholder { color: #5b6784; opacity: 1; }
 .ficha-apartado h3 { display: flex; align-items: center; gap: 0.5rem; margin-top: 0; color: var(--marino); }
 .ficha-apartado h3 svg { color: var(--azul); }
 @media (max-width: 640px) { .codigo-partes { grid-template-columns: 1fr 1fr; } .ficha-codigo-numero { font-size: 1.2rem; } }
+
+/* Cuadro congelado de cada módulo */
+.obd-foto { margin-top: 0.5rem; border: 1px solid var(--linea); border-radius: 10px; padding: 0.4rem 0.7rem; background: #f7f9fd; }
+.obd-foto summary { cursor: pointer; padding: 0.2rem 0; }
+.obd-foto-falla { padding: 0.5rem 0; border-top: 1px dashed var(--linea); }
+.obd-foto-falla p { margin: 0.2rem 0; }
+.obd-foto-falla code { overflow-wrap: anywhere; }
+.obd-foto-dato { display: contents; }

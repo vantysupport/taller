@@ -55,7 +55,7 @@ import java.util.UUID;
  */
 public class LeerAutoActivity extends Activity {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    private static final String VERSION = "1.3.8";
+    private static final String VERSION = "1.3.9";
     /** El vehículo es diésel (lo dice el Escáner): no se juzgan el MAP, la mariposa ni la sonda como en bencina. */
     private static volatile boolean diesel;
     private static final String SITIO = "https://taller-seven-rust.vercel.app/escaner";
@@ -360,6 +360,18 @@ public class LeerAutoActivity extends Activity {
         }
         if (largo >= 0 && d.size() > largo) return new ArrayList<>(d.subList(0, largo));
         return d;
+    }
+
+    /** Los pedidos «1904 + código + FF» para el cuadro congelado de cada falla guardada o pendiente (hasta 20). */
+    static List<String> pedidosFoto(List<Integer> d) {
+        List<String> salida = new ArrayList<>();
+        if (d.size() < 3 || d.get(0) != 0x59 || d.get(1) != 0x02) return salida;
+        for (int i = 3; i + 3 < d.size() && salida.size() < 20; i += 4) {
+            int a = d.get(i), b = d.get(i + 1), c = d.get(i + 2), st = d.get(i + 3);
+            if ((a == 0 && b == 0) || (st & 0x2D) == 0) continue;
+            salida.add(String.format(Locale.ROOT, "1904%02X%02X%02XFF", a, b, c));
+        }
+        return salida;
     }
 
     /** Cuántas fallas tiene un módulo (UDS 59 02 o KWP 58), o -1 si no dejó leerlas. */
@@ -1263,7 +1275,7 @@ public class LeerAutoActivity extends Activity {
         pasoVivo(2);
         String[] datos = soportados.isEmpty() ? DATOS : soportados.toArray(new String[0]);
         // Códigos, monitores, identificación (VIN, calibración, CVN y nombre del computador) y los datos en vivo.
-        String[] base = { "0101", "03", "07", "0A", "0902", "0904", "0906", "090A" };
+        String[] base = { "0101", "03", "07", "0A", "0902", "0904", "0906", "0908", "090A", "090B" };
         String[] todos = concatenar(base, datos);
         try {
             for (int i = 0; i < todos.length; i++) {
@@ -1352,7 +1364,6 @@ public class LeerAutoActivity extends Activity {
             List<String> congelado = new ArrayList<>();
             if (soportados.isEmpty()) for (String c : CONGELADO) { if (!c.equals("020200")) congelado.add(c); }
             else for (String c : soportados) {
-                if (congelado.size() >= 40) break;
                 congelado.add("02" + c.substring(2) + "00");
             }
             for (int i = 0; i < congelado.size(); i++) {
@@ -1369,9 +1380,9 @@ public class LeerAutoActivity extends Activity {
         obd.put(par("0600", inicio06));
         if (!respondio(inicio06)) return;
         List<String> mids = pidsSoportados("46", inicio06, obd);
-        for (int i = 0; i < mids.size() && i < 60; i++) {
+        for (int i = 0; i < mids.size(); i++) {
             String c = "06" + mids.get(i).substring(2);
-            decir("Leyendo las pruebas que hizo el computador… (" + (i + 1) + " de " + Math.min(60, mids.size()) + ")", 90 + (i * 8 / Math.max(1, Math.min(60, mids.size()))));
+            decir("Leyendo las pruebas que hizo el computador… (" + (i + 1) + " de " + mids.size() + ")", 90 + (i * 8 / Math.max(1, mids.size())));
             obd.put(par(c, cmdSeguro(c, 4000, "las pruebas del computador")));
         }
     }
@@ -1422,6 +1433,16 @@ public class LeerAutoActivity extends Activity {
             String dtc = cmdSeguro("1902FF", 4000, q);
             m.put("dtc", dtc);
             if (dtc.replace(" ", "").contains("7F19") || !respondio(dtc)) m.put("dtc_kwp", cmdSeguro("1800FF00", 4000, q));
+            // El cuadro congelado de cada falla de este módulo (UDS 19 04, solo lectura).
+            List<String> pedidos = pedidosFoto(datosCan(dtc));
+            if (!pedidos.isEmpty()) {
+                JSONArray fotos = new JSONArray();
+                for (int k = 0; k < pedidos.size(); k++) {
+                    buscandoVivo("Leyendo el cuadro congelado de " + nombreVivo(m.getString("id")) + " (" + (k + 1) + " de " + pedidos.size() + ")…");
+                    fotos.put(cmdSeguro(pedidos.get(k), 3000, q));
+                }
+                m.put("fotos", fotos);
+            }
             modulos.put(m);
             moduloVivo(m.getString("id"), dtc, m.optString("dtc_kwp", ""));
         }

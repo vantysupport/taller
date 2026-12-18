@@ -6,8 +6,9 @@
  * Solo se mandan comandos de lectura (los mismos que la app de Android 1.3). Borrar códigos se hace desde la app.
  */
 import { numeroProtocolo, PRIORIDAD_VIVO, tramas } from "@/lib/obd";
+import { pedidosFoto } from "@/lib/obdMas";
 
-export const VERSION_WEB = "web-1.3.8";
+export const VERSION_WEB = "web-1.3.9";
 
 /** Un canal de texto con el ELM327 (puerto serie o BLE). */
 export interface Canal {
@@ -273,7 +274,7 @@ export async function escanear(elm: Elm, avisar: Avisar, senal: AbortSignal, alE
   r._soportados = sop;
   alEvento({ tipo: "protocolo", protocolo: r.protocolo, ofrece: sop.length });
   alEvento({ tipo: "paso", paso: "datos" });
-  const todos = ["0101", "03", "07", "0A", "0902", "0904", "0906", "090A", ...(sop.length ? sop : DATOS)];
+  const todos = ["0101", "03", "07", "0A", "0902", "0904", "0906", "0908", "090A", "090B", ...(sop.length ? sop : DATOS)];
   // Si el ELM327 se corta a mitad, se entrega lo que alcanzó a leer.
   const seguro = async (parte: NonNullable<ResultadoWeb["corte"]>, paso: () => Promise<void>) => {
     try {
@@ -325,7 +326,7 @@ async function congelado(elm: Elm, sop: string[], obd: Par[], avisar: Avisar) {
   const causa = await elm.cmd("020200", 3000);
   obd.push({ c: "020200", r: causa });
   if (respondio(causa) && !/42020{6}/.test(causa.replace(/\s/g, "").toUpperCase())) {
-    const cong = sop.length ? sop.slice(0, 40).map((c) => `02${c.slice(2)}00`) : CONGELADO;
+    const cong = sop.length ? sop.map((c) => `02${c.slice(2)}00`) : CONGELADO;
     for (let i = 0; i < cong.length; i++) {
       avisar(`Leyendo el cuadro congelado… (${i + 1} de ${cong.length})`, 32 + Math.round((i * 6) / cong.length));
       obd.push({ c: cong[i], r: await elm.cmd(cong[i], 3000) });
@@ -338,7 +339,7 @@ async function pruebas(elm: Elm, obd: Par[], avisar: Avisar, senal: AbortSignal)
   const i06 = await elm.cmd("0600", 4000);
   obd.push({ c: "0600", r: i06 });
   if (!respondio(i06)) return;
-  const mids = (await soportados(elm, "46", i06, obd, senal)).slice(0, 60);
+  const mids = await soportados(elm, "46", i06, obd, senal);
   for (let i = 0; i < mids.length; i++) {
     avisar(`Leyendo las pruebas que hizo el computador… (${i + 1} de ${mids.length})`, 90 + Math.round((i * 8) / mids.length));
     const c = `06${mids[i].slice(2)}`;
@@ -374,7 +375,15 @@ async function buscarModulos(elm: Elm, modulos: Record<string, string>[], avisar
     };
     m.dtc = await elm.cmd("1902FF", 4000);
     if (m.dtc.replace(/\s/g, "").includes("7F19") || !respondio(m.dtc)) m.dtc_kwp = await elm.cmd("1800FF00", 4000);
-    modulos.push(m);
+    // El cuadro congelado de cada falla de este módulo (UDS 19 04, solo lectura).
+    const pedidos = pedidosFoto(tramas(m.dtc, ext ? "7" : "6").find((t) => t.datos[0] === 0x59)?.datos ?? []);
+    const fotos: string[] = [];
+    for (const p of pedidos) {
+      if (senal.aborted) break;
+      fotos.push(await elm.cmd(p, 3000));
+    }
+    const conFotos: Record<string, string | string[]> = fotos.length ? { ...m, fotos } : m;
+    modulos.push(conFotos as Record<string, string>);
     alEvento({ tipo: "modulo", modulo: m, ext });
   }
   await elm.cmd("ATCRA", 1000);

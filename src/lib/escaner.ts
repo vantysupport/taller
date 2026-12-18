@@ -11,7 +11,7 @@ import { leerZona, type Zona } from "./zonas";
  */
 
 export const MAX_CODIGOS = 40;
-export const MAX_PARAMETROS = 180;
+export const MAX_PARAMETROS = 400;
 /** Texto del PDF que se envía a la IA. */
 export const MAX_TEXTO_INFORME = 30_000;
 export const MAX_CAPTURAS = 8;

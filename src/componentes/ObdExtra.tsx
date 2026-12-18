@@ -1,9 +1,10 @@
 "use client";
 
-import { Activity, BadgeCheck, CircleCheck, Clock, Cpu, Download, FlaskConical } from "lucide-react";
+import { Activity, BadgeCheck, Camera, CircleCheck, Clock, Cpu, Download, FlaskConical, Gauge } from "lucide-react";
 import Link from "next/link";
 import { VERSION_APK } from "@/lib/android";
 import type { RedLeida, SerieVivo } from "@/lib/obd";
+import { proporcion, type Rendimiento as DatosRendimiento } from "@/lib/obdMas";
 
 /** Lo que entrega el ELM327 además de los códigos: monitores, pruebas del computador, identificación y la grabación en vivo. */
 export function ObdExtra({ red, vivo, appAntigua }: { red: RedLeida; vivo?: SerieVivo[]; appAntigua: boolean }) {
@@ -22,8 +23,10 @@ export function ObdExtra({ red, vivo, appAntigua }: { red: RedLeida; vivo?: Seri
       {!appAntigua && red.ofrece ? <p className="suave">El computador del motor ofrece {red.ofrece} datos en vivo: se leyeron todos.</p> : null}
 
       {red.monitores && <Monitores m={red.monitores} />}
+      {red.rendimiento && red.rendimiento.lista.length > 0 && <Rendimiento r={red.rendimiento} />}
       {vivo && vivo.length > 0 && <GrabacionVivo series={vivo} />}
       {red.pruebas && red.pruebas.length > 0 && <Pruebas pruebas={red.pruebas} />}
+      {red.modulos.some((m) => m.fotos?.length) && <FotosModulos red={red} />}
       {red.identificacion && <Identificacion id={red.identificacion} />}
     </div>
   );
@@ -96,6 +99,68 @@ function Pruebas({ pruebas }: { pruebas: NonNullable<RedLeida["pruebas"]> }) {
           </table>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Modo 09: cuántas veces terminó cada monitor frente a cuántas veces pudo hacerlo. */
+function Rendimiento({ r }: { r: DatosRendimiento }) {
+  const bajos = r.lista.filter((m) => { const p = proporcion(m); return p !== null && p < 0.1 && m.condiciones >= 5; });
+  return (
+    <section className="obd-bloque">
+      <h3><Gauge size={22} aria-hidden="true" /> Rendimiento de los monitores (modo 09)</h3>
+      <p className={bajos.length ? "obd-alerta" : "suave"}>
+        {bajos.length
+          ? <>{bajos.length === 1 ? "Un monitor casi nunca termina" : `${bajos.length} monitores casi nunca terminan`} su prueba ({bajos.map((m) => m.nombre).join(", ")}). Puede ser la forma de manejar (viajes cortos) o algo que impide la prueba: revisa los códigos pendientes y los datos de ese sistema.</>
+          : <>Cuántas veces el computador terminó cada prueba frente a las veces que pudo hacerla. Lo normal es que la proporción sea de 0,1 o más (en EE. UU. se pide 0,336 en la mayoría).</>}
+        {" "}Viajes válidos: <strong>{r.viajes}</strong> · veces que se puso el contacto: <strong>{r.encendidos}</strong> · motor {r.diesel ? "diésel" : "bencinero"}.
+      </p>
+      <div className="obd-tabla">
+        <table>
+          <thead><tr><th>Monitor</th><th>Terminó</th><th>Pudo</th><th>Proporción</th></tr></thead>
+          <tbody>
+            {r.lista.map((m) => {
+              const p = proporcion(m);
+              const bajo = p !== null && p < 0.1 && m.condiciones >= 5;
+              return (
+                <tr key={m.nombre} className={bajo ? "no-pasa" : ""}>
+                  <td>{m.nombre}</td><td>{m.completadas}</td><td>{m.condiciones}</td>
+                  <td>{p === null ? "—" : p.toFixed(2)} {bajo && <span className="insignia estado-dato-revisar">Baja</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** El cuadro congelado que guardó cada módulo con su falla (UDS 19 04). */
+function FotosModulos({ red }: { red: RedLeida }) {
+  const con = red.modulos.filter((m) => m.fotos?.length);
+  return (
+    <section className="obd-bloque">
+      <h3><Camera size={22} aria-hidden="true" /> Cuadro congelado de cada módulo</h3>
+      <p className="suave">Cómo estaba el auto cuando cada módulo guardó su falla. Sirve para saber si pasó en frío, en ralentí, andando o con la batería baja.</p>
+      {con.map((m) => (
+        <details key={m.direccion} className="obd-foto" open={con.length === 1}>
+          <summary><strong>{m.nombre}</strong> · {m.fotos!.length} {m.fotos!.length === 1 ? "falla" : "fallas"}</summary>
+          {m.fotos!.map((f, i) => (
+            <div key={`${f.codigo}-${i}`} className="obd-foto-falla">
+              <p><span className="codigo-letras">{f.codigo}</span></p>
+              {f.datos.length > 0 && (
+                <dl className="obd-id">
+                  {f.datos.map((x, k) => <div key={k} className="obd-foto-dato"><dt>{x.nombre}</dt><dd>{x.valor} {x.unidad}</dd></div>)}
+                </dl>
+              )}
+              {f.propios.length > 0 && (
+                <p className="suave">Datos propios del fabricante (se ven con su software): <code>{f.propios.join(" · ")}</code></p>
+              )}
+            </div>
+          ))}
+        </details>
+      ))}
     </section>
   );
 }
