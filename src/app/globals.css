@@ -1910,3 +1910,13 @@ a.chip:hover { transform: translateY(-1px); }
   .bloques-resultado, .globo-asistente, .globo-panel { display: none !important; }
 }
 @media (min-width: 1001px) { .bloques-resultado { flex-wrap: wrap; overflow: visible; } }
+
+/* Página de permiso para conectar ChatGPT. */
+.permiso-oauth { display: grid; gap: 0.9rem; max-width: 46rem; }
+.permiso-titulo { display: flex; align-items: center; gap: 0.6rem; font-size: 1.25rem; color: var(--marino); }
+.permiso-titulo svg { flex: none; color: var(--azul); }
+.permiso-columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.8rem; }
+.permiso-columnas > div { padding: 0.8rem 1rem; border-radius: var(--radio); background: var(--azul-claro); }
+.permiso-columnas h2 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.permiso-columnas ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; }
+.permiso-acciones { display: flex; flex-wrap: wrap; gap: 0.7rem; }
