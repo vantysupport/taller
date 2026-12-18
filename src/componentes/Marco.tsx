@@ -11,7 +11,7 @@ import { supabase } from "@/lib/repo";
 import { vigilarResumenes } from "@/lib/resumidor";
 import { consultarVozApp } from "@/lib/voz";
 import { prepararSonido } from "@/lib/vozApp";
-import { cargarDatos, cerrarAviso, modoDemo, olvidarSesion, useTaller } from "@/lib/store";
+import { cargarDatos, cerrarAviso, olvidarSesion, useTaller } from "@/lib/store";
 import { Acceso } from "./Acceso";
 import { Asistente } from "./Asistente";
 import { AvisosCitas } from "./AvisosCitas";
@@ -184,11 +184,10 @@ export function Marco({ children }: { children: ReactNode }) {
           <p className="menu-grupo">Otros</p>
           {[{ ...MAS, incluye: rutas(RESTO) }].map(enlace)}
         </div>
-        {modoDemo && <p className="menu-demo"><strong>Modo demo</strong>Los datos son de ejemplo y quedan solo en este navegador.</p>}
         <div className="menu-usuario">
           <Link href="/ajustes" className="menu-persona" aria-label="Ajustes de la cuenta">
             <span className="menu-avatar" aria-hidden="true">{(taller || correo || "R").trim().charAt(0).toUpperCase()}</span>
-            <span><strong>{taller || "repar.mecanic"}</strong><small>{correo ?? (modoDemo ? "Modo demo" : "")}</small></span>
+            <span><strong>{taller || "repar.mecanic"}</strong>{correo && <small>{correo}</small>}</span>
             <Settings size={18} aria-hidden="true" />
           </Link>
           {supabase && (

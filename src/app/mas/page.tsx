@@ -4,7 +4,6 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { OTRAS } from "@/componentes/Marco";
 import { Titulo } from "@/componentes/Piezas";
-import { modoDemo } from "@/lib/store";
 
 /** El resto de las secciones, para el menú del celular. */
 export default function Pagina() {
@@ -20,7 +19,6 @@ export default function Pagina() {
           </Link>
         ))}
       </nav>
-      {modoDemo && <p className="nota"><strong>Modo demo.</strong> Los datos son de ejemplo y quedan solo en este navegador.</p>}
     </>
   );
 }
