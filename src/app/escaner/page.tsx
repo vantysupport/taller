@@ -449,6 +449,18 @@ function Contenido() {
   const [analizadoCon, setAnalizadoCon] = useState<string | null>(null);
   const control = useRef<AbortController | null>(null);
   const lecturaActual = useRef<LecturaEscaner | null>(null);
+  /** El motor y el combustible que dio el VIN de la última lectura. */
+  const motorVin = useRef<{ vin: string; motor: string; combustible: string } | null>(null);
+  /** Motor y combustible para el análisis y para guardar: los de la ficha, los elegidos o los del VIN. */
+  const motorDe = (v: Vehiculo | null, l: LecturaEscaner | null) => {
+    if (v) return { motor: v.motor ?? "", combustible: v.combustible ?? "" };
+    const e = elegidoActual.current;
+    const delVin = l?.vehiculo.vin && motorVin.current?.vin === l.vehiculo.vin ? motorVin.current : null;
+    return {
+      motor: ([e.version, e.motor, e.potencia].filter(Boolean).join(" · ") || delVin?.motor || "").slice(0, 80),
+      combustible: (e.combustible || delVin?.combustible || "").slice(0, 20),
+    };
+  };
   lecturaActual.current = lectura;
   useEffect(() => () => control.current?.abort(), []);
 
@@ -581,6 +593,8 @@ function Contenido() {
       modelo: d.modelo.slice(0, 60) || null,
       anio: Number(d.anio) || null,
       km: Number(d.km) || null,
+      motor: motorDe(v, l).motor || null,
+      combustible: motorDe(v, l).combustible || null,
       codigos: l.codigos,
       parametros: l.parametros,
       analisis: a,
@@ -605,8 +619,7 @@ function Contenido() {
     const respuesta = await analizarConIA({
       vehiculo: {
         ...d,
-        motor: v ? v.motor ?? "" : [elegidoActual.current.version, elegidoActual.current.motor, elegidoActual.current.potencia].filter(Boolean).join(" · ").slice(0, 80),
-        combustible: v ? v.combustible ?? "" : elegidoActual.current.combustible,
+        ...motorDe(v, l),
       },
       codigos: l.codigos.map((c) => ({ ...c, base: baseDe(c.codigo) })),
       parametros: l.parametros,
@@ -705,11 +718,12 @@ function Contenido() {
     void conIA(async (signal) => {
       const veh = reconocer(l, v);
       // Sin vehículo registrado ni modelo: se busca el modelo por el VIN en la base NHTSA.
-      if (!veh && l.vehiculo.vin && !l.vehiculo.modelo) {
+      if (!veh && l.vehiculo.vin && (!l.vehiculo.modelo || !elegidoActual.current.motor)) {
         try {
           const info = await buscarVin(l.vehiculo.vin, signal);
+          if (info.motor || info.combustible) motorVin.current = { vin: l.vehiculo.vin, motor: info.motor, combustible: info.combustible };
           if (info.tipo && (TIPOS_VEHICULO as readonly string[]).includes(info.tipo)) setTipoVin(info.tipo as TipoVehiculo);
-          if (info.modelo) {
+          if (info.modelo && !l.vehiculo.modelo) {
             l.vehiculo = { ...l.vehiculo, marca: l.vehiculo.marca || info.marca, modelo: info.modelo, anio: l.vehiculo.anio || info.anio };
             lecturaActual.current = l;
             setLectura({ ...l });

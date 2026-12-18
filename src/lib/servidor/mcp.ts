@@ -3,6 +3,7 @@ import { explicarCodigo } from "../codigos";
 import { codigoBase, compararParametros, leerAnalisis, REFERENCIAS_GENERALES, sinCifrasInventadas, type AnalisisEscaner, type ParametroLeido } from "../escaner";
 import { guiasDelEscaneo, ubicacionesPara } from "../guias";
 import type { Guia } from "../tipos";
+import { infoDeVpic, type InfoVin } from "../vin";
 import { ESQUEMA_ANALISIS, INSTRUCCIONES_ANALISIS } from "./groq";
 
 /*
@@ -80,9 +81,29 @@ function escaneoParaIA(e: Fila): Fila {
   };
 }
 
+const VIN = /^[A-HJ-NPR-Z0-9]{17}$/;
+
+/**
+ * Marca, modelo, año, motor y combustible por el VIN, en la base gratuita NHTSA vPIC (igual que /api/vin).
+ * Solo se envía el VIN a NHTSA; a ChatGPT le llega lo que se sacó, nunca el VIN.
+ */
+async function modeloPorVin(vin: string): Promise<InfoVin | null> {
+  try {
+    const r = await fetch(`https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/${vin}?format=json`, {
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6000), headers: { Accept: "application/json" },
+    });
+    if (!r.ok) return null;
+    const datos = (await r.json().catch(() => null)) as { Results?: unknown[] } | null;
+    const info = infoDeVpic(datos?.Results?.[0]);
+    return info.modelo || info.motor || info.combustible ? info : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Todo lo que necesita la IA para analizar un escaneo, armado igual que en la app. */
 async function casoDeEscaneo(id: string, leer: LeerTabla): Promise<{ escaneo: Fila; datos: Fila; ubicaciones: Guia[] } | null> {
-  const e = ((await leer("escaneos", `select=id,creado_en,vehiculo_id,marca,modelo,anio,km,codigos,parametros,red,analisis&id=eq.${id}`)) as Fila[])[0];
+  const e = ((await leer("escaneos", `select=id,creado_en,vehiculo_id,marca,modelo,anio,km,motor,combustible,codigos,parametros,red,analisis&id=eq.${id}`)) as Fila[])[0];
   if (!e) return null;
   const vid = uuid(e.vehiculo_id);
   const guiasTaller = leer("guias", `select=${GUIA}&order=creado_en.desc&limit=500`)
@@ -98,23 +119,41 @@ async function casoDeEscaneo(id: string, leer: LeerTabla): Promise<{ escaneo: Fi
   const trabajos = ordenes.length
     ? ((await leer("trabajos", `select=titulo,estado,hecho_en,creado_en&orden_id=in.${lista(ordenes.map((o) => String(o.id)))}&order=creado_en.desc&limit=12`)) as Fila[])
     : [];
-  const combustible = String(v?.combustible ?? "");
+  // Lo que se sabe del vehículo: la ficha y, si no, lo que se guardó con el escaneo.
+  const vehiculo = {
+    marca: String(v?.marca ?? e.marca ?? ""), modelo: String(v?.modelo ?? e.modelo ?? ""), anio: String(v?.anio ?? e.anio ?? ""),
+    motor: [v?.motor, v?.cilindros ? `${v.cilindros} cilindros` : "", v?.potencia].filter(Boolean).join(" · ") || String(e.motor ?? ""),
+    combustible: String(v?.combustible || e.combustible || ""), transmision: String(v?.transmision ?? ""), km: String(e.km ?? v?.km ?? ""),
+  };
+  let tipo = String(v?.tipo ?? "");
+  // El VIN está en la ficha del vehículo: se usa solo para consultar NHTSA y nunca se entrega.
+  const falta = !vehiculo.modelo || !vehiculo.motor || !vehiculo.combustible;
+  const vin = falta && vid ? String(((await leer("vehiculos", `select=vin&id=eq.${vid}`).catch(() => [])) as Fila[])[0]?.vin ?? "").toUpperCase().replace(/\s+/g, "") : "";
+  const delVin = VIN.test(vin) ? await modeloPorVin(vin) : null;
+  // Si el VIN es de otra marca, no se usa.
+  if (delVin && (!vehiculo.marca || !delVin.marca || sinTildes(delVin.marca) === sinTildes(vehiculo.marca))) {
+    vehiculo.marca ||= delVin.marca;
+    vehiculo.modelo ||= delVin.modelo;
+    vehiculo.anio ||= delVin.anio;
+    vehiculo.motor ||= delVin.motor;
+    vehiculo.combustible ||= delVin.combustible;
+    tipo ||= delVin.tipo;
+  }
+  const combustible = vehiculo.combustible;
   const parametros = (Array.isArray(e.parametros) ? e.parametros : []) as ParametroLeido[];
   const codigos = (Array.isArray(e.codigos) ? e.codigos : []) as Fila[];
   const fecha = (x: unknown) => String(x ?? "").slice(0, 10);
   // Las mismas guías y ubicaciones confirmadas que usa el análisis de la app.
   const todas = await guiasTaller;
-  const paraGuias = { marca: String(v?.marca ?? e.marca ?? ""), modelo: String(v?.modelo ?? e.modelo ?? ""), anio: Number(v?.anio ?? e.anio) || null, tipo: (v?.tipo ?? null) as never };
+  const paraGuias = { marca: vehiculo.marca, modelo: vehiculo.modelo, anio: Number(vehiculo.anio) || null, tipo: (tipo || null) as never };
   const conVehiculo = paraGuias.marca ? paraGuias : null;
   const delInforme = { marca: paraGuias.marca, modelo: paraGuias.modelo, anio: String(paraGuias.anio ?? "") };
   const ubicaciones = ubicacionesPara(conVehiculo, delInforme, todas);
   const guias = guiasDelEscaneo(conVehiculo, delInforme, [...new Set(codigos.map((c) => codigoBase(String(c.codigo ?? ""))).filter(Boolean))], todas);
   const datos = {
-    vehiculo: {
-      marca: v?.marca ?? e.marca ?? "", modelo: v?.modelo ?? e.modelo ?? "", anio: String(v?.anio ?? e.anio ?? ""),
-      motor: [v?.motor, v?.cilindros ? `${v.cilindros} cilindros` : "", v?.potencia].filter(Boolean).join(" · "),
-      combustible, transmision: v?.transmision ?? "", km: String(e.km ?? v?.km ?? ""),
-    },
+    vehiculo,
+    ...(delVin && { vehiculo_segun_vin: "El modelo, el motor o el combustible que faltaban se completaron con el VIN de la ficha (base NHTSA)." }),
+    faltan: (["marca", "modelo", "anio", "motor", "combustible"] as const).filter((k) => !vehiculo[k]),
     codigos: codigos.map((c) => ({ ...c, base: baseDe(String(c.codigo ?? "")) })),
     parametros,
     comparacion: compararParametros(parametros, combustible),
@@ -135,6 +174,7 @@ async function casoDeEscaneo(id: string, leer: LeerTabla): Promise<{ escaneo: Fi
 /** Lo que se agrega a las reglas cuando analiza ChatGPT, que puede buscar en internet por su cuenta. */
 export const PARA_CHATGPT = `Además, como tú puedes buscar en internet: antes de escribir, busca para esta misma marca, modelo, año y motor dónde está cada pieza que vas a nombrar (y cómo se llega a ella), el conector con sus pines y colores de cables, los valores del fabricante que necesites y los boletines técnicos (TSB) o fallas conocidas con estos códigos. Usa solo lo que encuentres en una fuente para este modelo; si no lo encuentras, sigue las reglas de arriba (ubicación habitual o «No estoy seguro…», pin y color vacíos, comparar con el manual).
 Lo que confirmes en una fuente para este modelo: certeza «Confirmada…», origen "internet" y, en los cables, seguro true. Pon esas páginas en «fuentes» (hasta 3, con título y dirección) y en «internet» copia los datos que sacaste de ellas, con sus cifras (presiones, voltajes, resistencias, torques, pines, colores). Las cifras que no estén en los datos del escaneo ni en «internet» se borran al guardar.
+Si en «faltan» viene el modelo o el motor, antes de analizar pregúntale al mecánico en el chat el modelo y el motor (cilindrada y si es bencina o diésel) y espera su respuesta; con eso busca en internet. No le pidas el VIN, la patente ni datos del cliente. Si no lo sabe, analiza con lo que hay y dilo en el resumen.
 Llena siempre pieza, componente, zona, certeza y ubicacion en cada causa y en cada paso que se haga en una pieza: con eso la app dibuja dónde está la pieza en el vehículo. Si la pieza es una de las «ubicaciones» del taller, usa su número en «taller».`;
 
 export const HERRAMIENTAS: Herramienta[] = [

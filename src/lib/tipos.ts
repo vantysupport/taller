@@ -326,6 +326,9 @@ export interface Escaneo {
   modelo: string | null;
   anio: number | null;
   km: number | null;
+  /** El motor y el combustible que eligió el mecánico o que dio el VIN (para el análisis). */
+  motor?: string | null;
+  combustible?: string | null;
   codigos: CodigoLeido[];
   parametros: ParametroLeido[];
   analisis: AnalisisEscaner | null;

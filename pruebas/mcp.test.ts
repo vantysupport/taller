@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { HERRAMIENTAS, responderMcp, type GuardarAnalisis, type LeerTabla } from "@/lib/servidor/mcp";
 import { contenidoToken, destinoPermitido, lectorConToken, metadatosRecurso, validarToken } from "@/lib/servidor/mcpAcceso";
 
@@ -38,6 +38,8 @@ function base() {
 
 const llamar = (name: string, args: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
 const textoDe = (r: unknown) => JSON.parse((r as { result: { content: { text: string }[] } }).result.content[0].text);
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("servidor MCP", () => {
   it("se presenta con una versión del protocolo que entiende", async () => {
@@ -118,6 +120,40 @@ describe("servidor MCP", () => {
     expect(conPaginas.fuentes).toEqual([{ titulo: "Manual Porter", url: "https://ejemplo.cl/porter" }]);
   });
 
+  it("sin modelo ni motor, los saca del VIN de la ficha sin entregar el VIN", async () => {
+    const VIN = "1FAFP34N26W100000";
+    const pedidasNhtsa: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      pedidasNhtsa.push(url);
+      return new Response(JSON.stringify({ Results: [{ Make: "FORD", Model: "Focus", ModelYear: "2006", DisplacementL: "2.0", FuelTypePrimary: "Gasoline", BodyClass: "Sedan/Saloon" }] }));
+    });
+    const { leer: original } = base();
+    const leer: LeerTabla = async (tabla, consulta) => {
+      if (tabla === "vehiculos" && consulta.startsWith("select=vin&")) return [{ vin: VIN }];
+      if (tabla === "vehiculos") return [{ id: V1, placa: "AB-CD12", marca: "Ford", modelo: "", anio: 2006 }];
+      if (tabla === "escaneos") return (await original(tabla, consulta)).map((e) => ({ ...(e as object), marca: "Ford", modelo: null, anio: 2006 }));
+      return original(tabla, consulta);
+    };
+    const r = await responderMcp(llamar("ver_escaneo", { id: E1 }), leer);
+    const caso = textoDe(r);
+    expect(caso.para_analizar.vehiculo).toMatchObject({ marca: "Ford", modelo: "Focus", motor: "2 L", combustible: "Bencina" });
+    expect(caso.para_analizar.faltan).toEqual([]);
+    expect(pedidasNhtsa[0]).toContain("vpic.nhtsa.dot.gov");
+    expect(JSON.stringify(r)).not.toContain(VIN);
+  });
+
+  it("usa el motor guardado con el escaneo y, si falta, pide a ChatGPT que pregunte", async () => {
+    const { leer: original } = base();
+    const conMotor: LeerTabla = async (tabla, consulta) =>
+      tabla === "escaneos" ? (await original(tabla, consulta)).map((e) => ({ ...(e as object), motor: "2.5 CRDi", combustible: "Diésel" })) : original(tabla, consulta);
+    const caso = textoDe(await responderMcp(llamar("ver_escaneo", { id: E1 }), conMotor));
+    expect(caso.para_analizar.vehiculo).toMatchObject({ motor: "2.5 CRDi", combustible: "Diésel" });
+    expect(caso.para_analizar.faltan).toEqual([]);
+    const sinMotor = textoDe(await responderMcp(llamar("ver_escaneo", { id: E1 }), original));
+    expect(sinMotor.para_analizar.faltan).toEqual(["motor", "combustible"]);
+    expect(sinMotor.como_analizar).toContain("pregúntale al mecánico");
+  });
+
   it("guardar_analisis no guarda algo vacío ni sin permiso", async () => {
     const { leer } = base();
     let veces = 0;
@@ -142,7 +178,8 @@ describe("servidor MCP", () => {
     await responderMcp(llamar("ver_escaneo", { id: E1 }), leer);
     await responderMcp(llamar("buscar_vehiculos", { texto: "porter" }), leer);
     expect(pedidas.every((p) => /^(vehiculos|ordenes|trabajos|eventos|escaneos|guias)\?/.test(p))).toBe(true);
-    expect(pedidas.join(" ")).not.toMatch(/cliente_id|vin|valor|telefono|\*|cobro/);
+    // El VIN solo se pide aparte, para consultar NHTSA.
+    expect(pedidas.filter((p) => !p.startsWith("vehiculos?select=vin&")).join(" ")).not.toMatch(/cliente_id|vin|valor|telefono|\*|cobro/);
   });
 
   it("busca por patente aunque se escriba distinto y arma la ficha", async () => {
