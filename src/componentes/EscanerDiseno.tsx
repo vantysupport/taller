@@ -74,7 +74,7 @@ export function ResumenDiagnostico({ lectura, combustible }: { lectura: LecturaE
   const bateria = Number(red?.bateria);
   return (
     <div className="diag-resumen">
-      <Cifra Icono={CircleAlert} titulo="Códigos de falla" valor={String(n)} detalle={n ? "Ver abajo qué significan" : "Sin códigos"} tono={n ? "mal" : "bien"} />
+      <Cifra Icono={CircleAlert} titulo="Códigos de falla" valor={String(n)} detalle={n ? "Qué significan: pestaña Códigos" : "Sin códigos"} tono={n ? "mal" : "bien"} />
       <Cifra
         Icono={Cpu} titulo={red ? "Módulos que contestaron" : "Sistemas con fallas"} valor={String(red ? red.modulos.length : conFallas)}
         detalle={red ? (conFallas ? `${conFallas} con fallas` : "Ninguno con fallas") : undefined} tono={conFallas ? "mal" : red ? "bien" : ""}
@@ -94,6 +94,30 @@ export function IndiceResultado({ apartados }: { apartados: { id: string; texto:
   return (
     <nav className="diag-indice solo-pantalla" aria-label="Apartados del resultado">
       {apartados.map((a) => <a key={a.id} href={`#${a.id}`}>{a.texto}</a>)}
+    </nav>
+  );
+}
+
+export interface OpcionBloque {
+  id: string;
+  texto: string;
+  Icono: LucideIcon;
+  /** Un número o una palabra corta junto al nombre. */
+  cuenta?: string;
+  tono?: "mal" | "ojo" | "bien" | "vivo";
+}
+
+/** Los bloques del resultado como pestañas: se ve uno a la vez, para no tener todo junto. */
+export function BloquesResultado({ bloques, actual, alElegir }: { bloques: OpcionBloque[]; actual: string; alElegir: (id: string) => void }) {
+  return (
+    <nav className="bloques-resultado solo-pantalla" aria-label="Partes del resultado">
+      {bloques.map(({ id, texto, Icono, cuenta, tono }) => (
+        <button key={id} type="button" aria-pressed={actual === id} onClick={() => alElegir(id)}>
+          <Icono aria-hidden="true" />
+          <span>{texto}</span>
+          {cuenta && <span className={`bloque-cuenta${tono ? ` ${tono}` : ""}`}>{cuenta}</span>}
+        </button>
+      ))}
     </nav>
   );
 }

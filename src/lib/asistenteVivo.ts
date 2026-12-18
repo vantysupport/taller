@@ -234,3 +234,50 @@ export function preguntasRapidas(combustible: string, hayCodigos: boolean): stri
     "¿Qué prueba hago ahora con el motor?",
   ];
 }
+
+/* Historial de conversaciones: se guarda en este equipo, una por vehículo, y se puede borrar. */
+const CLAVE_CHATS = "repar-asistente-chats";
+const MAX_CHATS = 15;
+const MAX_GUARDADOS = 40;
+
+interface Chats { [vehiculo: string]: { mensajes: MensajeChat[]; hora: number } }
+
+function leerChats(): Chats {
+  try {
+    const crudo = JSON.parse(localStorage.getItem(CLAVE_CHATS) ?? "{}") as unknown;
+    return typeof crudo === "object" && crudo !== null && !Array.isArray(crudo) ? (crudo as Chats) : {};
+  } catch {
+    return {};
+  }
+}
+
+function escribirChats(chats: Chats) {
+  try {
+    // Quedan solo las más recientes.
+    const recientes = Object.entries(chats).sort((a, b) => (b[1]?.hora ?? 0) - (a[1]?.hora ?? 0)).slice(0, MAX_CHATS);
+    localStorage.setItem(CLAVE_CHATS, JSON.stringify(Object.fromEntries(recientes)));
+  } catch {
+    // Sin espacio o sin permiso: la conversación queda solo mientras la página esté abierta.
+  }
+}
+
+/** La conversación guardada de este vehículo (ya revisada). */
+export function conversacionGuardada(vehiculo: string): MensajeChat[] {
+  const c = leerChats()[vehiculo];
+  if (!c || !Array.isArray(c.mensajes)) return [];
+  return c.mensajes.flatMap((m): MensajeChat[] => {
+    const t = typeof m?.texto === "string" ? m.texto.slice(0, MAX_RESPUESTA_CHAT) : "";
+    return t && (m.rol === "tu" || m.rol === "asistente") ? [{ rol: m.rol, texto: t }] : [];
+  }).slice(-MAX_GUARDADOS);
+}
+
+export function guardarConversacion(vehiculo: string, mensajes: MensajeChat[]) {
+  const chats = leerChats();
+  if (mensajes.length) chats[vehiculo] = { mensajes: mensajes.slice(-MAX_GUARDADOS), hora: Date.now() };
+  else delete chats[vehiculo];
+  escribirChats(chats);
+}
+
+export function borrarConversacion(vehiculo: string) {
+  guardarConversacion(vehiculo, []);
+}

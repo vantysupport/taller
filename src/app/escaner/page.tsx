@@ -1,6 +1,6 @@
 "use client";
 
-import { Bluetooth, Car, CircuitBoard, ClipboardList, FileDown, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, Wrench, X } from "lucide-react";
+import { Activity, Bluetooth, Box, Car, ChevronRight, ChevronUp, CircleAlert, CircuitBoard, ClipboardCheck, ClipboardList, LayoutDashboard, Network, FileDown, FileText, Lightbulb, LoaderCircle, ScanLine, Search, Smartphone, Sparkles, Trash2, TriangleAlert, Wrench, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,7 +15,10 @@ import { PasosDiagnostico } from "@/componentes/PasosDiagnostico";
 import { LeerConElm, RedVehiculo } from "@/componentes/RedVehiculo";
 import { ObdExtra } from "@/componentes/ObdExtra";
 import { TopologiaInforme } from "@/componentes/Topologia";
-import { CabeceraEscaner, EncabezadoPaso, IndiceResultado, PestanasEscaner, ResumenDiagnostico } from "@/componentes/EscanerDiseno";
+import { BloquesResultado, CabeceraEscaner, EncabezadoPaso, PestanasEscaner, ResumenDiagnostico, type OpcionBloque } from "@/componentes/EscanerDiseno";
+import { useVivoPc } from "@/lib/vivoPc";
+
+type Bloque = "resumen" | "codigos" | "datos" | "red" | "pruebas" | "3d" | "analisis";
 import { SelectorSII } from "@/componentes/SelectorSII";
 import type { DatosModelo } from "@/lib/seleccion";
 import { VivoContinuo, VolverAlVivo } from "@/componentes/VivoContinuo";
@@ -83,13 +86,13 @@ function ElegirVehiculo({ alElegir }: { alElegir: (v: Vehiculo) => void }) {
   );
 }
 
-function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; combustible: string; alQuitar?: (codigo: string) => void }) {
+function Lectura({ lectura, combustible, alQuitar, parte }: { lectura: LecturaEscaner; combustible: string; alQuitar?: (codigo: string) => void; parte: "codigos" | "datos" }) {
   const revisiones = useMemo(() => revisarParametros(lectura.parametros), [lectura.parametros]);
   const comparacion = useMemo(() => compararParametros(lectura.parametros, combustible), [lectura.parametros, combustible]);
   const fuera = comparacion.filter((c) => c.estado === "revisar").length;
   return (
     <>
-      <section id="r-codigos" className="apartado">
+      {parte === "codigos" && <section id="r-codigos" className="apartado">
         <h3>Códigos de falla ({lectura.codigos.length})</h3>
         {lectura.codigos.length === 0 ? (
           <p className="nota">No hay códigos de falla. Si el escáner mostró alguno, escríbelo abajo.</p>
@@ -119,16 +122,16 @@ function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; 
             })}
           </ul>
         )}
-      </section>
+      </section>}
 
-      {revisiones.length > 0 && (
+      {parte === "codigos" && revisiones.length > 0 && (
         <section className="apartado">
           <h3>Datos que llaman la atención</h3>
           {revisiones.map((r) => <p key={r.nombre} className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> <span><strong>{r.nombre}: {r.valor}.</strong> {r.aviso}</span></p>)}
         </section>
       )}
 
-      {comparacion.length > 0 && (
+      {parte === "datos" && comparacion.length > 0 && (
         <section id="r-datos" className="apartado">
           <h3>Datos en vivo comparados con lo normal{fuera > 0 && <> · <span className="escaner-fuera">{fuera} para revisar</span></>}</h3>
           <div className="tabla-ancha">
@@ -148,7 +151,7 @@ function Lectura({ lectura, combustible, alQuitar }: { lectura: LecturaEscaner; 
         </section>
       )}
 
-      {lectura.parametros.length > 0 && (
+      {parte === "datos" && lectura.parametros.length > 0 && (
         <details>
           <summary>Todos los datos en vivo ({lectura.parametros.length})</summary>
           <dl className="escaner-datos">
@@ -496,6 +499,17 @@ function Contenido() {
     [todos, vehiculoId],
   );
 
+  const [bloque, setBloque] = useState<Bloque>("resumen");
+  const [verEntrada, setVerEntrada] = useState(false);
+  const hayLectura = !!lectura;
+  // Con cada lectura nueva se parte por el resumen y se esconden los pasos para traerla.
+  useEffect(() => {
+    if (!hayLectura) return;
+    setBloque("resumen");
+    setVerEntrada(false);
+  }, [hayLectura]);
+  const vivoPc = useVivoPc();
+
   const nuevo = () => {
     control.current?.abort();
     setLectura(null);
@@ -809,6 +823,18 @@ function Contenido() {
     ?? (vehiculo || datos.marca || datos.modelo ? medidas.carroceria : medidasDe({ marca: paraFuncion.marca, modelo: paraFuncion.modelo, anio: paraFuncion.anio }).carroceria);
 
   const hayAlgo = !!lectura && (lectura.codigos.length > 0 || lectura.parametros.length > 0);
+  const hay3d = !!lectura && (lectura.codigos.length > 0 || marcas.length > 0);
+  const fueraDatos = useMemo(() => (lectura ? compararParametros(lectura.parametros, combustibleAuto).filter((c) => c.estado === "revisar").length : 0), [lectura, combustibleAuto]);
+  const bloques: OpcionBloque[] = !lectura ? [] : [
+    { id: "resumen", texto: "Resumen", Icono: LayoutDashboard },
+    { id: "codigos", texto: "Códigos", Icono: CircleAlert, cuenta: String(lectura.codigos.length), tono: lectura.codigos.length ? "mal" : "bien" },
+    { id: "datos", texto: "Datos en vivo", Icono: Activity, ...(vivoPc.activo ? { cuenta: "en vivo", tono: "vivo" as const } : fueraDatos ? { cuenta: String(fueraDatos), tono: "ojo" as const } : {}) },
+    { id: "red", texto: lectura.red ? "Red y módulos" : "Sistemas", Icono: Network },
+    ...(lectura.red ? [{ id: "pruebas", texto: "Monitores y pruebas", Icono: ClipboardCheck }] : []),
+    ...(hay3d ? [{ id: "3d", texto: "En 3D", Icono: Box }] : []),
+    { id: "analisis", texto: "Análisis", Icono: Sparkles, ...(analisis ? { cuenta: "listo", tono: "bien" as const } : ocupado ? { cuenta: "…" } : {}) },
+  ];
+  const bloqueVisible = bloques.some((b) => b.id === bloque) ? bloque : "resumen";
 
   return (
     <CarroceriaDibujo.Provider value={carroceriaDibujo}>
@@ -866,6 +892,29 @@ function Contenido() {
       )}
 
       {ver === "escanear" && (<>
+      {lectura && !verEntrada ? (
+        <section className="panel entrada-resumen solo-pantalla" aria-label="Vehículo y lectura">
+          <span className="entrada-icono" aria-hidden="true"><Car /></span>
+          <div className="entrada-texto">
+            <strong>{vehiculo ? `${textoVehiculo(vehiculo)}${vehiculo.anio ? ` ${vehiculo.anio}` : ""}` : textoElegido(elegido) || [datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ") || "Vehículo sin elegir"}</strong>
+            <span className="suave">{lectura.red ? `Leído con el ELM327 · ${lectura.red.nombreRed}` : "Desde el informe del escáner"}{vehiculo ? " · Se guarda en su ficha" : ""}</span>
+          </div>
+          <button type="button" className="boton claro" onClick={() => setVerEntrada(true)}>{!vehiculo && !datos.modelo ? "Elegir el vehículo" : "Cambiar o agregar"}</button>
+          {!vehiculo && !datos.modelo && (
+            <p className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> No se sabe qué modelo es{parecidos.length ? ` (hay ${parecidos.length} del taller que coinciden)` : ""}. Elígelo para que el análisis, el 3D y los dibujos sean de ese modelo.</p>
+          )}
+          {vinDistinto && <p className="paso-aviso"><TriangleAlert size={22} aria-hidden="true" /> El VIN del informe ({lectura.vehiculo.vin}) no es el de este vehículo. Revisa que sea el informe correcto.</p>}
+          {ocupado && (
+            <p className="cargando escaner-ocupado">
+              <LoaderCircle size={22} className="girando" aria-hidden="true" /> {ocupado}
+              <button type="button" className="boton texto" onClick={() => { control.current?.abort(); setOcupado(null); }}>Cancelar</button>
+            </p>
+          )}
+        </section>
+      ) : (<>
+      {lectura && (
+        <div className="fila-botones solo-pantalla"><button type="button" className="boton claro" onClick={() => setVerEntrada(false)}><ChevronUp size={20} aria-hidden="true" /> Listo, ver el resultado</button></div>
+      )}
       <p className="solo-pantalla">Haz el diagnóstico con el escáner en su app. Después trae aquí el informe en PDF o fotos de la pantalla: la IA lee los códigos y los datos, y te dice qué revisar.</p>
       {donde !== "app" && donde !== null && (
         <div className="panel escaner-app solo-pantalla">
@@ -940,6 +989,7 @@ function Contenido() {
         </div>
 {donde === "app" && <p className="suave">Lo más rápido: en la app del escáner abre el informe, toca <strong>Compartir</strong> y elige <strong>repar.mecanic</strong>. Se lee, se analiza y se guarda solo.</p>}
       </section>
+      </>)}
 
       {lectura && (
         <header className="solo-papel escaner-portada">
@@ -948,78 +998,102 @@ function Contenido() {
           <p>{fechaHora(new Date().toISOString())} · {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ") || "Vehículo"}{vehiculo?.placa && ` · Patente ${vehiculo.placa}`}{lectura.vehiculo.vin && ` · VIN ${lectura.vehiculo.vin}`}{datos.km && ` · ${datos.km} km`}</p>
         </header>
       )}
-      <VivoContinuo combustible={combustibleAuto} />
-      {vivoEnApp && lectura && <VolverAlVivo />}
-      <AsistenteVivo
-        vehiculo={[[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" "), paraFuncion.motor, vehiculo ? vehiculo.transmision ?? "" : elegido.transmision, vehiculo ? vehiculo.tipo : elegido.tipo].filter(Boolean).join(" · ")}
-        combustible={combustibleAuto} codigos={lectura?.codigos ?? []} parametros={lectura?.parametros ?? []} grabacion={lectura?.vivo} hayLectura={!!lectura}
-      />
+      {!lectura && <VivoContinuo combustible={combustibleAuto} />}
       {lectura && (
         <section className="panel paso-escaner resultado-diagnostico" id="resultado">
           <EncabezadoPaso numero={3} titulo="Resultado del diagnóstico" texto={lectura.red ? `Leído con el ELM327 · ${lectura.red.nombreRed}` : "Según el informe del escáner"} />
-          <ResumenDiagnostico lectura={lectura} combustible={combustibleAuto} />
-          <IndiceResultado
-            apartados={[
-              { id: "r-red", texto: "Topología de la red" },
-              { id: "r-codigos", texto: "Códigos de falla" },
-              ...(lectura.parametros.length ? [{ id: "r-datos", texto: "Datos leídos" }] : []),
-              ...(lectura.red ? [{ id: "r-pruebas", texto: "Monitores y pruebas" }] : []),
-              ...(lectura.codigos.length > 0 || marcas.length > 0 ? [{ id: "r-3d", texto: "Vehículo en 3D" }] : []),
-              ...(analisis ? [{ id: "r-analisis", texto: "Análisis y qué hacer" }] : []),
-            ]}
-          />
-          <div id="r-red" className="apartado">{lectura.red ? <RedVehiculo red={lectura.red} codigos={lectura.codigos} marca={datos.marca} /> : <TopologiaInforme codigos={lectura.codigos} />}</div>
-          {lectura.red && <div id="r-pruebas" className="apartado"><ObdExtra red={lectura.red} vivo={lectura.vivo} appAntigua={appAntigua} /></div>}
-          {(lectura.codigos.length > 0 || marcas.length > 0) && (
-            <section id="r-3d" className="apartado solo-pantalla">
+          <BloquesResultado bloques={bloques} actual={bloqueVisible} alElegir={(b) => setBloque(b as Bloque)} />
+
+          <div className="bloque-resultado" hidden={bloqueVisible !== "resumen"}>
+            <h3 className="solo-papel">Resumen</h3>
+            <ResumenDiagnostico lectura={lectura} combustible={combustibleAuto} />
+            {!vehiculo && (datos.marca || datos.modelo) && <p className="suave">Vehículo según el informe: {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}{datos.km && ` · ${datos.km} km`}</p>}
+            <div className="resumen-atajos solo-pantalla">
+              <button type="button" className="atajo-bloque" onClick={() => setBloque("codigos")}>
+                <CircleAlert aria-hidden="true" /><span><strong>{lectura.codigos.length ? `${lectura.codigos.length} ${lectura.codigos.length === 1 ? "código" : "códigos"} de falla` : "Sin códigos de falla"}</strong><small>Qué significa cada uno</small></span><ChevronRight aria-hidden="true" />
+              </button>
+              <button type="button" className="atajo-bloque" onClick={() => setBloque("datos")}>
+                <Activity aria-hidden="true" /><span><strong>{vivoPc.activo ? "Datos en vivo" : fueraDatos ? `${fueraDatos} ${fueraDatos === 1 ? "dato" : "datos"} para revisar` : "Datos leídos"}</strong><small>{vivoPc.activo ? "Llegando ahora del ELM327" : "Comparados con lo normal"}</small></span><ChevronRight aria-hidden="true" />
+              </button>
+              <button type="button" className="atajo-bloque destacado" onClick={() => setBloque("analisis")}>
+                <Sparkles aria-hidden="true" /><span><strong>{analisis ? "Análisis listo" : ocupado ? "Analizando…" : "Análisis con IA"}</strong><small>{analisis ? "Causas y qué hacer, paso a paso" : "Causas probables y qué revisar"}</small></span><ChevronRight aria-hidden="true" />
+              </button>
+            </div>
+            {hayAlgo && (
+              <div className="fila-botones">
+                {!analisis && (
+                  <button type="button" className="boton" disabled={!!ocupado || !iaLista} onClick={() => { setBloque("analisis"); void analizar(); }}>
+                    <Sparkles size={22} /> Analizar con IA
+                  </button>
+                )}
+                {!guardado && <button type="button" className="boton claro" disabled={!!ocupado} onClick={() => lectura && void guardar(lectura, analisis, vehiculo, null)}>Guardar sin analizar</button>}
+                <button type="button" className="boton claro" onClick={informePdf}><FileDown size={22} /> Informe en PDF</button>
+              </div>
+            )}
+            {guardado && orden && (
+              <div className="fila-botones">
+                <button
+                  type="button" className="boton claro" disabled={anotado}
+                  onClick={async () => {
+                    if (await anotar(orden.id, textoParaNota(lectura, analisis))) {
+                      setAnotado(true);
+                      avisar(`Anotado en la orden ${orden.numero}.`);
+                    }
+                  }}
+                >
+                  {anotado ? "Ya está anotado en la visita" : `Anotar en la visita (orden ${orden.numero})`}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="bloque-resultado" hidden={bloqueVisible !== "codigos"}>
+            <Lectura parte="codigos" lectura={lectura} combustible={combustibleAuto} alQuitar={analisis ? undefined : quitar} />
+          </div>
+
+          <div className="bloque-resultado" hidden={bloqueVisible !== "datos"}>
+            <VivoContinuo combustible={combustibleAuto} />
+            {vivoEnApp && <VolverAlVivo />}
+            <Lectura parte="datos" lectura={lectura} combustible={combustibleAuto} />
+            {lectura.parametros.length === 0 && !vivoPc.activo && <p className="nota">Esta lectura no trae datos en vivo. Con el ELM327 conectado se leen y se revisan en tiempo real.</p>}
+          </div>
+
+          <div id="r-red" className="bloque-resultado" hidden={bloqueVisible !== "red"}>{lectura.red ? <RedVehiculo red={lectura.red} codigos={lectura.codigos} marca={datos.marca} /> : <TopologiaInforme codigos={lectura.codigos} />}</div>
+          {lectura.red && <div id="r-pruebas" className="bloque-resultado" hidden={bloqueVisible !== "pruebas"}><ObdExtra red={lectura.red} vivo={lectura.vivo} appAntigua={appAntigua} /></div>}
+          {hay3d && (
+            <section id="r-3d" className="bloque-resultado solo-pantalla" hidden={bloqueVisible !== "3d"}>
               <h3>El auto en 3D: dónde está cada falla</h3>
               <Auto3D medidas={medidas} disposicion={analisis?.disposicion} color={colorDe(vehiculo?.color)} marcas={marcas} diesel={/di[eé]sel|petr/i.test(combustibleAuto)} conocido={!!(datos.marca || datos.modelo)} alElegir={setCarroceriaElegida} />
             </section>
           )}
-          {!vehiculo && (datos.marca || datos.modelo) && <p className="suave">Vehículo según el informe: {[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")}{datos.km && ` · ${datos.km} km`}</p>}
-          <Lectura lectura={lectura} combustible={combustibleAuto} alQuitar={analisis ? undefined : quitar} />
-          {hayAlgo && (
-            <div className="fila-botones">
-              {!analisis && (
-                <button type="button" className="boton" disabled={!!ocupado || !iaLista} onClick={() => void analizar()}>
-                  <Sparkles size={22} /> Analizar con IA
+
+          <div className="bloque-resultado" hidden={bloqueVisible !== "analisis"}>
+            {analisis ? (
+              <Analisis analisis={analisis} codigos={codigos} guias={guias} para={para} vehiculo={[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")} comparacion={compararParametros(lectura.parametros, combustibleAuto)} alUbicacion={ubicacionGuardada} />
+            ) : (
+              <div className="bloque-vacio solo-pantalla">
+                {ocupado ? <p className="cargando"><LoaderCircle size={22} className="girando" aria-hidden="true" /> {ocupado}</p> : <p>Todavía no hay análisis. La IA mira los códigos y los datos, y explica las causas probables y qué revisar, paso a paso.</p>}
+                {!ocupado && hayAlgo && <button type="button" className="boton" disabled={!iaLista} onClick={() => void analizar()}><Sparkles size={22} /> Analizar con IA</button>}
+              </div>
+            )}
+            {conHistorial && (
+              <div className="fila-botones solo-pantalla">
+                <button type="button" className="boton claro" disabled={!!ocupado || !iaLista} onClick={() => void analizar()}>
+                  <Sparkles size={22} /> Analizar de nuevo con el historial de este vehículo
                 </button>
-              )}
-              {!guardado && <button type="button" className="boton claro" disabled={!!ocupado} onClick={() => lectura && void guardar(lectura, analisis, vehiculo, null)}>Guardar sin analizar</button>}
-              <button type="button" className="boton claro" onClick={informePdf}><FileDown size={22} /> Informe en PDF</button>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </section>
       )}
 
-      {conHistorial && (
-        <div className="fila-botones">
-          <button type="button" className="boton" disabled={!!ocupado || !iaLista} onClick={() => void analizar()}>
-            <Sparkles size={22} /> Analizar de nuevo con el historial de este vehículo
-          </button>
-        </div>
-      )}
-
-      {analisis && lectura && <Analisis analisis={analisis} codigos={codigos} guias={guias} para={para} vehiculo={[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" ")} comparacion={compararParametros(lectura.parametros, combustibleAuto)} alUbicacion={ubicacionGuardada} />}
-
-      {lectura && guardado && orden && (
-        <div className="fila-botones">
-          <button
-            type="button" className="boton claro" disabled={anotado}
-            onClick={async () => {
-              if (await anotar(orden.id, textoParaNota(lectura, analisis))) {
-                setAnotado(true);
-                avisar(`Anotado en la orden ${orden.numero}.`);
-              }
-            }}
-          >
-            {anotado ? "Ya está anotado en la visita" : `Anotar en la visita (orden ${orden.numero})`}
-          </button>
-        </div>
-      )}
 
       <div className="solo-pantalla"><Historial escaneos={escaneos} alAbrir={abrir} /></div>
       </>)}
+      <AsistenteVivo
+        vehiculo={[[datos.marca, datos.modelo, datos.anio].filter(Boolean).join(" "), paraFuncion.motor, vehiculo ? vehiculo.transmision ?? "" : elegido.transmision, vehiculo ? vehiculo.tipo : elegido.tipo].filter(Boolean).join(" · ")}
+        combustible={combustibleAuto} codigos={lectura?.codigos ?? []} parametros={lectura?.parametros ?? []} grabacion={lectura?.vivo}
+      />
     </div>
     </CarroceriaDibujo.Provider>
   );
